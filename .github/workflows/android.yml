@@ -35,6 +35,10 @@ jobs:
           cp build/native/assets/* app/src/main/assets/devserver/
           curl -fsSL https://www.adminer.org/latest-mysql-en.php -o app/src/main/assets/devserver/adminer.php
           ls -la app/src/main/assets/devserver
+          echo "--- Termux paths compiled into the binaries (must be overridden at runtime) ---"
+          for f in libphp_exe.so libmariadbd_exe.so libmariadb_exe.so; do
+            echo "== $f"; strings app/src/main/jniLibs/arm64-v8a/$f | grep -o '/data/data/com.termux/files/usr[^ "]*' | sort -u | head -40
+          done
       - name: Build
         run: ./gradlew --no-daemon assembleDebug
       - name: Show resolved GeckoView version

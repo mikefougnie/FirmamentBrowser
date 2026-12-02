@@ -79,6 +79,8 @@ object DevServer {
         e["FM_PEN"] = penDir.absolutePath
         e["TZ"] = TimeZone.getDefault().id
         e["PHP_INI_SCAN_DIR"] = ""             // don't look in Termux's config folder
+        e["TMP"] = tmpDir.absolutePath; e["TEMP"] = tmpDir.absolutePath
+        e["OPENSSL_CONF"] = "/dev/null"
         e["SSL_CERT_FILE"] = File(runtime, "etc/tls/cert.pem").absolutePath
         return pb
     }
@@ -136,6 +138,12 @@ object DevServer {
             mysqli.default_socket=${socket.absolutePath}
             pdo_mysql.default_socket=${socket.absolutePath}
             mysql.default_socket=${socket.absolutePath}
+            ; Termux's PHP defaults to /data/data/com.termux/… for these; keep everything in our own folders.
+            opcache.lockfile_path=${tmpDir.absolutePath}
+            opcache.file_cache=
+            opcache.validate_timestamps=1
+            opcache.revalidate_freq=0
+            soap.wsdl_cache_dir=${tmpDir.absolutePath}
             openssl.cafile=${File(runtime, "etc/tls/cert.pem").absolutePath}
             curl.cainfo=${File(runtime, "etc/tls/cert.pem").absolutePath}
         """.trimIndent())
