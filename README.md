@@ -6,7 +6,7 @@ A desktop-class browser and web developer's toolkit for Android.
 
 **Download:** [latest release](https://github.com/mikefougnie/FirmamentBrowser/releases). In the app, **⋮ → Help & guide** explains every feature.
 
-- **Kali-style ⋮ menu** with numbered categories: 01 Browse, 02 Display, 03 Inspect, 04 Code, 05 Local Server, 06 Database, 07 Deploy, 08 Toolbox, 09 AI Assistant, 10 Settings & Help. It uses a **KDE Breeze** theme that follows the system (Breeze Dark / Breeze Light).
+- **Kali-style ⋮ menu** grouped into Browse, Display, Inspect, Code, Local Server, Database, Deploy, Toolbox, AI Assistant, and Settings & Help, each with a Font Awesome icon. It uses a **KDE Breeze** theme that follows the system (Breeze Dark / Breeze Light).
 - **Startpage** is the default home page and search engine (changeable).
 - **Fake screens.** Make any site believe it's on a 15″ 2K laptop, a 4K monitor, a MacBook, or a custom size and scaling. View it **scaled** to fit your phone, or **scrolled** at 100% and pan around.
 - **Real tabs, separate logins.** A visible tab strip. Each tab can have its own login session (`+🔒`), so different accounts can sit side by side.
@@ -147,4 +147,4 @@ tools/codemirror/      source for the CodeMirror bundle (npm run build)
 
 Libraries for deploy: Apache Commons Net (FTP/FTPS, Apache 2.0) and JSch (SFTP, BSD).
 
-Third-party: [Eruda](https://github.com/liriliri/eruda) (MIT), [CodeMirror](https://codemirror.net) (MIT), GeckoView (MPL 2.0), [Adminer](https://www.adminer.org) (Apache 2.0), PHP (PHP License) and MariaDB (GPL 2) via [Termux packages](https://github.com/termux/termux-packages). Because MariaDB is GPL, keep this repository's source public if you distribute the APK.
+Third-party: [Font Awesome Free](https://fontawesome.com) icons (CC BY 4.0, font under SIL OFL 1.1), [Eruda](https://github.com/liriliri/eruda) (MIT), [CodeMirror](https://codemirror.net) (MIT), GeckoView (MPL 2.0), [Adminer](https://www.adminer.org) (Apache 2.0), PHP (PHP License) and MariaDB (GPL 2) via [Termux packages](https://github.com/termux/termux-packages). Because MariaDB is GPL, keep this repository's source public if you distribute the APK.

@@ -50,11 +50,11 @@
 <h2>Getting started</h2>
 <p>Firmament is a full desktop-class browser plus the tools a web developer reaches for every day: view and edit any page's source, pretend to be any screen, run PHP and MySQL locally, work with databases, and upload to your server.</p>
 <ul>
-  <li><b>⋮ menu</b> (top right) lists ten numbered categories, 01 Browse to 10 Settings &amp; Help. Tap one to see its items. Items marked <b>›</b> open a second list of options, with the current one ticked, and an item's current setting shows after a <b>·</b>.</li>
+  <li><b>⋮ menu</b> (top right) lists ten categories, each with its own icon: Browse, Display, Inspect, Code, Local Server, Database, Deploy, Toolbox, AI Assistant, and Settings &amp; Help. Tap one to see its items. Items marked <b>›</b> open a second list of options, with the current one ticked, and an item's current setting shows after a <b>·</b>.</li>
   <li><b>?</b> on any tool screen opens this guide at the right section.</li>
   <li>Tabs sit along the top. <code>+</code> opens a tab with the same login, and <code>+🔒</code> opens a tab with its <em>own</em> separate login.</li>
 </ul>
-<div class="tip">Quick tour: open a site, then try <b>⋮ › 02 Display › Fake screen › 15″ 2K laptop</b>, then tap <b>&lt;/&gt;</b> to see its source.</div>
+<div class="tip">Quick tour: open a site, then try <b>⋮ › Display › Fake screen › 15″ 2K laptop</b>, then tap <b>&lt;/&gt;</b> to see its source.</div>
 </section>
 
 <section id="tabs" data-title="Tabs and separate logins">
@@ -72,7 +72,7 @@
 
 <section id="engines" data-title="Rendering engines and browser identity">
 <h2>Rendering engines and browser identity</h2>
-<p><b>⋮ › 02 Display › Rendering engine</b> and <b>Browser identity</b> pick two things for the tab:</p>
+<p><b>⋮ › Display › Rendering engine</b> and <b>Browser identity</b> pick two things for the tab:</p>
 <table>
 <tr><th>Choice</th><th>Engine</th><th>What sites see</th></tr>
 <tr><td>Chrome / Edge / Brave / Vivaldi</td><td>Blink (Chromium)</td><td>That browser on Windows</td></tr>
@@ -81,13 +81,13 @@
 </table>
 <p>Chrome, Edge, Brave and Vivaldi all use the same engine (Blink); only the identity changes. Firefox is a genuinely different engine, good for checking that a site works in both.</p>
 <p>Switching engine keeps the tab's address but not its logins: each engine keeps its own cookies.</p>
-<p><b>⋮ › 01 Browse › Open in installed browser</b> hands the page to a real browser on your phone.</p>
+<p><b>⋮ › Browse › Open in installed browser</b> hands the page to a real browser on your phone.</p>
 <div class="tip warn">Some tools only work on Blink tabs for now: the element picker, raw source capture, Precise mode, and the Claude connector.</div>
 </section>
 
 <section id="screens" data-title="Fake screens (screen size and resolution)">
 <h2>Fake screens (screen size and resolution)</h2>
-<p><b>⋮ › 02 Display › Fake screen</b> makes the page believe it's on a different monitor, such as a 15″ 2K laptop or a 27″ 4K monitor. You can also choose <b>Custom…</b> and enter the panel's pixels plus the operating system's scaling. A 2560×1440 panel at 125% scaling behaves like a 2048×1152 screen, exactly as it would on Windows.</p>
+<p><b>⋮ › Display › Fake screen</b> makes the page believe it's on a different monitor, such as a 15″ 2K laptop or a 27″ 4K monitor. You can also choose <b>Custom…</b> and enter the panel's pixels plus the operating system's scaling. A 2560×1440 panel at 125% scaling behaves like a 2048×1152 screen, exactly as it would on Windows.</p>
 <h3>Scaled vs Scrolled</h3>
 <ul>
   <li><b>Scaled:</b> the whole "monitor" is shrunk to fit your phone, framed to the monitor's shape, so you see the entire desktop layout at once. Pinch to zoom in.</li>
@@ -96,7 +96,7 @@
 <h3>What gets faked</h3>
 <p>The layout width (so CSS media queries switch to desktop), <code>screen.width/height</code>, <code>devicePixelRatio</code>, touch support (none), pointer and hover queries in <code>matchMedia</code>, and the browser identity (Windows desktop).</p>
 <h3>Precise mode</h3>
-<p><b>⋮ › 02 Display › Precise mode</b> (Blink tabs) connects to the engine's own developer tools. That gives you:</p>
+<p><b>⋮ › Display › Precise mode</b> (Blink tabs) connects to the engine's own developer tools. That gives you:</p>
 <ul>
   <li>engine-level screen emulation</li>
   <li>source captured exactly as the server sent it</li>
@@ -111,8 +111,8 @@
 <h2>Browsing, find, reload, downloads</h2>
 <ul>
   <li><b>‹ ›</b> go back and forward; they're greyed out when there's nowhere to go.</li>
-  <li><b>Hard reload</b> (⋮ › 01 Browse, or <kbd>Ctrl+Shift+R</kbd>) fetches everything fresh, skipping the cache, <em>without</em> logging you out. Cookies and storage are untouched.</li>
-  <li><b>Find in page</b>: ⋮ › 01 Browse › Find in page, or <kbd>Ctrl+F</kbd>.</li>
+  <li><b>Hard reload</b> (⋮ › Browse, or <kbd>Ctrl+Shift+R</kbd>) fetches everything fresh, skipping the cache, <em>without</em> logging you out. Cookies and storage are untouched.</li>
+  <li><b>Find in page</b>: ⋮ › Browse › Find in page, or <kbd>Ctrl+F</kbd>.</li>
   <li><b>Long-press</b> a link or image: open in a new tab or a separate login, open in the background, copy, share, download, or pick the element for the playground.</li>
   <li><b>Downloads</b> go to your Downloads folder. <b>Uploads</b> (any "choose file" button on a site) open the phone's file picker.</li>
   <li><b>Pop-ups</b> such as "Sign in with Google" open as tabs in the same session, so the login finishes properly.</li>
@@ -122,7 +122,7 @@
 
 <section id="source" data-title="View and edit source, live editing">
 <h2>View and edit source, live editing</h2>
-<p>Tap <b>&lt;/&gt;</b> in the address bar (or <b>⋮ › 03 Inspect › View source</b>, or <kbd>Ctrl+U</kbd>) to list the page's source. You can also type <code>view-source:</code> before any address, as on a desktop browser.</p>
+<p>Tap <b>&lt;/&gt;</b> in the address bar (or <b>⋮ › Inspect › View source</b>, or <kbd>Ctrl+U</kbd>) to list the page's source. You can also type <code>view-source:</code> before any address, as on a desktop browser.</p>
 <ul>
   <li><b>📄 Page as served</b>: the HTML straight from the server, downloaded again with this tab's login cookies and browser identity. It works on every tab, with no setup.</li>
   <li><b>🌳 Live page now</b>: the page as it is at this moment, after scripts have changed it.</li>
@@ -146,7 +146,7 @@
 
 <section id="inspector" data-title="Inspector and element picker">
 <h2>Inspector and element picker</h2>
-<p><b>⋮ › 03 Inspect › Inspector</b> (or <kbd>F12</kbd>) opens an inspector inside the page:</p>
+<p><b>⋮ › Inspect › Inspector</b> (or <kbd>F12</kbd>) opens an inspector inside the page:</p>
 <ul>
   <li>the element tree</li>
   <li>styles</li>
@@ -163,16 +163,16 @@
 <h2>Blank page and scratchpad (no clipboard limits)</h2>
 <p>Android's clipboard fails on large text (around 1 MB). Firmament never puts big text there:</p>
 <ul>
-  <li><b>Copy all / Copy page</b> go to the <b>scratchpad</b>, an in-app clipboard with no size limit that survives restarts. <b>⋮ › 04 Code › Scratchpad</b> shows it.</li>
+  <li><b>Copy all / Copy page</b> go to the <b>scratchpad</b>, an in-app clipboard with no size limit that survives restarts. <b>⋮ › Code › Scratchpad</b> shows it.</li>
   <li><b>Paste</b> buttons read from the scratchpad.</li>
   <li><b>Save… / Open… / Share</b> move text as files, which is also unlimited.</li>
 </ul>
-<p><b>⋮ › 01 Browse › New blank page</b> opens an empty editor. Paste or open code, optionally set a pretend address (so relative links and images resolve), then <b>▶ Preview</b> it in a real tab.</p>
+<p><b>⋮ › Browse › New blank page</b> opens an empty editor. Paste or open code, optionally set a pretend address (so relative links and images resolve), then <b>▶ Preview</b> it in a real tab.</p>
 </section>
 
 <section id="playground" data-title="Playground (HTML, CSS, JS, PHP, SQL)">
 <h2>Playground (HTML, CSS, JS, PHP, SQL)</h2>
-<p>A CodePen-style scratch area: <b>⋮ › 04 Code › Playground</b>.</p>
+<p>A CodePen-style scratch area: <b>⋮ › Code › Playground</b>.</p>
 <ul>
   <li><b>HTML mode:</b> HTML, CSS and JS panes with a live preview. The preview updates as you type when <em>auto</em> is ticked.</li>
   <li><b>PHP mode</b> (selector at top left): the main pane becomes PHP and runs on the phone's local server, with your CSS and JS still added. Forms, redirects and sessions work. It connects to MySQL at <code>127.0.0.1</code>, port <code>3307</code>, user <code>root</code>, no password, database <code>playground</code>.</li>
@@ -185,7 +185,7 @@
 
 <section id="projects" data-title="Projects: local PHP + MySQL server">
 <h2>Projects: local PHP + MySQL server</h2>
-<p><b>⋮ › 05 Local Server › Projects</b> runs real websites on the phone, like XAMPP.</p>
+<p><b>⋮ › Local Server › Projects</b> runs real websites on the phone, like XAMPP.</p>
 <h3>Get a site in</h3>
 <ul>
   <li><b>New from .zip…</b>: pick a zip of the site. A single top folder in the zip is removed automatically.</li>
@@ -240,7 +240,7 @@
 
 <section id="sql-editor" data-title="SQL Editor">
 <h2>SQL Editor</h2>
-<p><b>⋮ › 06 Database › SQL Editor</b> is a phpMyAdmin-style database tool. Choose the <b>engine / connection</b> and the <b>database</b> in the second bar.</p>
+<p><b>⋮ › Database › SQL Editor</b> is a phpMyAdmin-style database tool. Choose the <b>engine / connection</b> and the <b>database</b> in the second bar.</p>
 <h3>Tables tab</h3>
 <p>Tap a table to work with it:</p>
 <ul>
@@ -265,7 +265,7 @@
 
 <section id="deploy" data-title="Deploy to a server (FTP, FTPS, SFTP)">
 <h2>Deploy to a server (FTP, FTPS, SFTP)</h2>
-<p><b>⋮ › 07 Deploy</b>, or in <b>Projects</b> tap <b>Deploy…</b> on a project.</p>
+<p><b>⋮ › Deploy</b>, or in <b>Projects</b> tap <b>Deploy…</b> on a project.</p>
 <ol>
   <li>Choose <b>+ New server…</b> and fill in the details:
     <ul>
@@ -288,7 +288,7 @@
 
 <section id="toolbox" data-title="Toolbox">
 <h2>Toolbox</h2>
-<p><b>⋮ › 08 Toolbox</b> opens each tool directly, grouped as Network, Encode / Decode, Crypto, Data and Design. Inside the Toolbox, the list at the top switches tools.</p>
+<p><b>⋮ › Toolbox</b> opens each tool directly, grouped as Network, Encode / Decode, Crypto, Data and Design. Inside the Toolbox, the list at the top switches tools.</p>
 <ul>
   <li><b>HTTP client:</b> send GET, POST, PUT, PATCH, DELETE and other requests with headers and a body, and see the status, headers, timing and formatted response. Requests come from the app itself, so browser CORS rules don't block them.</li>
   <li><b>JSON:</b> format, minify and validate, with error messages.</li>
@@ -319,10 +319,10 @@
       <li>Create an <b>API token</b>: My Profile → API Tokens → Create token → template <em>Edit Cloudflare Workers</em>.</li>
     </ul>
   </li>
-  <li><b>Firmament:</b> ⋮ › 09 AI Assistant › <b>Claude connector</b> → <b>Copy…</b> → <em>Secret</em>.</li>
+  <li><b>Firmament:</b> ⋮ › AI Assistant › <b>Claude connector</b> → <b>Copy…</b> → <em>Secret</em>.</li>
   <li><b>GitHub:</b> in your FirmamentBrowser repo, go to Settings → Secrets and variables → Actions → <b>New repository secret</b>. Add three secrets: <code>CLOUDFLARE_API_TOKEN</code>, <code>CLOUDFLARE_ACCOUNT_ID</code>, and <code>RELAY_SECRET</code> (the secret you copied).</li>
   <li><b>GitHub:</b> Actions → <b>Deploy Claude connector relay</b> → <b>Run workflow</b>. When it finishes, the run's summary shows your <b>relay URL</b>, something like <code>https://firmament-relay.yourname.workers.dev</code>.</li>
-  <li><b>Firmament:</b> ⋮ › 09 AI Assistant › Claude connector. Paste the relay URL, tap <b>Turn on</b>, then <b>Copy…</b> → <em>Connector URL</em>.</li>
+  <li><b>Firmament:</b> ⋮ › AI Assistant › Claude connector. Paste the relay URL, tap <b>Turn on</b>, then <b>Copy…</b> → <em>Connector URL</em>.</li>
   <li><b>claude.ai</b> (in your phone's browser; adding connectors isn't possible in the Claude app itself): Settings → Connectors → <b>Add custom connector</b>. Give it a name like <em>Firmament</em> and paste the connector URL.</li>
   <li><b>Claude app:</b> in a chat, turn on the Firmament connector (the tools/connectors menu). Split screen lets you watch Firmament while you chat.</li>
 </ol>
@@ -355,13 +355,13 @@
 
 <section id="settings" data-title="Settings: theme, home page, search">
 <h2>Settings: theme, home page, search</h2>
-<p><b>⋮ › 10 Settings &amp; Help</b>:</p>
+<p><b>⋮ › Settings &amp; Help</b>:</p>
 <ul>
   <li><b>Theme:</b> <em>System default</em> uses Breeze Dark when your phone is in dark mode and Breeze Light otherwise. You can also pick one permanently. Every screen follows it.</li>
   <li><b>Home page:</b> Startpage by default. Choose another, type any address, or use the current tab's page.</li>
   <li><b>Search engine:</b> what you type in the address bar that isn't an address. Startpage by default (private Google results). DuckDuckGo, Brave Search, Google, Bing, Ecosia, or a custom address with <code>%s</code> where your words go.</li>
 </ul>
-<h3>02 Display extras</h3>
+<h3>Display extras</h3>
 <ul>
   <li><b>Frame:</b> show fake screens in their real shape (exact height) or fill the whole phone.</li>
   <li><b>Text size:</b> 75–200% for the current tab.</li>

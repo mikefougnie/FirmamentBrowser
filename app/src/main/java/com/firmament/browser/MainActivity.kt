@@ -360,7 +360,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     // ---------------- Menu ----------------
 
-    // ---------------- ⋮ menu (numbered categories, Kali-style) ----------------
+    // ---------------- ⋮ menu (categories with Font Awesome icons, Kali-style grouping) ----------------
 
     private fun versionName(): String = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
 
@@ -383,7 +383,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         fun blinkOnly(f: (BlinkTab) -> Unit) { val b = tab() as? BlinkTab; if (b == null) notice("Switch this tab to the Blink engine first") else f(b) }
         fun tool(id: String) = { start(ToolboxActivity::class.java, id) }
         return listOf(
-            MenuCategory("01", "Browse", listOf(
+            MenuCategory("\uf0ac", "Browse", listOf(
                 MenuEntry("New tab", hint = "Ctrl+T") { newTab(home, false) },
                 MenuEntry("New tab · separate login", hint = "⇧Ctrl+T") { newTab(home, true) },
                 MenuEntry("New blank page") { openBlankEditor() },
@@ -396,7 +396,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                     installedBrowsers().map { (label, pkg) -> MenuChoice(label) { openIn(pkg, t?.url.orEmpty()) } }
                 }),
             )),
-            MenuCategory("02", "Display", listOf(
+            MenuCategory("\uf390", "Display", listOf(
                 MenuEntry("Rendering engine", value = { if (t?.engine == Engine.GECKO) "Gecko" else "Blink" }, choices = {
                     listOf(
                         MenuChoice("Blink (Chromium)", t?.engine == Engine.BLINK) {
@@ -437,22 +437,22 @@ class MainActivity : AppCompatActivity(), TabHost {
                     tab()?.let { it.forceDark = !it.forceDark; if (it.forceDark && !Breeze.isDark(this)) notice("Pages darken only while the app theme is dark") }
                 },
             )),
-            MenuCategory("03", "Inspect", listOf(
+            MenuCategory("\uf002", "Inspect", listOf(
                 MenuEntry("View source", hint = "</>") { t?.let { showSources(it) } },
                 MenuEntry("Inspector (Eruda)", hint = "F12") { t?.toggleInspector((frame.width / density).roundToInt()) },
                 MenuEntry("Pick element → Playground") { t?.startPicker() },
                 MenuEntry("Requests log") {
                     val b = tab() as? BlinkTab
                     if (b?.cdp?.connected == true) showSources(b)
-                    else notice("Turn on 02 Display › Precise mode, reload, then open this again", true)
+                    else notice("Turn on Display › Precise mode, reload, then open this again", true)
                 },
             )),
-            MenuCategory("04", "Code", listOf(
+            MenuCategory("\uf121", "Code", listOf(
                 MenuEntry("Playground", hint = "HTML·PHP·SQL") { openPlayground(null) },
                 MenuEntry("Code editor") { openBlankEditor() },
                 MenuEntry("Scratchpad") { openScratchpad() },
             )),
-            MenuCategory("05", "Local Server", listOf(
+            MenuCategory("\uf233", "Local Server", listOf(
                 MenuEntry("Projects") { start(ProjectsActivity::class.java) },
                 MenuEntry("Server", value = {
                     if (DevServer.webRunning || DevServer.dbRunning) "● running" + (DevServer.activeProject?.let { " · $it" } ?: "") else "○ stopped"
@@ -462,17 +462,17 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Open localhost:${DevServer.WEB_PORT}") { openLocal("/") },
                 MenuEntry("Server logs") { start(ProjectsActivity::class.java, "logs") },
             )),
-            MenuCategory("06", "Database", listOf(
+            MenuCategory("\uf1c0", "Database", listOf(
                 MenuEntry("SQL Editor") { start(SqlEditorActivity::class.java) },
                 MenuEntry("Adminer") { openLocal("/__firmament/adminer") },
                 MenuEntry("Connections", hint = "MariaDB·SQLite·remote") { start(SqlEditorActivity::class.java) },
                 MenuEntry("Search & replace URLs") { openLocal("/__firmament/replace") },
             )),
-            MenuCategory("07", "Deploy", listOf(
+            MenuCategory("\uf0ee", "Deploy", listOf(
                 MenuEntry("Deploy a project…", hint = "SFTP·FTPS·FTP") { start(ProjectsActivity::class.java, "deploy") },
                 MenuEntry("Upload files to a server…") { start(ProjectsActivity::class.java, "deploy") },
             )),
-            MenuCategory("08", "Toolbox", listOf(
+            MenuCategory("\uf552", "Toolbox", listOf(
                 MenuEntry("Network", choices = { listOf(MenuChoice("HTTP client", action = tool("http")), MenuChoice("URL encode · decode · parse", action = tool("url"))) }),
                 MenuEntry("Encode / Decode", choices = { listOf(MenuChoice("Base64", action = tool("b64")), MenuChoice("URL", action = tool("url")),
                     MenuChoice("HTML entities", action = tool("entities")), MenuChoice("JWT decoder", action = tool("jwt"))) }),
@@ -482,16 +482,16 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Design", choices = { listOf(MenuChoice("Colors", action = tool("color")), MenuChoice("CSS units", action = tool("units")),
                     MenuChoice("Lorem ipsum", action = tool("lorem")), MenuChoice("Case converter", action = tool("cases"))) }),
             )),
-            MenuCategory("09", "AI Assistant", listOf(
+            MenuCategory("\uf544", "AI Assistant", listOf(
                 MenuEntry("Claude connector", value = { if (McpService.active) "● on" else "○ off" }) { McpSettings.show(this) },
                 MenuEntry("Copy connector URL") {
                     val r = McpSettings.relayUrl(this).trimEnd('/')
-                    if (r.isBlank()) notice("Set up the connector first (09 › Claude connector)")
+                    if (r.isBlank()) notice("Set up the connector first (AI Assistant › Claude connector)")
                     else { (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("connector", "$r/mcp/${McpSettings.token(this)}")); notice("Connector URL copied") }
                 },
                 MenuEntry("Stop Claude now") { startService(Intent(this, McpService::class.java).setAction(McpService.ACTION_STOP)); McpServer.stop(); notice("Claude connector stopped") },
             )),
-            MenuCategory("10", "Settings & Help", listOf(
+            MenuCategory("\uf013", "Settings & Help", listOf(
                 MenuEntry("Help & guide") { start(HelpActivity::class.java) },
                 MenuEntry("Theme", value = { mapOf("system" to "System", "dark" to "Breeze Dark", "light" to "Breeze Light")[Settings.theme(this)] }, choices = {
                     listOf("system" to "System default", "dark" to "Breeze Dark", "light" to "Breeze Light").map { (k, l) ->
@@ -530,7 +530,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 "Engines: Android System WebView (Blink) and GeckoView (Gecko).\n" +
                 "Local server: PHP and MariaDB from Termux packages.\n" +
                 "Includes Eruda, CodeMirror, Adminer, Apache Commons Net and JSch.\n\n" +
-                "Theme: KDE Breeze colours.\n\nSource: github.com/mikefougnie/FirmamentBrowser")
+                "Theme: KDE Breeze colours. Icons: Font Awesome Free (CC BY 4.0).\n\nSource: github.com/mikefougnie/FirmamentBrowser")
             .setPositiveButton("OK", null)
             .setNeutralButton("Help & guide") { _, _ -> start(HelpActivity::class.java) }
             .show()
