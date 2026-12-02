@@ -11,16 +11,26 @@ android {
         applicationId = "com.firmament.browser"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.3.1"
         // Modern phones are arm64. Dropping other CPU types cuts GeckoView's size by ~3/4.
         ndk { abiFilters += listOf("arm64-v8a") }
     }
+    // One fixed key for every build, so new versions install over old ones.
+    // CI uses your private key when the FIRMAMENT_KEYSTORE secrets are set (see signing/README.md).
+    signingConfigs {
+        create("firmament") {
+            storeFile = System.getenv("FIRMAMENT_KEYSTORE")?.let { file(it) } ?: rootProject.file("signing/firmament-test.jks")
+            storePassword = System.getenv("FIRMAMENT_KEYSTORE_PASSWORD") ?: "firmament-test"
+            keyAlias = System.getenv("FIRMAMENT_KEY_ALIAS") ?: "firmament"
+            keyPassword = System.getenv("FIRMAMENT_KEY_PASSWORD") ?: "firmament-test"
+        }
+    }
     buildTypes {
+        debug { signingConfig = signingConfigs.getByName("firmament") }
         release {
             isMinifyEnabled = false
-            // Signed with the debug key so CI builds install without setup. Use your own key before publishing.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("firmament")
         }
     }
     compileOptions {

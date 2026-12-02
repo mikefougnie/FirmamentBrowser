@@ -38,7 +38,8 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             override fun onTitleChange(session: GeckoSession, t: String?) { title = t ?: title; changed() }
         }
         gs.navigationDelegate = object : GeckoSession.NavigationDelegate {
-            override fun onCanGoBack(session: GeckoSession, can: Boolean) { canBack = can }
+            override fun onCanGoBack(session: GeckoSession, can: Boolean) { canBack = can; changed() }
+            override fun onCanGoForward(session: GeckoSession, can: Boolean) { canFwd = can; changed() }
         }
         gs.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onProgressChange(session: GeckoSession, p: Int) { progress = p; changed() }
@@ -79,6 +80,10 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     override fun reload(hard: Boolean) =
         gs.reload(if (hard) GeckoSession.LOAD_FLAGS_BYPASS_CACHE else GeckoSession.LOAD_FLAGS_NONE)
     private var canBack = false
+    private var canFwd = false
+    override fun canGoBack() = canBack
+    override fun canGoForward() = canFwd
+    override val userAgent: String? get() = gs.settings.userAgentOverride
     override fun goBack(): Boolean { if (!canBack) return false; gs.goBack(); return true }
     override fun goForward() = gs.goForward()
 

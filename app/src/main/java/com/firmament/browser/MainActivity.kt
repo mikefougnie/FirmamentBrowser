@@ -44,6 +44,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     private lateinit var tabRow: LinearLayout
     private lateinit var tabScroll: HorizontalScrollView
     private lateinit var urlBar: EditText
+    private lateinit var backBtn: TextView
+    private lateinit var fwdBtn: TextView
     private lateinit var progressBar: ProgressBar
     private lateinit var frame: MonitorFrame
     private lateinit var findBar: LinearLayout
@@ -114,8 +116,11 @@ class MainActivity : AppCompatActivity(), TabHost {
                 if (a == EditorInfo.IME_ACTION_GO || e?.keyCode == KeyEvent.KEYCODE_ENTER) { go(text.toString()); true } else false
             }
         }
-        bar.addView(smallButton("‹") { tab()?.goBack() })
+        backBtn = smallButton("‹") { if (tab()?.goBack() != true) notice("No earlier page in this tab") }
+        fwdBtn = smallButton("›") { val t = tab(); if (t?.canGoForward() == true) t.goForward() else notice("Nothing to go forward to") }
+        bar.addView(backBtn); bar.addView(fwdBtn)
         bar.addView(urlBar, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        bar.addView(smallButton("</>") { tab()?.let { showSources(it) } }.apply { textSize = 13f })
         bar.addView(smallButton("⟳") { tab()?.reload(hard = false) })
         val menuBtn = smallButton("⋮") {}
         menuBtn.setOnClickListener { showMenu(it) }
@@ -200,6 +205,8 @@ class MainActivity : AppCompatActivity(), TabHost {
             if (!urlBar.hasFocus()) urlBar.setText(tab.url)
             progressBar.progress = tab.progress
             progressBar.visibility = if (tab.progress in 1..99) View.VISIBLE else View.INVISIBLE
+            backBtn.alpha = if (tab.canGoBack()) 1f else 0.35f
+            fwdBtn.alpha = if (tab.canGoForward()) 1f else 0.35f
         }
         renderTabs()
     }
@@ -286,6 +293,10 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private fun go(input: String) {
         val s = input.trim()
+        if (s.startsWith("view-source:", ignoreCase = true)) {
+            urlBar.clearFocus(); hideKeyboard(urlBar)
+            tab()?.let { viewSource(it, s.substring("view-source:".length).trim()) }; return
+        }
         val url = when {
             s.matches(Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")) && !s.contains(' ') -> s
             s.contains('.') && !s.contains(' ') -> "https://$s"
@@ -320,7 +331,6 @@ class MainActivity : AppCompatActivity(), TabHost {
         m.add("New tab (same login)").setOnMenuItemClickListener { newTab(home, false); true }
         m.add("New tab (separate login)").setOnMenuItemClickListener { newTab(home, true); true }
         m.add("New blank page (paste code)").setOnMenuItemClickListener { openBlankEditor(); true }
-        m.add("Forward ›").setOnMenuItemClickListener { t.goForward(); true }
         m.add("Hard reload (skip cache, stay logged in)").setOnMenuItemClickListener { t.reload(hard = true); true }
         m.add("Find in page").setOnMenuItemClickListener { showFind(); true }
 
@@ -481,20 +491,60 @@ class MainActivity : AppCompatActivity(), TabHost {
     // ---------------- Source viewer / editor ----------------
 
     private fun showSources(t: BrowserTab) {
-        t.getSources { list ->
-            if (list.isEmpty()) { toast("Nothing captured yet"); return@getSources }
+        if (t.url.isBlank() || t.url == "about:blank") { notice("Open a page first, or use ⋮ → New blank page"); return }
+        var answered = false
+        val fallback = Runnable { if (!answered) { answered = true; sourcesDialog(t, emptyList()) } }
+        frame.postDelayed(fallback, 4000) // engines that never answer still get the list
+        try {
+            t.getSources { list -> if (!answered) { answered = true; frame.removeCallbacks(fallback); sourcesDialog(t, list) } }
+        } catch (e: Exception) { answered = true; sourcesDialog(t, emptyList()) }
+    }
+
+    private fun sourcesDialog(t: BrowserTab, captured: List<SourceEntry>) {
+        val served = SourceEntry(t.url, "text/html (page as served: downloaded again with this tab's cookies)", 0, "", raw = false, fetchUrl = t.url)
+        val list = listOf(served) + captured
+        run {
             val labels = list.map { e ->
-                val tag = if (e.raw) "RAW ${e.status}" else "DOM"
-                "[$tag] ${e.mime}\n${e.url.take(120)}  (${e.body.length / 1024} KB)"
+                when {
+                    e.fetchUrl != null -> "📄 Page as served (HTML from the server, with your login)\n${e.url.take(120)}"
+                    e.raw -> "[RAW ${e.status}] ${e.mime}\n${e.url.take(120)}  (${e.body.length / 1024} KB)"
+                    else -> "🌳 Live page now (after scripts ran)\n${e.url.take(120)}  (${e.body.length / 1024} KB)"
+                }
             }.toTypedArray()
             AlertDialog.Builder(this)
-                .setTitle(if (list.any { it.raw }) "Source as received (this session)" else "Source — turn on Precise mode for raw bytes")
+                .setTitle(if (list.any { it.raw }) "Page source · everything loaded this session" else "Page source")
                 .setItems(labels) { _, i -> openEditor(list[i], t) }
                 .setNegativeButton("Close", null).show()
         }
     }
 
+    private val http by lazy { okhttp3.OkHttpClient.Builder().followRedirects(true).build() }
+
+    /** Download [url] the way the tab would (its user agent and cookies) and open the response in the editor. */
+    private fun fetchSource(url: String, t: BrowserTab, then: (SourceEntry) -> Unit) {
+        notice("Downloading source…")
+        kotlin.concurrent.thread {
+            val entry = try {
+                val req = okhttp3.Request.Builder().url(url)
+                t.userAgent?.let { req.header("User-Agent", it) }
+                t.cookieHeader(url)?.takeIf { it.isNotBlank() }?.let { req.header("Cookie", it) }
+                http.newCall(req.build()).execute().use { r ->
+                    SourceEntry(r.request.url.toString(), r.header("Content-Type") ?: "text/html", r.code,
+                        r.body?.string() ?: "", raw = true)
+                }
+            } catch (e: Exception) { runOnUiThread { notice("Couldn't download the source: ${e.message}", true) }; return@thread }
+            runOnUiThread { then(entry) }
+        }
+    }
+
+    override fun viewSource(tab: BrowserTab, url: String) {
+        if (url.isBlank()) return
+        val target = if (Regex("^[a-z]+://", RegexOption.IGNORE_CASE).containsMatchIn(url)) url else "https://$url"
+        fetchSource(target, tab) { openEditor(it, tab) }
+    }
+
     private fun openEditor(e: SourceEntry, t: BrowserTab) {
+        if (e.fetchUrl != null) { fetchSource(e.fetchUrl, t) { openEditor(it, t) }; return }
         val id = TextStore.put(TextStore.Doc(e.url.substringAfterLast('/').ifBlank { e.url }, e.body, e.url, e.mime, t.id, e.raw))
         startActivity(Intent(this, EditorActivity::class.java).putExtra(EditorActivity.EXTRA_DOC, id))
     }

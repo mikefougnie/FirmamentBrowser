@@ -13,6 +13,8 @@ data class SourceEntry(
     val body: String,
     val raw: Boolean,
     val time: Long = System.currentTimeMillis(),
+    /** If set, the body is downloaded when opened (page as served, with the tab's cookies). */
+    val fetchUrl: String? = null,
 )
 
 /** What a tab needs from the activity that hosts it. */
@@ -31,6 +33,8 @@ interface TabHost {
     /** Element picker result: send to the playground. */
     fun onElementPicked(html: String, css: String, pageUrl: String)
     fun onFindResult(active: Int, total: Int)
+    /** A view-source: link or address. */
+    fun viewSource(tab: BrowserTab, url: String)
 }
 
 /**
@@ -59,6 +63,11 @@ abstract class BrowserTab(val host: TabHost, val id: String, val session: String
     abstract fun reload(hard: Boolean)
     abstract fun goBack(): Boolean
     abstract fun goForward()
+    abstract fun canGoBack(): Boolean
+    abstract fun canGoForward(): Boolean
+    /** Cookies this tab would send to [url] (null if the engine doesn't expose them). */
+    open fun cookieHeader(url: String): String? = null
+    open val userAgent: String? get() = null
     /** Push personality + fake screen into the engine, then reload. */
     abstract fun applySettings()
     abstract fun print()

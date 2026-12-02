@@ -39,8 +39,26 @@ jobs:
           for f in libphp_exe.so libmariadbd_exe.so libmariadb_exe.so; do
             echo "== $f"; strings app/src/main/jniLibs/arm64-v8a/$f | grep -o '/data/data/com.termux/files/usr[^ "]*' | sort -u | head -40
           done
+      - name: Use private signing key if configured
+        env:
+          KS: ${{ secrets.FIRMAMENT_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "FIRMAMENT_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "Signing with the private key from secrets"
+          else echo "Signing with the public test key (signing/firmament-test.jks)"; fi
       - name: Build
-        run: ./gradlew --no-daemon assembleDebug
+        env:
+          FIRMAMENT_KEYSTORE_PASSWORD: ${{ secrets.FIRMAMENT_KEYSTORE_PASSWORD }}
+          FIRMAMENT_KEY_ALIAS: ${{ secrets.FIRMAMENT_KEY_ALIAS }}
+          FIRMAMENT_KEY_PASSWORD: ${{ secrets.FIRMAMENT_KEY_PASSWORD }}
+        run: |
+          # Empty secrets must not override the test key's defaults
+          [ -z "$FIRMAMENT_KEYSTORE_PASSWORD" ] && unset FIRMAMENT_KEYSTORE_PASSWORD
+          [ -z "$FIRMAMENT_KEY_ALIAS" ] && unset FIRMAMENT_KEY_ALIAS
+          [ -z "$FIRMAMENT_KEY_PASSWORD" ] && unset FIRMAMENT_KEY_PASSWORD
+          ./gradlew --no-daemon assembleDebug
       - name: Show resolved GeckoView version
         if: always()
         run: ./gradlew --no-daemon -q :app:dependencies --configuration debugRuntimeClasspath | grep -m1 geckoview || true

@@ -93,6 +93,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             override fun doUpdateVisitedHistory(v: WebView, u: String, isReload: Boolean) { url = u; changed() }
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 val s = r.url.scheme ?: return false
+                if (s == "view-source") { host.viewSource(this@BlinkTab, r.url.toString().removePrefix("view-source:")); return true }
                 if (s == "http" || s == "https" || s == "about" || s == "data" || s == "blob" || s == "javascript") return false
                 // intent:, mailto:, tel:, market: … hand to Android
                 try {
@@ -160,6 +161,10 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
 
     override fun goBack(): Boolean = if (web.canGoBack()) { web.goBack(); true } else false
     override fun goForward() { if (web.canGoForward()) web.goForward() }
+    override fun canGoBack() = web.canGoBack()
+    override fun canGoForward() = web.canGoForward()
+    override fun cookieHeader(url: String): String? = cookieManager().getCookie(url)
+    override val userAgent: String? get() = web.settings.userAgentString
 
     override fun applySettings() {
         val chrome = chromeMajor(activity)

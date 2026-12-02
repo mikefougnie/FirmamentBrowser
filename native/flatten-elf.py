@@ -65,11 +65,21 @@ for e in ["php", "mariadbd", "mariadb", "mariadb-dump", "mariadb-admin"]:
         n = flat(e.replace("-", "_") + "_exe"); exes[e] = n
         files.append((p, n, "exe", "bin"))
 
+# Termux paths baked into the binaries that settings can't override: point them at
+# Android's own equivalents. Same byte length (NUL-padded), so the ELF layout is unchanged.
+BINARY_PATHS = {
+    b"/data/data/com.termux/files/usr/bin/sh\x00": b"/system/bin/sh",   # PHP exec(), shell_exec(), proc_open(), mail()
+}
+def patch_paths(data):
+    for old, new in BINARY_PATHS.items():
+        data = data.replace(old, new + b"\x00" * (len(old) - len(new)))
+    return data
+
 # 3) copy + patch
 unresolved = {}
 for src, n, kind, rel in files:
     dst = os.path.join(out, n)
-    with open(src, "rb") as a, open(dst, "wb") as b: b.write(a.read())
+    with open(src, "rb") as a, open(dst, "wb") as b: b.write(patch_paths(a.read()))
     os.chmod(dst, 0o755)
     args = []
     for need in (pe("--print-needed", dst) or "").split():
