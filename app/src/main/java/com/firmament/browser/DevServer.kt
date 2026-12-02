@@ -35,7 +35,8 @@ object DevServer {
     private val tmpDir get() = File(base, "tmp")
     private val logDir get() = File(base, "logs")
     private val toolsDir get() = File(base, "tools")
-    val projectsDir get() = File(base, "projects")
+    /** The web folder: every site is /www/<name>/, e.g. /www/example.com/. */
+    val projectsDir get() = File(base, "www")
     val penDir get() = File(base, "pen")
     val sqliteDir get() = File(base, "sqlite").apply { mkdirs() }
     val socket get() = File(runDir, "mysqld.sock")
@@ -47,6 +48,8 @@ object DevServer {
 
     fun init(ctx: Context) {
         if (!::app.isInitialized) app = ctx.applicationContext
+        // Sites used to live in dev/projects; they are now dev/www.
+        File(base, "projects").takeIf { it.isDirectory && !projectsDir.exists() }?.renameTo(projectsDir)
         listOf(base, runDir, tmpDir, logDir, toolsDir, projectsDir).forEach { it.mkdirs() }
     }
 
@@ -77,6 +80,7 @@ object DevServer {
         e["FM_TOOLS"] = toolsDir.absolutePath
         e["FM_DB_PORT"] = DB_PORT.toString()
         e["FM_PEN"] = penDir.absolutePath
+        e["FM_WWW"] = projectsDir.absolutePath
         e["TZ"] = TimeZone.getDefault().id
         e["PHP_INI_SCAN_DIR"] = ""             // don't look in Termux's config folder
         e["TMP"] = tmpDir.absolutePath; e["TEMP"] = tmpDir.absolutePath
@@ -153,7 +157,7 @@ object DevServer {
     // ---------------- start / stop ----------------
 
     /** Start MariaDB (if needed) and serve [project] on port 8080. Blocking; call off the UI thread. */
-    @Synchronized fun start(project: String?) {
+    @Synchronized fun start(project: String?, withWeb: Boolean = false) {
         check(available) { "This build doesn't include the PHP/MariaDB runtime." }
         ensureRuntime()
         if (!dbRunning) {
@@ -172,17 +176,19 @@ object DevServer {
             runCatching { query("CREATE USER IF NOT EXISTS 'root'@'127.0.0.1' IDENTIFIED BY ''; " +
                 "GRANT ALL PRIVILEGES ON *.* TO 'root'@'127.0.0.1' WITH GRANT OPTION;") }
         }
-        if (project != null && (project != activeProject || !webRunning)) {
+        // One PHP server serves all of /www; router.php picks the site from the host name
+        // (example.com.localhost) or, for 127.0.0.1, the site picked last (default-site).
+        if ((project != null || withWeb) && !webRunning) {
             web?.destroy(); web?.waitFor(3, TimeUnit.SECONDS)
-            val root = docRoot(project)
+            val root = projectsDir.apply { mkdirs() }
             val pb = env(ProcessBuilder(exe("libphp_exe.so").absolutePath, "-c", phpIni().absolutePath,
                 "-S", "127.0.0.1:$WEB_PORT", "-t", root.absolutePath, File(toolsDir, "router.php").absolutePath))
             pb.environment()["PHP_CLI_SERVER_WORKERS"] = "4"   // serve several requests at once
             web = pb.directory(root).redirectErrorStream(true).redirectOutput(File(logDir, "php-server.log")).start()
-            activeProject = project
             Thread.sleep(400)
             if (web?.isAlive != true) throw IllegalStateException("PHP server didn't start:\n" + File(logDir, "php-server.log").readText().takeLast(1500))
         }
+        if (project != null) use(project)
         lastError = ""
     }
 
@@ -309,11 +315,19 @@ object DevServer {
         return buf.toString("UTF-8")
     }
 
-    /** Make sure the web server is up (serving the active project, else the first/default one). */
-    fun ensureWeb() {
-        val p = activeProject ?: projects().firstOrNull() ?: createProject("default").name
-        start(p)
+    /** Make sure the web server is up. */
+    fun ensureWeb() = start(activeProject, withWeb = true)
+
+    /** Serve [project] at http://127.0.0.1:8080/ (every site is also at its own .localhost address). */
+    fun use(project: String) {
+        File(toolsDir, "default-site").writeText(projectDir(project).name)
+        activeProject = projectDir(project).name
     }
+
+    /** The site's own address: http://example.com.localhost:8080/ (needs a host-name-safe folder name). */
+    fun siteHostUrl(project: String): String? =
+        projectDir(project).name.lowercase().takeIf { Regex("[a-z0-9]([a-z0-9.-]*[a-z0-9])?").matches(it) }
+            ?.let { "http://$it.localhost:$WEB_PORT/" }
 
     /**
      * Write the playground's PHP pen and return its URL. [head] (console hook + CSS) is
@@ -365,7 +379,7 @@ object DevServer {
                 |<meta name="viewport" content="width=device-width, initial-scale=1">
                 |<h1>${name.replace("<", "&lt;")}</h1>
                 |<p>PHP <?= PHP_VERSION ?> · MariaDB <?= ${'$'}db->server_info ?></p>
-                |<p>Edit this file in Firmament → Projects.</p>
+                |<p>Edit this file in Firmament → Sites (/www/${name.replace("<", "&lt;")}/).</p>
                 |""".trimMargin())
         }
         return d
@@ -379,10 +393,26 @@ object DevServer {
         "forum" to "Learning forum · PHP + MySQL (accounts, posts, comments, profiles)",
     )
 
-    /** A project name that doesn't exist yet: base, base-2, base-3… */
+    /** Suggested folder name in /www for a template, domain-style. */
+    fun defaultSiteName(template: String) = when (template) { "form" -> "simple-form.test"; "forum" -> "learning-forum.test"; else -> "$template.test" }
+
+    /** A site name that doesn't exist yet: example.test, example-2.test, example-3.test… */
     fun freeName(base: String): String {
-        var n = safeName(base); var i = 2
-        while (projectDir(n).exists()) n = "${safeName(base)}-${i++}"
+        val b = safeName(base).trim('.', ' ')
+        val dot = b.lastIndexOf('.').takeIf { it > 0 }
+        var n = b; var i = 2
+        while (projectDir(n).exists()) n = if (dot != null) b.substring(0, dot) + "-${i++}" + b.substring(dot) else "$b-${i++}"
+        return n
+    }
+
+    /** Rename /www/<old> to /www/<new>. */
+    fun renameProject(old: String, new: String): String {
+        val n = safeName(new).trim('.', ' ')
+        val from = projectDir(old); val to = projectDir(n)
+        require(n.isNotBlank() && n != "." && n != "..") { "Enter a name" }
+        require(!to.exists()) { "/www/$n already exists" }
+        check(from.renameTo(to)) { "Couldn't rename" }
+        if (activeProject == old) use(n)
         return n
     }
 

@@ -53,12 +53,13 @@
 
   <!-- Project list -->
   <section id="listView">
-    <h2>Sites</h2>
+    <h2>Sites in /www</h2>
+    <div class="s">Each folder in /www is a site, e.g. /www/example1.com/. One local server runs them all: http://127.0.0.1:8080/ shows the site you opened last, and each site also has its own address such as http://example1.com.localhost:8080/.</div>
     <div id="projects"></div>
     <div class="btns">
       <button class="go" onclick="newSample()">+ New sample (simple form)</button>
       <button onclick="fromTemplate()">+ New from template…</button>
-      <button onclick="newProject()">+ New empty project</button>
+      <button onclick="newProject()">+ New site (folder)</button>
       <button onclick="importZip()">New from .zip…</button>
       <button onclick="importFolder()">New from folder…</button>
       <button onclick="importLoose()">New from files…</button>
@@ -177,10 +178,10 @@
     document.getElementById('port').textContent = st.dbPort;
     var box = document.getElementById('projects'); box.innerHTML = '';
     var list = JSON.parse(Fm.list());
-    if (!list.length) box.appendChild(el('div', { className: 's' }, 'No projects yet. Start with the sample (a simple form using PHP, SQL, JavaScript and CSS), or import a site.'));
+    if (!list.length) box.appendChild(el('div', { className: 's' }, 'No sites yet. Start with the sample (a simple form using PHP, SQL, JavaScript and CSS), or import a site.'));
     list.forEach(function (p) {
       var c = el('div', { className: 'card' });
-      c.appendChild(el('div', { className: 't' }, (st.project === p.name && st.web ? '● ' : '') + p.name));
+      c.appendChild(el('div', { className: 't' }, (st.project === p.name && st.web ? '● ' : '') + '/www/' + p.name + '/'));
       c.appendChild(el('div', { className: 's' }, 'Web root: /' + (p.docroot === '.' ? '' : p.docroot) + (p.database ? '  ·  DB: ' + p.database : '')));
       var b = el('div', { className: 'btns' });
       b.appendChild(button('Open site', function () { openSite(p.name); }, 'go'));
@@ -208,7 +209,7 @@
     var name = prompt('Project name', pick); if (name === null) return;
     call('createFromTemplate', [name, pick], function (m) { Fm.toastMsg(m, true); });
   }
-  function newProject() { var n = prompt('Project name'); if (n) { Fm.create(n); refresh(); } }
+  function newProject() { var n = prompt('Site folder name, e.g. example.com', 'example.com'); if (n) { Fm.create(n); refresh(); } }
   function importZip() { call('importZip', [], function (name) { Fm.toastMsg('Imported ' + name); }); }
   function importFolder() { call('importFolder', [], function (m) { Fm.toastMsg('New project: ' + m); }); }
   function importLoose() {
@@ -265,7 +266,7 @@
   // ---- files ----
   function openFiles(name, dir) {
     cur = { name: name, dir: dir }; show('filesView');
-    document.getElementById('filesTitle').textContent = name;
+    document.getElementById('filesTitle').textContent = '/www/' + name + '/';
     document.getElementById('crumb').textContent = '/' + dir;
     var box = document.getElementById('files'); box.innerHTML = '';
     JSON.parse(Fm.listDir(name, dir)).forEach(function (f) {

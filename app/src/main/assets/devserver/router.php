@@ -2,14 +2,25 @@
 /**
  * Firmament dev-server router for PHP's built-in server.
  *
- * PHP's built-in server ignores .htaccess, so "pretty URL" sites (WordPress, Laravel,
- * most frameworks) would 404. This router serves real files directly and sends every
- * other request to the nearest index.php, which is what their rewrite rules do.
- * It also serves Firmament's tools under /__firmament/.
+ * The server's document root is the whole /www folder; every folder in it is a site:
+ *   /www/example1.com/   →  http://example1.com.localhost:8080/
+ *   /www/example2.com/   →  http://example2.com.localhost:8080/
+ * http://127.0.0.1:8080/ serves the site picked last (Projects, the playground…), or a list
+ * of all sites when none is picked. /__firmament/use/<site> picks one from the browser.
+ *
+ * PHP's built-in server ignores .htaccess, so "pretty URL" sites (WordPress, Laravel, most
+ * frameworks) would 404. Real files are served directly and every other request goes to the
+ * nearest index.php, which is what their rewrite rules do.
  */
 $tools = getenv('FM_TOOLS');
+$www = rtrim(getenv('FM_WWW') ?: $_SERVER['DOCUMENT_ROOT'], '/');
 $uri = urldecode(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?? '/');
+$port = (int)($_SERVER['SERVER_PORT'] ?? 8080);
 
+function fm_h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
+function fm_site_ok($www, $s) { return $s !== '' && $s[0] !== '.' && strpos($s, '/') === false && is_dir("$www/$s"); }
+
+// ---------------- Firmament tools ----------------
 if (strpos($uri, '/__firmament/') === 0) {
     $tool = trim(substr($uri, strlen('/__firmament/')), '/');
     if ($tool === 'pen' || strpos($tool, 'pen/') === 0) {          // playground PHP pen
@@ -18,31 +29,101 @@ if (strpos($uri, '/__firmament/') === 0) {
         $_SERVER['SCRIPT_FILENAME'] = $pen; $_SERVER['SCRIPT_NAME'] = $_SERVER['PHP_SELF'] = '/__firmament/pen/index.php';
         require $pen; return true;
     }
+    if (strpos($tool, 'use/') === 0) {                               // pick the site for 127.0.0.1
+        $s = substr($tool, 4);
+        if (fm_site_ok($www, $s)) { file_put_contents("$tools/default-site", $s); header('Location: /'); return true; }
+        http_response_code(404); echo 'No such site'; return true;
+    }
     switch ($tool) {
         case 'adminer': require $tools . '/adminer-wrapper.php'; return true;
         case 'replace': require $tools . '/replace.php'; return true;
         case 'info':    phpinfo(); return true;
+        case 'sites':   $site = ''; goto listing;
     }
     http_response_code(404); echo 'Unknown Firmament tool'; return true;
 }
 
-$root = rtrim(realpath($_SERVER['DOCUMENT_ROOT']), '/');
-$path = realpath($root . $uri);
+// ---------------- which site? ----------------
+$host = strtolower(preg_replace('/:\d+$/', '', $_SERVER['HTTP_HOST'] ?? ''));
+$site = '';
+if (substr($host, -10) === '.localhost') {
+    $site = substr($host, 0, -10);
+    if (!fm_site_ok($www, $site)) {
+        // Folder names are matched case-insensitively (hosts are lower case).
+        foreach (scandir($www) as $d) if (strtolower($d) === $site && fm_site_ok($www, $d)) { $site = $d; break; }
+        if (!fm_site_ok($www, $site)) { http_response_code(404); echo '<h1>No site /www/' . fm_h($site) . '/</h1><p><a href="http://127.0.0.1:' . $port . '/__firmament/sites">All sites</a></p>'; return true; }
+    }
+} else {
+    $site = trim((string)@file_get_contents("$tools/default-site"));
+    if (!fm_site_ok($www, $site)) $site = '';
+}
 
-function fm_run_index($file, $scriptName) {
+listing:
+if ($site === '') {
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>/www</title>',
+         '<style>body{font:16px system-ui,sans-serif;margin:16px;max-width:720px}a{color:#1d99f3}li{margin:10px 0}small{color:#777}</style>',
+         '<h1>/www</h1><p>Each folder is a site. Tap one to serve it here.</p><ul>';
+    $any = false;
+    foreach (scandir($www) as $d) if (fm_site_ok($www, $d)) {
+        $any = true;
+        echo '<li><a href="/__firmament/use/', rawurlencode($d), '"><b>', fm_h($d), '/</b></a><br><small>also at ',
+             '<a href="http://', fm_h(strtolower($d)), '.localhost:', $port, '/">', fm_h(strtolower($d)), '.localhost:', $port, '</a></small></li>';
+    }
+    echo $any ? '</ul>' : '</ul><p>No sites yet. Create one in Firmament → Projects.</p>';
+    return true;
+}
+
+// ---------------- the site's web root ----------------
+$siteDir = "$www/$site";
+$cfg = @json_decode((string)@file_get_contents("$siteDir/.firmament.json"), true) ?: [];
+$root = !empty($cfg['docroot']) ? "$siteDir/" . trim($cfg['docroot'], '/') : (is_file("$siteDir/public/index.php") ? "$siteDir/public" : $siteDir);
+$root = rtrim(realpath($root) ?: $siteDir, '/');
+$_SERVER['DOCUMENT_ROOT'] = $root;
+$_SERVER['FIRMAMENT_SITE'] = $site;
+
+function fm_run($file, $scriptName) {
     chdir(dirname($file));
     $_SERVER['SCRIPT_FILENAME'] = $file;
     $_SERVER['SCRIPT_NAME'] = $_SERVER['PHP_SELF'] = $scriptName;
     require $file;
     return true;
 }
+function fm_static($file) {
+    static $types = [
+        'html' => 'text/html; charset=utf-8', 'htm' => 'text/html; charset=utf-8', 'css' => 'text/css; charset=utf-8',
+        'js' => 'text/javascript; charset=utf-8', 'mjs' => 'text/javascript; charset=utf-8', 'json' => 'application/json',
+        'map' => 'application/json', 'txt' => 'text/plain; charset=utf-8', 'md' => 'text/plain; charset=utf-8',
+        'xml' => 'application/xml', 'svg' => 'image/svg+xml', 'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg',
+        'gif' => 'image/gif', 'webp' => 'image/webp', 'avif' => 'image/avif', 'ico' => 'image/x-icon', 'bmp' => 'image/bmp',
+        'woff' => 'font/woff', 'woff2' => 'font/woff2', 'ttf' => 'font/ttf', 'otf' => 'font/otf', 'eot' => 'application/vnd.ms-fontobject',
+        'mp4' => 'video/mp4', 'webm' => 'video/webm', 'mp3' => 'audio/mpeg', 'ogg' => 'audio/ogg', 'wav' => 'audio/wav',
+        'pdf' => 'application/pdf', 'zip' => 'application/zip', 'wasm' => 'application/wasm', 'csv' => 'text/csv; charset=utf-8',
+        'webmanifest' => 'application/manifest+json', 'sql' => 'text/plain; charset=utf-8',
+    ];
+    $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+    header('Content-Type: ' . ($types[$ext] ?? 'application/octet-stream'));
+    header('Content-Length: ' . filesize($file));
+    header('Cache-Control: no-cache');                 // edits show up on reload
+    header('Last-Modified: ' . gmdate('D, d M Y H:i:s', filemtime($file)) . ' GMT');
+    if ($_SERVER['REQUEST_METHOD'] !== 'HEAD') readfile($file);
+    return true;
+}
+function fm_serve($file, $uri) {
+    return preg_match('/\.(php|phtml)$/i', $file) ? fm_run($file, $uri) : fm_static($file);
+}
 
-if ($path !== false && strpos($path, $root) === 0) {
-    if (is_file($path)) return false;                 // real file: let PHP serve or execute it
+$path = realpath($root . $uri);
+if ($path !== false && ($path === $root || strpos($path, $root . '/') === 0)) {
+    if (basename($path) === '.firmament.json') { http_response_code(403); echo 'Forbidden'; return true; }
+    if (is_file($path)) return fm_serve($path, $uri);
     if (is_dir($path)) {
-        $dirUri = rtrim($uri, '/');
-        if (is_file("$path/index.php")) return fm_run_index("$path/index.php", "$dirUri/index.php");
-        if (is_file("$path/index.html") || is_file("$path/index.htm")) return false;
+        if (substr($uri, -1) !== '/') {                 // /dir → /dir/ so relative links work
+            $q = parse_url($_SERVER['REQUEST_URI'], PHP_URL_QUERY);
+            header('Location: ' . $uri . '/' . ($q ? "?$q" : ''), true, 301); return true;
+        }
+        foreach (['index.php', 'index.html', 'index.htm'] as $ix)
+            if (is_file("$path/$ix")) return fm_serve("$path/$ix", rtrim($uri, '/') . "/$ix");
     }
 }
 
@@ -51,9 +132,9 @@ $dir = $uri;
 do {
     $dir = rtrim(str_replace('\\', '/', dirname($dir)), '/');
     $candidate = $root . $dir . '/index.php';
-    if (is_file($candidate)) return fm_run_index($candidate, $dir . '/index.php');
+    if (is_file($candidate)) return fm_run($candidate, $dir . '/index.php');
 } while ($dir !== '');
 
 http_response_code(404);
-echo '<h1>404</h1><p>Not found: ' . htmlspecialchars($uri) . '</p>';
+echo '<h1>404</h1><p>Not found: ' . fm_h($uri) . ' in /www/' . fm_h($site) . '/</p>';
 return true;

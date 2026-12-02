@@ -53,6 +53,15 @@ object Deploy {
         return id
     }
 
+    /** Keep a site's server profiles when its folder is renamed. */
+    fun renameProject(c: Context, old: String, new: String) {
+        val p = prefs(c); val v = p.getString(old, null) ?: return
+        p.edit().putString(new, v).remove(old).apply()
+        File(c.filesDir, "deploy").listFiles { f -> f.name.startsWith(safeName(old) + "-") }?.forEach {
+            it.renameTo(File(it.parentFile, safeName(new) + it.name.removePrefix(safeName(old))))
+        }
+    }
+
     fun delete(c: Context, project: String, id: String) {
         val a = all(c, project); val out = JSONArray()
         for (i in 0 until a.length()) if (a.getJSONObject(i).getString("id") != id) out.put(a.getJSONObject(i))

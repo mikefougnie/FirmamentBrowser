@@ -176,18 +176,18 @@
 <ul>
   <li><b>HTML:</b> HTML, CSS and JS panes with a live preview, CodePen-style. The preview updates as you type while <em>auto</em> is ticked.</li>
   <li><b>PHP + SQL:</b> the main pane is PHP, run by the phone's local server, with your CSS and JS added. The <b>SQL</b> tab runs against the <code>playground</code> database (<b>▶ Run SQL</b> or <kbd>Ctrl+Enter</kbd>), and results appear in the console (⌨). The first time you open the playground it loads a <b>working form</b> (PHP + SQL + JS + CSS) and creates its table, so you can use it right away.</li>
-  <li><b>Project:</b> works on a whole multi-file site.
+  <li><b>Sites (/www):</b> your whole workspace is the folder <code>/www</code>, and each folder in it is a site, such as <code>/www/example1.com/</code> or <code>/www/example2.com/</code>, holding any mix of files and subfolders.
     <ul>
-      <li>Pick a project, or <b>＋ New: Simple form</b> / <b>＋ New: Learning forum</b>. The site runs in the preview.</li>
-      <li>Choose any file to edit. <b>Save</b> (or <kbd>Ctrl+Enter</kbd>) writes it and reloads the site; <b>Save ●</b> means there are unsaved changes.</li>
-      <li>Type a path such as <code>/login.php</code> to open another page, or tap <b>Open in tab</b> to see it full size.</li>
+      <li>Tap the <b>folder</b> button (or the path) to browse <code>/www</code>. At the top level: <b>New site</b>, <b>Upload a folder as a site</b>, or a sample (Simple form, Learning forum). Inside a site: <b>New file</b>, <b>New folder</b>, <b>Upload files</b> or <b>Upload folder</b>. Tap <b>⋮</b> beside anything to rename or delete it.</li>
+      <li>Tapping a text file opens it in the editor; images and other files show in the preview. <b>Save</b> writes the file and reloads the site; <b>Save ●</b> means there are unsaved changes.</li>
+      <li>One local server runs every site. <code>http://127.0.0.1:8080/</code> serves the site you're working on, and each site also has its own address, <code>http://example1.com.localhost:8080/</code>, so several can be open in tabs at once, each with its own logins.</li>
     </ul>
   </li>
 </ul>
 <ul>
   <li>The three buttons at the top choose the layout: <b>code</b> only, <b>split</b> (code above, preview below) or <b>view</b> (preview only). In split, <b>drag the bar</b> between them to resize; double-tap it to go back to half and half. The <b>terminal</b> button shows the console. Firmament remembers your layout.</li>
   <li><b>Import files…</b> picks <code>.html .php .css .js .sql</code> files, or a <code>.zip</code> of them, and puts each in the right pane.</li>
-  <li><b>⋮ More</b> has auto-update, Pens, Save, Open in tab, Copy/Paste page, Import and Export. <b>Pens…</b> holds your saved experiments, plus the form sample and a link to Projects. Your current work is remembered automatically when you leave.</li>
+  <li><b>⋮ More</b> has auto-update, Pens, Save, Open in tab, Copy/Paste page, Import and Export. <b>Pens…</b> holds your saved experiments, plus the form sample and a link to your sites in /www. Your current work is remembered automatically when you leave.</li>
 </ul>
 </section>
 

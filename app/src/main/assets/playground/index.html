@@ -17,12 +17,16 @@
   #preview { width: 100%; height: 100%; border: 0; background: #fff; }
   @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
   .fa { font-family: FA; font-style: normal; font-weight: 900; font-size: 16px; line-height: 1; }
-  .seg { display: flex; flex: none; }
-  .seg button { border-radius: 0; margin: 0; min-width: 42px; }
-  .seg button:first-child { border-radius: 6px 0 0 6px; }
-  .seg button:last-child { border-radius: 0 6px 6px 0; }
-  .seg button + button { border-left-width: 0; }
-  .seg button.on, #conBtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  /* three-way pill: one track, the chosen option is a filled pill */
+  .seg { display: flex; flex: none; position: relative; padding: 3px; gap: 0; border-radius: 999px;
+         background: var(--input); border: 1px solid var(--border); }
+  .seg button { position: relative; z-index: 1; border: 0; background: transparent; border-radius: 999px; margin: 0;
+                width: 36px; height: 30px; padding: 0; min-width: 0; color: var(--muted); transition: color .15s; }
+  .seg button.on { color: #fff; background: transparent; }
+  .seg .thumb { position: absolute; z-index: 0; top: 3px; left: 3px; width: 36px; height: 30px; border-radius: 999px;
+                background: var(--accent); transition: transform .18s ease; }
+  .seg button i { font-style: normal; display: inline-block; }
+  #conBtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   /* layouts: code only, split (drag the divider), view only */
   body.l-code #previewWrap, body.l-code #divider { display: none; }
   body.l-view #panes, body.l-view #divider { display: none !important; }
@@ -44,7 +48,9 @@
   .sheet > div { background: var(--panel); width: 100%; max-height: 75vh; overflow: auto; padding: 6px 10px 14px; border-radius: 12px 12px 0 0; }
   .sheet .row { display: flex; gap: 14px; align-items: center; padding: 13px 4px; border-bottom: 1px solid var(--border); }
   .sheet .row .fa { width: 22px; text-align: center; color: var(--accent); }
-  .sheet .row span:nth-child(2) { flex: 1; } .sheet small { color: var(--muted); display: block; }
+  .sheet .row span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .sheet .row.cur { background: var(--panel2); }
+  .sheet .row button.fa { flex: none; } .sheet small { color: var(--muted); display: block; }
   #pens { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; }
   #pens.on { display: flex; align-items: flex-end; }
   #pens > div { background: var(--panel); width: 100%; max-height: 70vh; overflow: auto; padding: 10px; border-radius: 12px 12px 0 0; }
@@ -55,21 +61,19 @@
 <body class="l-split">
 <div class="bar">
   <button onclick="Fm.close()">✕</button>
-  <select id="mode" style="flex:1;min-width:0;max-width:9em" title="What you're working on" onchange="setMode(this.value)"><option value="html">HTML</option><option value="php">PHP + SQL</option><option value="project">Project</option></select>
+  <select id="mode" style="flex:1;min-width:0;max-width:9em" title="What you're working on" onchange="setMode(this.value)"><option value="html">HTML</option><option value="php">PHP + SQL</option><option value="project">Sites (/www)</option></select>
   <div class="seg" id="layoutSeg">
-    <button class="fa" data-l="code" title="Code only" aria-label="Code only">&#xf121;</button><button class="fa on" data-l="split" style="transform:rotate(90deg)" title="Code and preview (drag the bar to resize)" aria-label="Split">&#xf0db;</button><button class="fa" data-l="view" title="Preview only" aria-label="Preview only">&#xe209;</button>
+    <span class="thumb"></span><button class="fa" data-l="code" title="Code only" aria-label="Code only">&#xf121;</button><button class="fa on" data-l="split" title="Code and preview (drag the bar to resize)" aria-label="Split"><i style="transform:rotate(90deg)">&#xf0db;</i></button><button class="fa" data-l="view" title="Preview only" aria-label="Preview only">&#xe209;</button>
   </div>
   <button class="fa" id="conBtn" onclick="toggleConsole()" title="Console" aria-label="Console">&#xf120;</button>
   <button onclick="Fm.help('playground')" title="Help">?</button>
 </div>
 <div class="bar" id="projBar" style="display:none">
-  <select id="proj" onchange="selectProject(this.value)" title="Project"></select>
-  <select id="file" onchange="openFile(this.value)" title="File" style="max-width:40vw"></select>
-  <button class="go" onclick="saveFile()" id="saveBtn">Save</button>
-  <button onclick="reloadPreview()" title="Reload the site">⟳</button>
-  <input id="path" class="field" style="width:9em;border:1px solid var(--border);border-radius:4px;padding:6px" placeholder="/page.php" onkeydown="if(event.key==='Enter')reloadPreview(this.value)">
-  <button onclick="Fm.openUrlInTab(projBase + document.getElementById('path').value.replace(/^\//,''))">Open in tab</button>
-  <button onclick="Fm.openProjects()">Projects…</button>
+  <button class="fa go" onclick="openExplorer()" title="Files in /www" aria-label="Files">&#xf802;</button>
+  <span id="crumbPath" onclick="openExplorer()" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left;font:12px ui-monospace,monospace;color:var(--muted)">/www/</span>
+  <button onclick="saveFile()" id="saveBtn">Save</button>
+  <button class="fa" onclick="reloadPreview()" title="Reload the site" aria-label="Reload">&#xf2f9;</button>
+  <button class="fa" onclick="if(projBase)Fm.openUrlInTab(document.getElementById('preview').src||projBase)" title="Open in a browser tab" aria-label="Open in tab">&#xf35d;</button>
 </div>
 <div class="bar" id="penBar">
   <button class="go" onclick="runButton()" id="runBtn">▶ Run</button>
@@ -88,6 +92,15 @@
 <div id="divider" title="Drag to resize · double-tap to reset"><span class="fa" style="font-size:14px">&#xf7a4;</span></div>
 <div id="previewWrap"><iframe id="preview" sandbox="allow-scripts allow-forms allow-modals allow-popups"></iframe></div>
 <div id="console"></div>
+<div id="explorer" class="sheet" onclick="if(event.target===this)closeExplorer()"><div>
+  <div style="display:flex;align-items:center;gap:8px;padding:6px 2px 8px;border-bottom:1px solid var(--border)">
+    <button class="fa" onclick="exUp()" id="exUpBtn" title="Up" aria-label="Up">&#xf062;</button>
+    <b id="exPath" style="flex:1;min-width:0;overflow-wrap:anywhere;font:13px ui-monospace,monospace"></b>
+    <button class="fa" onclick="closeExplorer()" aria-label="Close">&#xf00d;</button>
+  </div>
+  <div id="exActions" style="display:flex;flex-wrap:wrap;gap:6px;padding:8px 0"></div>
+  <div id="exList"></div>
+</div></div>
 <div id="more" class="sheet" onclick="if(event.target===this)closeMore()"><div>
   <label class="row"><span class="fa">&#xf021;</span><span>Update the preview as you type</span><input type="checkbox" id="auto" checked></label>
   <div class="row" onclick="closeMore();openPens()"><span class="fa">&#xf07c;</span><span>Pens… <small>your saved work, samples, Projects</small></span></div>
@@ -211,56 +224,166 @@
       run();
     }).catch(function (e) { if (e.message !== 'Cancelled') alert(e.message); });
   }
-  // ---------------- Project mode ----------------
-  var curProject = '', curFile = '', projBase = '', fileDirty = false;
+  // ---------------- Sites mode: /www is the workspace, each folder in it is a site ----------------
+  var pendingPath = '', curProject = '', curFile = '', projBase = '', docroot = '', fileDirty = false, exDir = { site: '', rel: '' };
+  var BINARY = /\.(png|jpe?g|gif|webp|avif|bmp|ico|tiff?|psd|woff2?|ttf|otf|eot|zip|gz|tgz|rar|7z|tar|pdf|mp[34]|m4a|webm|ogg|wav|mov|avi|mkv|wasm|exe|so|dll|bin|sqlite|db|jar|apk|docx?|xlsx?|pptx?)$/i;
+  function relJoin(a, b) { return a ? a + '/' + b : b; }
   function loadProjects(select) {
-    var d = JSON.parse(Fm.projects()), sel = document.getElementById('proj');
-    sel.innerHTML = '';
-    d.projects.forEach(function (p) { var o = document.createElement('option'); o.value = p.name; o.textContent = p.name; sel.appendChild(o); });
-    Object.keys(d.templates).forEach(function (k) {
-      var o = document.createElement('option'); o.value = 'new:' + k;
-      o.textContent = '＋ New: ' + d.templates[k].split(' · ')[0]; sel.appendChild(o);
-    });
-    var want = select || localStorage.getItem('fm.pg.project');
-    if (!d.projects.some(function (p) { return p.name === want; })) want = d.projects.length ? d.projects[0].name : 'new:form';
-    sel.value = want; selectProject(want);
+    var site = select || localStorage.getItem('fm.pg.project') || '';
+    var sites = JSON.parse(Fm.wwwList('', '')).filter(function (f) { return f.dir; }).map(function (f) { return f.name; });
+    if (sites.indexOf(site) < 0) site = sites[0] || '';
+    if (site) selectProject(site, localStorage.getItem('fm.pg.file') || '');
+    else { updateCrumb(); exDir = { site: '', rel: '' }; openExplorer(); }
   }
-  function selectProject(name) {
-    if (fileDirty && !confirm('Discard unsaved changes to ' + curFile + '?')) { document.getElementById('proj').value = curProject; return; }
-    if (name.indexOf('new:') === 0) {
-      log('info', 'Creating project from template…');
-      return call('createProject', [name.slice(4)]).then(function (n) { log('info', 'Created ' + n); loadProjects(n); })
-        .catch(function (e) { log('error', e.message); });
-    }
+  function selectProject(name, file) {
+    if (fileDirty && name !== curProject && !confirm('Discard unsaved changes to ' + curFile + '?')) return;
     curProject = name; localStorage.setItem('fm.pg.project', name);
-    var files = JSON.parse(Fm.projectFiles(name)), fs = document.getElementById('file');
-    fs.innerHTML = '';
-    files.forEach(function (f) { var o = document.createElement('option'); o.value = f; o.textContent = f; fs.appendChild(o); });
-    var first = files.indexOf('index.php') >= 0 ? 'index.php' : files.indexOf('index.html') >= 0 ? 'index.html' : files[0];
-    if (first) { fs.value = first; openFile(first, true); }
-    log('info', 'Starting the local server for ' + name + '…');
-    call('serveProject', [name]).then(function (url) { projBase = url; log('info', 'Running at ' + url); reloadPreview('/'); })
-      .catch(function (e) { log('error', 'Server: ' + e.message); });
+    curFile = ''; fileDirty = false; eds.file.set(''); markSaved(); pendingPath = ''; projBase = '';
+    if (!file || !/./.test(file)) {
+      var list = JSON.parse(Fm.wwwList(name, ''));
+      var has = function (n) { return list.some(function (f) { return f.name === n; }); };
+      file = has('index.php') ? 'index.php' : has('index.html') ? 'index.html' : '';
+    }
+    if (file) { try { openFile(file, true); } catch (e) { } }
+    updateCrumb();
+    log('info', 'Serving /www/' + name + '/ …');
+    call('serveProject', [name]).then(function (v) {
+      if (typeof v === 'string') v = JSON.parse(v); projBase = v.url; docroot = v.docroot;
+      var host = Fm.siteHostUrl(name);
+      log('info', 'Running at ' + projBase + (host ? '  (also ' + host + ')' : ''));
+      reloadPreview(pendingPath || previewPathFor(curFile) || '/'); pendingPath = '';
+    }).catch(function (e) { log('error', 'Server: ' + e.message); });
+  }
+  function previewPathFor(rel) {
+    if (!rel || !/\.(php|phtml|html?)$/i.test(rel)) return '';
+    if (docroot) { if (rel.indexOf(docroot + '/') !== 0) return ''; rel = rel.slice(docroot.length + 1); }
+    return '/' + rel.replace(/(^|\/)index\.(php|html?)$/i, '$1');
+  }
+  function updateCrumb() {
+    document.getElementById('crumbPath').textContent = '‎/www/' + (curProject ? curProject + '/' + curFile : '');
   }
   function openFile(rel, force) {
-    if (!force && fileDirty && !confirm('Discard unsaved changes to ' + curFile + '?')) { document.getElementById('file').value = curFile; return; }
-    curFile = rel;
+    if (!force && fileDirty && !confirm('Discard unsaved changes to ' + curFile + '?')) return false;
+    var name = rel.split('/').pop();
+    if (BINARY.test(name)) {                       // images, fonts, zips…: show it in the preview
+      var p = docroot && rel.indexOf(docroot + '/') === 0 ? rel.slice(docroot.length + 1) : rel;
+      pendingPath = '/' + p; reloadPreview(pendingPath); if (layout === 'code') setLayout('split'); return true;
+    }
+    curFile = rel; localStorage.setItem('fm.pg.file', rel);
     eds.file.set(Fm.readProjectFile(curProject, rel));
     eds.file.setLang(CM.guessLang(rel, ''));
-    fileDirty = false; markSaved();
+    fileDirty = false; markSaved(); updateCrumb();
+    var pp = previewPathFor(rel); if (pp) { pendingPath = pp; if (projBase) reloadPreview(pp); }
+    return true;
   }
-  function markSaved() { document.getElementById('saveBtn').textContent = fileDirty ? 'Save ●' : 'Save'; }
+  function markSaved() { document.getElementById('saveBtn').textContent = fileDirty ? 'Save ●' : 'Save'; document.getElementById('saveBtn').className = fileDirty ? 'go' : ''; }
   function saveFile() {
-    if (!curFile) return;
+    if (!curFile) return Fm.toastMsg('Open a file first');
     if (Fm.writeProjectFile(curProject, curFile, eds.file.get())) { fileDirty = false; markSaved(); Fm.toastMsg('Saved ' + curFile); reloadPreview(); }
   }
   function reloadPreview(path) {
     if (!projBase) return;
-    var f = document.getElementById('preview'), box = document.getElementById('path');
-    if (typeof path === 'string') box.value = path;
+    var f = document.getElementById('preview');
     f.removeAttribute('srcdoc');
-    f.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-popups allow-same-origin');
-    f.src = projBase + (box.value || '/').replace(/^\//, '');
+    f.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-popups allow-same-origin allow-downloads');
+    if (typeof path === 'string') f.src = projBase + path.replace(/^\//, '');
+    else { try { f.contentWindow.location.reload(); } catch (e) { f.src = f.src; } }
+  }
+
+  // ---- the /www explorer ----
+  function openExplorer() {
+    if (!exDir.site && curProject) exDir = { site: curProject, rel: curFile.split('/').slice(0, -1).join('/') };
+    renderExplorer(); document.getElementById('explorer').classList.add('on');
+  }
+  function closeExplorer() { document.getElementById('explorer').classList.remove('on'); }
+  function exUp() {
+    if (!exDir.site) return;
+    if (!exDir.rel) exDir = { site: '', rel: '' }; else exDir.rel = exDir.rel.split('/').slice(0, -1).join('/');
+    renderExplorer();
+  }
+  function act(icon, label, fn, go) {
+    var b = document.createElement('button'); if (go) b.className = 'go';
+    b.innerHTML = '<span class="fa" style="font-size:13px;margin-right:6px">' + icon + '</span>' + label; b.onclick = fn;
+    document.getElementById('exActions').appendChild(b);
+  }
+  function size(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n > 1024 ? Math.round(n / 1024) + ' KB' : n + ' B'; }
+  function renderExplorer() {
+    var top = !exDir.site, list = document.getElementById('exList'), acts = document.getElementById('exActions');
+    document.getElementById('exPath').textContent = '/www/' + (top ? '' : exDir.site + '/' + (exDir.rel ? exDir.rel + '/' : ''));
+    document.getElementById('exUpBtn').style.visibility = top ? 'hidden' : '';
+    list.innerHTML = ''; acts.innerHTML = '';
+    if (top) {
+      act('&#xf65e;', 'New site', newSite, true);
+      act('&#xf093;', 'Upload a folder as a site', function () { upload('uploadFolderHere'); });
+      act('&#xf15b;', 'Sample: Simple form', function () { sample('form'); });
+      act('&#xf086;', 'Sample: Learning forum', function () { sample('forum'); });
+    } else {
+      act('&#xf15b;', 'New file', function () { newPath(false); }, true);
+      act('&#xf65e;', 'New folder', function () { newPath(true); });
+      act('&#xf093;', 'Upload files', function () { upload('uploadHere'); });
+      act('&#xf07c;', 'Upload folder', function () { upload('uploadFolderHere'); });
+      if (!exDir.rel) act('&#xf0ac;', 'Serve this site', function () { closeExplorer(); selectProject(exDir.site); });
+    }
+    var items = JSON.parse(Fm.wwwList(exDir.site, exDir.rel));
+    if (top) items = items.filter(function (f) { return f.dir; });
+    if (!items.length) list.innerHTML = '<div class="row"><span></span><span style="color:var(--muted)">' + (top ? 'No sites yet. Each folder in /www is a site, e.g. /www/example.com/. Tap New site.' : 'Empty folder') + '</span></div>';
+    items.forEach(function (f) {
+      var rel = top ? '' : relJoin(exDir.rel, f.name), site = top ? f.name : exDir.site;
+      var row = document.createElement('div'); row.className = 'row';
+      if ((top && f.name === curProject) || (!top && site === curProject && rel === curFile)) row.classList.add('cur');
+      var icon = f.dir ? (top ? '&#xf0ac;' : '&#xf07b;') : /\.(png|jpe?g|gif|webp|svg|ico|avif|bmp)$/i.test(f.name) ? '&#xf03e;' : /\.(php|html?|css|js|json|sql)$/i.test(f.name) ? '&#xf1c9;' : '&#xf15b;';
+      row.innerHTML = '<span class="fa">' + icon + '</span><span></span>' + (f.dir ? '' : '<small>' + size(f.size) + '</small>');
+      row.children[1].textContent = f.name + (f.dir ? '/' : '');
+      var more = document.createElement('button'); more.className = 'fa'; more.innerHTML = '&#xf142;'; more.setAttribute('aria-label', 'Rename or delete');
+      more.onclick = function (e) { e.stopPropagation(); itemMenu(site, rel, f); };
+      row.appendChild(more);
+      row.onclick = function () {
+        if (top) { exDir = { site: f.name, rel: '' }; renderExplorer(); if (f.name !== curProject) selectProject(f.name); return; }
+        if (f.dir) { exDir.rel = rel; renderExplorer(); return; }
+        if (site !== curProject) selectProject(site, rel);
+        else if (openFile(rel)) { if (layout === 'view') setLayout('split'); }
+        closeExplorer();
+      };
+      list.appendChild(row);
+    });
+  }
+  function itemMenu(site, rel, f) {
+    var label = rel ? rel : site;
+    var c = prompt('Rename "' + label.split('/').pop() + '" to (or type DELETE to delete it' + (rel ? '' : ' and the whole site') + '):', label.split('/').pop());
+    if (c === null || !c.trim() || c === label.split('/').pop()) return;
+    if (c === 'DELETE') {
+      if (!confirm('Delete /www/' + site + '/' + rel + (f.dir ? ' and everything in it' : '') + '?')) return;
+      Fm.deletePath(site, rel);
+      if (!rel && site === curProject) { curProject = ''; curFile = ''; projBase = ''; eds.file.set(''); fileDirty = false; markSaved(); updateCrumb(); }
+      else if (site === curProject && (rel === curFile || curFile.indexOf(rel + '/') === 0)) { curFile = ''; eds.file.set(''); fileDirty = false; markSaved(); updateCrumb(); }
+    } else {
+      var n = Fm.renamePath(site, rel, c.trim()); if (!n) return;
+      if (!rel) { if (site === curProject) { curProject = n; localStorage.setItem('fm.pg.project', n); updateCrumb(); } }
+      else if (site === curProject && rel === curFile) { curFile = relJoin(rel.split('/').slice(0, -1).join('/'), n); updateCrumb(); }
+    }
+    renderExplorer();
+  }
+  function newSite() {
+    var n = prompt('Site folder name, e.g. example.com', 'example.com'); if (!n) return;
+    call('newSite', [n]).then(function (name) { exDir = { site: name, rel: '' }; selectProject(name); renderExplorer(); })
+      .catch(function (e) { alert(e.message); });
+  }
+  function sample(t) {
+    log('info', 'Creating the sample site and its database…');
+    call('newSample', [t]).then(function (name) { exDir = { site: name, rel: '' }; selectProject(name); renderExplorer(); })
+      .catch(function (e) { alert(e.message); });
+  }
+  function newPath(dir) {
+    var n = prompt(dir ? 'Folder name' : 'File name, e.g. about.php, css/site.css'); if (!n) return;
+    var rel = relJoin(exDir.rel, n.replace(/^\/+/, ''));
+    if (!Fm.newPath(exDir.site, rel, dir)) return;
+    if (dir) { exDir.rel = rel; renderExplorer(); return; }
+    if (exDir.site !== curProject) selectProject(exDir.site, rel); else openFile(rel);
+    closeExplorer();
+  }
+  function upload(fn) {
+    call(fn, [exDir.site, exDir.rel]).then(function (m) { Fm.toastMsg(m); renderExplorer(); })
+      .catch(function (e) { if (e.message && e.message !== 'Cancelled') alert(e.message); });
   }
 
   // ---------------- remember work between visits ----------------
@@ -299,7 +422,10 @@
     layout = l;
     document.body.classList.remove('l-code', 'l-split', 'l-view');
     document.body.classList.add('l-' + l);
-    document.querySelectorAll('#layoutSeg button').forEach(function (x) { x.classList.toggle('on', x.dataset.l === l); });
+    document.querySelectorAll('#layoutSeg button').forEach(function (x, i) {
+      x.classList.toggle('on', x.dataset.l === l);
+      if (x.dataset.l === l) document.querySelector('#layoutSeg .thumb').style.transform = 'translateX(' + (i * 36) + 'px)';
+    });
     try { localStorage.setItem('fm.pg.layout', l); } catch (e) {}
   }
   document.querySelectorAll('#layoutSeg button').forEach(function (b) { b.onclick = function () { setLayout(b.dataset.l); }; });
@@ -327,7 +453,7 @@
     d.addEventListener('pointerup', end); d.addEventListener('pointercancel', end);
     try {
       var sp = parseFloat(localStorage.getItem('fm.pg.split')); if (sp) setSplit(sp);
-      var sl = localStorage.getItem('fm.pg.layout'); if (sl) setLayout(sl);
+      setLayout(localStorage.getItem('fm.pg.layout') || 'split');
     } catch (e) {}
   })();
   function openMore() { document.getElementById('more').classList.add('on'); }
@@ -390,7 +516,7 @@
       var fs2 = document.createElement('div'); fs2.className = 'row';
       fs2.innerHTML = '<span>＋ Sample: working form (PHP + SQL + JS + CSS)</span>'; fs2.onclick = function () { penName = ''; loadFormSample(); close(); }; box.appendChild(fs2);
       var pj = document.createElement('div'); pj.className = 'row';
-      pj.innerHTML = '<span>▸ Projects (forum, form, your sites)</span>'; pj.onclick = function () { close(); setMode('project'); }; box.appendChild(pj);
+      pj.innerHTML = '<span>▸ Sites in /www (your projects, forum, form)</span>'; pj.onclick = function () { close(); setMode('project'); }; box.appendChild(pj);
     }
     list.forEach(function (p) {
       var r = document.createElement('div'); r.className = 'row';

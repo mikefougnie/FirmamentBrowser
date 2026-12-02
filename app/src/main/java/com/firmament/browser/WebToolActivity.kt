@@ -271,7 +271,7 @@ class PlaygroundActivity : WebToolActivity() {
         }
         @JavascriptInterface fun createProject(template: String, cb: String) = async(cb) {
             DevServer.init(this@PlaygroundActivity)
-            val n = DevServer.freeName(if (template == "form") "sample-form" else template)
+            val n = DevServer.freeName(DevServer.defaultSiteName(template))
             DevServer.createFromTemplate(n, template); n
         }
         /** Serve [name] on the local server; value = its URL. */
@@ -279,7 +279,8 @@ class PlaygroundActivity : WebToolActivity() {
             DevServer.init(this@PlaygroundActivity)
             DevServer.start(name)
             runOnUiThread { DevServerService.ensure(this@PlaygroundActivity) }
-            "http://127.0.0.1:${DevServer.WEB_PORT}/"
+            JSONObject().put("url", "http://127.0.0.1:${DevServer.WEB_PORT}/")
+                .put("docroot", DevServer.docRoot(name).relativeTo(DevServer.projectDir(name)).invariantSeparatorsPath.let { if (it == ".") "" else it })
         }
         /** Editable files in a project (relative paths), skipping big and binary ones. */
         @JavascriptInterface fun projectFiles(name: String): String {
@@ -294,6 +295,73 @@ class PlaygroundActivity : WebToolActivity() {
         @JavascriptInterface fun readProjectFile(name: String, rel: String): String = DevServer.projectFile(name, rel).readText()
         @JavascriptInterface fun writeProjectFile(name: String, rel: String, text: String): Boolean =
             try { DevServer.projectFile(name, rel).apply { parentFile?.mkdirs() }.writeText(text); true } catch (e: Exception) { toast("Save failed: ${e.message}"); false }
+        // ---- /www file manager: every folder in /www is a site ----
+        /** Folders and files in /www/<site>/<rel> (site "" = the /www folder itself, listing sites). */
+        @JavascriptInterface fun wwwList(site: String, rel: String): String {
+            DevServer.init(this@PlaygroundActivity)
+            val dir = if (site.isEmpty()) DevServer.projectsDir else DevServer.projectFile(site, rel)
+            val a = org.json.JSONArray()
+            dir.listFiles()?.filter { it.name != ".firmament.json" }
+                ?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))?.forEach {
+                    a.put(JSONObject().put("name", it.name).put("dir", it.isDirectory).put("size", it.length()).put("time", it.lastModified()))
+                }
+            return a.toString()
+        }
+        /** New empty site folder /www/<name>/ with a starter index.php. Value = the folder name. */
+        @JavascriptInterface fun newSite(name: String, cb: String) = async(cb) {
+            DevServer.init(this@PlaygroundActivity)
+            val n = safeName(name.trim()).trim('.', ' ')
+            require(n.isNotBlank()) { "Enter a name, e.g. example.com" }
+            require(!DevServer.projectDir(n).exists()) { "/www/$n already exists" }
+            DevServer.createProject(n).name
+        }
+        @JavascriptInterface fun newSample(template: String, cb: String) = async(cb) {
+            DevServer.init(this@PlaygroundActivity)
+            val n = DevServer.freeName(DevServer.defaultSiteName(template))
+            DevServer.createFromTemplate(n, template); n
+        }
+        @JavascriptInterface fun newPath(site: String, rel: String, dir: Boolean): Boolean = try {
+            val f = DevServer.projectFile(site, rel)
+            require(!f.exists()) { "${f.name} already exists" }
+            if (dir) f.mkdirs() else { f.parentFile?.mkdirs(); f.writeText("") }
+            true
+        } catch (e: Exception) { toast(e.message ?: "Couldn't create it"); false }
+        /** Rename/move inside a site; rel "" renames the site folder itself. */
+        @JavascriptInterface fun renamePath(site: String, rel: String, newName: String): String = try {
+            if (rel.isEmpty()) DevServer.renameProject(site, newName)
+            else {
+                val f = DevServer.projectFile(site, rel)
+                val to = DevServer.projectFile(site, (rel.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }) + newName.trim())
+                require(!to.exists()) { "${to.name} already exists" }
+                check(f.renameTo(to)) { "Couldn't rename" }
+                to.name
+            }
+        } catch (e: Exception) { toast(e.message ?: "Couldn't rename"); "" }
+        @JavascriptInterface fun deletePath(site: String, rel: String): Boolean {
+            val f = if (rel.isEmpty()) DevServer.projectDir(site) else DevServer.projectFile(site, rel)
+            return f.deleteRecursively()
+        }
+        /** Pick files on the phone (any type) and copy them into /www/<site>/<rel>. */
+        @JavascriptInterface fun uploadHere(site: String, rel: String, cb: String) = runOnUiThread {
+            pickMany { uris -> if (uris.isEmpty()) cancelled(cb) else async(cb) {
+                val dir = DevServer.projectFile(site, rel).apply { mkdirs() }
+                uris.forEach { u -> contentResolver.openInputStream(u)!!.use { i ->
+                    java.io.File(dir, nameOf(u).replace(Regex("[/\\\\:*?\"<>|]"), "_")).outputStream().use { i.copyTo(it) } } }
+                "Added ${uris.size} file(s)"
+            } }
+        }
+        /** Pick a folder on the phone and copy it into /www/<site>/<rel> (site "" = a new site). */
+        @JavascriptInterface fun uploadFolderHere(site: String, rel: String, cb: String) = runOnUiThread {
+            pickTree { t -> if (t == null) cancelled(cb) else async(cb) {
+                val label = androidx.documentfile.provider.DocumentFile.fromTreeUri(this@PlaygroundActivity, t)?.name ?: "folder"
+                val dest = if (site.isEmpty()) DevServer.projectDir(DevServer.freeName(label))
+                    else java.io.File(DevServer.projectFile(site, rel), safeName(label))
+                "Added ${copyTree(t, dest)} file(s) in ${dest.name}/"
+            } }
+        }
+        /** The site's own address, if its folder name works as a host name. */
+        @JavascriptInterface fun siteHostUrl(site: String): String = DevServer.siteHostUrl(site) ?: ""
+
         @JavascriptInterface fun openProjects() = runOnUiThread { startActivity(Intent(this@PlaygroundActivity, ProjectsActivity::class.java)) }
 
         /**

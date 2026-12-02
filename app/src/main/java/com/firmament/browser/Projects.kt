@@ -93,15 +93,19 @@ open class ProjectsActivity : WebToolActivity() {
             return a.toString()
         }
 
-        @JavascriptInterface fun create(name: String) { DevServer.createProject(name) }
+        @JavascriptInterface fun create(name: String): String { val n = DevServer.freeName(name); DevServer.createProject(n); return n }
+        @JavascriptInterface fun renameSite(old: String, new: String, cb: String) = async(cb) {
+            val n = DevServer.renameProject(old, new); Deploy.renameProject(this@ProjectsActivity, old, n); n
+        }
+        @JavascriptInterface fun suggestName(template: String): String = DevServer.freeName(DevServer.defaultSiteName(template))
         @JavascriptInterface fun templates(): String = JSONObject(DevServer.TEMPLATES as Map<*, *>).toString()
         @JavascriptInterface fun createFromTemplate(name: String, template: String, cb: String) = async(cb) {
-            val n = DevServer.freeName(name.ifBlank { template })
-            val db = DevServer.createFromTemplate(n, template)
+            val n = DevServer.freeName(name.ifBlank { DevServer.defaultSiteName(template) })
+            DevServer.createFromTemplate(n, template)
             runOnUiThread { DevServerService.ensure(this@ProjectsActivity) }
-            "Created $n (database $db)"
+            n
         }
-        @JavascriptInterface fun remove(name: String) { if (DevServer.activeProject == name) DevServer.stop(); DevServer.projectDir(name).deleteRecursively() }
+        @JavascriptInterface fun remove(name: String) { DevServer.projectDir(name).deleteRecursively() }
 
         @JavascriptInterface fun start(name: String, cb: String) = async(cb) {
             DevServer.start(name); runOnUiThread { DevServerService.ensure(this@ProjectsActivity) }; "Serving $name"
@@ -112,8 +116,7 @@ open class ProjectsActivity : WebToolActivity() {
             DevServer.start(name); runOnUiThread { DevServerService.ensure(this@ProjectsActivity); openTab("http://127.0.0.1:${DevServer.WEB_PORT}/") }; null
         }
         @JavascriptInterface fun openTool(tool: String, cb: String) = async(cb) {
-            val p = DevServer.activeProject ?: DevServer.projects().firstOrNull() ?: DevServer.createProject("default").name
-            DevServer.start(p); runOnUiThread { DevServerService.ensure(this@ProjectsActivity); openTab("http://127.0.0.1:${DevServer.WEB_PORT}/__firmament/$tool") }; null
+            DevServer.ensureWeb(); runOnUiThread { DevServerService.ensure(this@ProjectsActivity); openTab("http://127.0.0.1:${DevServer.WEB_PORT}/__firmament/$tool") }; null
         }
 
         // ---- files ----

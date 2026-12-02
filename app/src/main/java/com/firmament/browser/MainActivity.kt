@@ -204,10 +204,15 @@ class MainActivity : AppCompatActivity(), TabHost {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), 0, dp(4), 0)
                 val p = pal
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    val isCur = i == this@MainActivity.current
-                    setColor(if (isCur) p.window else p.alt)
-                    if (isCur) setStroke(dp(1), p.border)
+                val isCur = i == this@MainActivity.current
+                background = if (!isCur) android.graphics.drawable.ColorDrawable(p.alt) else {
+                    // Open tab: border on top and sides only, same colour as the address bar
+                    // below it, so the tab flows into the bar with no line between them.
+                    val r = dp(6).toFloat()
+                    val top = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                    val edge = android.graphics.drawable.GradientDrawable().apply { setColor(p.border); cornerRadii = top }
+                    val fill = android.graphics.drawable.GradientDrawable().apply { setColor(p.window); cornerRadii = top }
+                    android.graphics.drawable.LayerDrawable(arrayOf(edge, fill)).apply { setLayerInset(1, dp(1), dp(1), dp(1), 0) }
                 }
                 setOnClickListener { switchTo(i) }
             }
@@ -385,7 +390,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         notice("Creating ${template}… (files, database, tables)")
         kotlin.concurrent.thread {
             try {
-                val name = DevServer.freeName(if (template == "form") "sample-form" else template)
+                val name = DevServer.freeName(DevServer.defaultSiteName(template))
                 DevServer.createFromTemplate(name, template)
                 DevServer.start(name)
                 runOnUiThread {
@@ -474,8 +479,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Scratchpad", icon = "\uf328") { openScratchpad() },
             )),
             MenuCategory("\uf233", "Local Server", listOf(
-                MenuEntry("Projects", icon = "\uf07c") { start(ProjectsActivity::class.java) },
-                MenuEntry("New from template", icon = "\uf5fd", choices = {
+                MenuEntry("Sites", icon = "\uf07c", hint = "/www") { start(ProjectsActivity::class.java) },
+                MenuEntry("New site from template", icon = "\uf5fd", choices = {
                     DevServer.TEMPLATES.map { (id, label) -> MenuChoice(label, icon = if (id == "forum") "\uf086" else "\uf044") { newFromTemplate(id) } }
                 }),
                 MenuEntry("Server", icon = "\uf011", value = {
@@ -493,7 +498,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Search & replace URLs", icon = "\uf0ec") { openLocal("/__firmament/replace") },
             )),
             MenuCategory("\uf0ee", "Deploy", listOf(
-                MenuEntry("Deploy a project…", icon = "\uf135", hint = "SFTP·FTPS·FTP") { start(ProjectsActivity::class.java, "deploy") },
+                MenuEntry("Deploy a site…", icon = "\uf135", hint = "SFTP·FTPS·FTP") { start(ProjectsActivity::class.java, "deploy") },
                 MenuEntry("Upload files to a server…", icon = "\uf093") { start(ProjectsActivity::class.java, "deploy") },
             )),
             MenuCategory("\uf552", "Toolbox", listOf(
