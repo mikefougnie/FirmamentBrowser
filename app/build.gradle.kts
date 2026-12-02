@@ -4,7 +4,9 @@ plugins {
 
 android {
     namespace = "com.firmament.browser"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 } // GeckoView 161 needs API 37.2
+    }
     defaultConfig {
         applicationId = "com.firmament.browser"
         minSdk = 26

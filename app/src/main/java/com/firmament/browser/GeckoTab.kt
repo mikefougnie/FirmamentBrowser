@@ -95,12 +95,11 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     override fun print() = save()
 
     override fun save() {
-        gs.saveAsPdf().then({ stream ->
+        gs.saveAsPdf().accept({ stream ->
             val f = File(activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), safeName(title) + ".pdf")
             stream?.use { s -> f.outputStream().use { s.copyTo(it) } }
             activity.runOnUiThread { Toast.makeText(activity, "Saved: ${f.absolutePath}", Toast.LENGTH_LONG).show() }
-            null
-        }, { e -> activity.runOnUiThread { Toast.makeText(activity, "Save failed: $e", Toast.LENGTH_LONG).show() }; null })
+        }, { e -> activity.runOnUiThread { Toast.makeText(activity, "Save failed: $e", Toast.LENGTH_LONG).show() } })
     }
 
     override fun toggleInspector(phoneCssWidth: Int) {
@@ -117,9 +116,9 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
 
     override fun preview(html: String, baseUrl: String) {
         // Gecko can't set a base URL for data: loads, so inject a <base> tag.
-        val withBase = if (html.contains("<head", true))
-            html.replaceFirst(Regex("(?i)<head[^>]*>")) { it.value + "<base href=\"$baseUrl\">" }
-        else "<base href=\"$baseUrl\">$html"
+        val tag = "<base href=\"$baseUrl\">"
+        val head = Regex("(?i)<head[^>]*>").find(html)
+        val withBase = if (head != null) html.substring(0, head.range.last + 1) + tag + html.substring(head.range.last + 1) else tag + html
         gs.loadUri("data:text/html;charset=utf-8," + android.net.Uri.encode(withBase))
     }
 
