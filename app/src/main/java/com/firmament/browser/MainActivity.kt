@@ -121,14 +121,22 @@ class MainActivity : AppCompatActivity(), TabHost {
         outer.addView(root, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         // Tab strip: real, always-visible tabs
-        val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(p.alt) }
+        // Folder-tab look: a line runs along the bottom of the strip; the open tab covers it.
+        val strip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = android.graphics.drawable.LayerDrawable(arrayOf(
+                android.graphics.drawable.ColorDrawable(p.border), android.graphics.drawable.ColorDrawable(p.alt)))
+                .apply { setLayerInset(1, 0, 0, 0, dp(1)) }
+            setPadding(dp(4), dp(4), dp(2), 0)
+        }
         tabScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         tabScroll.addView(tabRow)
-        strip.addView(tabScroll, LinearLayout.LayoutParams(0, dp(38), 1f))
-        strip.addView(smallButton("+") { newTab(home, newSession = false) })
-        strip.addView(smallButton("+🔒") { newTab(home, newSession = true) }) // new login session
-        root.addView(strip, LinearLayout.LayoutParams(MATCH_PARENT, dp(38)))
+        strip.addView(tabScroll, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        // New tab buttons, shaped like tabs: same logins as this tab / a fresh, logged-out session
+        strip.addView(newTabButton(crossed = false, "New tab, same logins") { newTab(home, newSession = false) })
+        strip.addView(newTabButton(crossed = true, "New tab, logged out (separate session)") { newTab(home, newSession = true) })
+        root.addView(strip, LinearLayout.LayoutParams(MATCH_PARENT, dp(40)))
 
         // Address bar
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(p.window) }
@@ -197,6 +205,48 @@ class MainActivity : AppCompatActivity(), TabHost {
         layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT)
     }
 
+    /** Tab background: border on top and sides with rounded top corners. The open tab is the
+     *  address bar's colour and covers the strip's bottom line; the others stop above it. */
+    private fun tabBackground(open: Boolean): android.graphics.drawable.Drawable {
+        val p = pal; val r = dp(6).toFloat()
+        val top = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+        val edge = android.graphics.drawable.GradientDrawable().apply { setColor(p.border); cornerRadii = top }
+        val fill = android.graphics.drawable.GradientDrawable().apply { setColor(if (open) p.window else p.alt); cornerRadii = top }
+        return android.graphics.drawable.LayerDrawable(arrayOf(edge, fill)).apply {
+            if (open) setLayerInset(1, dp(1), dp(1), dp(1), 0)
+            else { setLayerInset(0, 0, 0, 0, dp(1)); setLayerInset(1, dp(1), dp(1), dp(1), dp(1)) }
+        }
+    }
+
+    /** "+" and a user-lock icon in a tab shape; [crossed] draws a slash over the lock (logged out). */
+    private fun newTabButton(crossed: Boolean, label: String, onClick: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+        setPadding(dp(9), 0, dp(9), 0); background = tabBackground(false); contentDescription = label
+        val fa = Fa.font(this@MainActivity)
+        addView(TextView(this@MainActivity).apply { text = "\uf067"; typeface = fa; textSize = 10f; setTextColor(pal.accent) })
+        addView(TextView(this@MainActivity).apply {
+            text = "\uf502"; typeface = fa; textSize = 14f; setTextColor(pal.text); setPadding(dp(4), 0, dp(2), 0)
+            if (crossed) foreground = SlashDrawable(pal.text, pal.alt, dp(2).toFloat())
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        setOnClickListener { onClick() }
+        setOnLongClickListener { toast(label); true }
+        layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginStart = dp(2) }
+    }
+
+    /** A Font Awesome-style "slash": a diagonal line with a gap around it in the background colour. */
+    private class SlashDrawable(val color: Int, val gap: Int, val width: Float) : android.graphics.drawable.Drawable() {
+        private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { strokeCap = android.graphics.Paint.Cap.ROUND }
+        override fun draw(c: android.graphics.Canvas) {
+            val b = bounds; val inset = b.height() * 0.12f
+            val x0 = b.left + inset; val y0 = b.top + inset; val x1 = b.right - inset; val y1 = b.bottom - inset
+            p.color = gap; p.strokeWidth = width * 3f; c.drawLine(x0, y0, x1, y1, p)
+            p.color = color; p.strokeWidth = width; c.drawLine(x0, y0, x1, y1, p)
+        }
+        override fun setAlpha(a: Int) { p.alpha = a }
+        override fun setColorFilter(f: android.graphics.ColorFilter?) { p.colorFilter = f }
+        @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+    }
+
     private fun renderTabs() {
         tabRow.removeAllViews()
         tabs.forEachIndexed { i, t ->
@@ -204,16 +254,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), 0, dp(4), 0)
                 val p = pal
-                val isCur = i == this@MainActivity.current
-                background = if (!isCur) android.graphics.drawable.ColorDrawable(p.alt) else {
-                    // Open tab: border on top and sides only, same colour as the address bar
-                    // below it, so the tab flows into the bar with no line between them.
-                    val r = dp(6).toFloat()
-                    val top = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-                    val edge = android.graphics.drawable.GradientDrawable().apply { setColor(p.border); cornerRadii = top }
-                    val fill = android.graphics.drawable.GradientDrawable().apply { setColor(p.window); cornerRadii = top }
-                    android.graphics.drawable.LayerDrawable(arrayOf(edge, fill)).apply { setLayerInset(1, dp(1), dp(1), dp(1), 0) }
-                }
+                background = tabBackground(i == this@MainActivity.current)
                 setOnClickListener { switchTo(i) }
             }
             val badge = (if (t.engine == Engine.GECKO) "🦊 " else "") +
