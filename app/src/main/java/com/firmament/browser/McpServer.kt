@@ -402,7 +402,7 @@ object McpServer {
         .put(tool("project_create", "Create a new local project folder with a starter index.php.", schema(JSONObject().put("project", str("Project name")), listOf("project"))))
         .put(tool("server_start", "Start MariaDB and serve a project at http://127.0.0.1:8080/.", schema(JSONObject().put("project", str("Project name")), listOf("project"))))
         .put(tool("server_stop", "Stop the local PHP and MariaDB servers.", schema()))
-        .put(tool("files_list", "List a folder in a project.", schema(JSONObject().put("project", str("Project")).put("path", str("Folder path, '' for the root"))), listOf("project")), true))
+        .put(tool("files_list", "List a folder in a project.", schema(JSONObject().put("project", str("Project")).put("path", str("Folder path, '' for the root")), listOf("project")), true))
         .put(tool("file_read", "Read a project file (150k characters at a time; use offset for more).",
             schema(JSONObject().put("project", str("Project")).put("path", str("File path")).put("offset", JSONObject().put("type", "integer")), listOf("project", "path")), true))
         .put(tool("file_write", "Create or overwrite a project file (append=true to add to the end). Folders are created as needed.",
