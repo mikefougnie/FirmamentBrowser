@@ -66,6 +66,9 @@
         <activity android:name=".ToolboxActivity" android:label="Toolbox"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize"
             android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".BookmarksActivity" android:label="Bookmarks"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize" />
         <activity android:name=".NetToolsActivity" android:label="Network Tools"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize"
             android:windowSoftInputMode="adjustResize" />

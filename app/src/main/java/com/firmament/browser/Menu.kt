@@ -24,7 +24,9 @@ object Fa {
 }
 
 /** One option inside an option list. */
-class MenuChoice(val label: String, val selected: Boolean = false, val icon: String? = null, val action: () -> Unit)
+class MenuChoice(val label: String, val selected: Boolean = false, val icon: String? = null,
+                 /** Set to open a further level (e.g. a bookmarks folder) instead of running [action]. */
+                 val children: (() -> List<MenuChoice>)? = null, val action: () -> Unit = {})
 
 /**
  * A menu item. Exactly one kind: [action] (tap), [toggle] (checkmark when on; tap runs action),
@@ -98,15 +100,18 @@ object DropdownMenu {
 
         fun open(level: Level) { stack.addLast(level); render() }
 
+        fun choiceRows(path: String, list: List<MenuChoice>): List<Row> = list.map { ch ->
+            if (ch.children != null) Row(ch.icon, ch.label, trailing = Fa.MORE) {
+                open(Level("$path › ${ch.label}".let { if (it.length > 42) "… › ${ch.label}" else it }, ch.icon) { choiceRows("$path › ${ch.label}", ch.children!!()) })
+            } else Row(ch.icon, ch.label, trailing = if (ch.selected) Fa.CHECK else null, checked = ch.selected) { popup.dismiss(); ch.action() }
+        }
+
         fun entryRows(c: MenuCategory): List<Row> = c.entries.map { e ->
             val on = e.toggle?.invoke() == true
             Row(e.icon, e.label, e.value?.invoke() ?: e.hint,
                 trailing = when { e.choices != null -> Fa.MORE; e.toggle != null && on -> Fa.CHECK; else -> null }, checked = on) {
                 when {
-                    e.choices != null -> open(Level("${c.title} › ${e.label}", e.icon ?: c.icon) {
-                        e.choices!!.invoke().map { ch -> Row(ch.icon, ch.label, trailing = if (ch.selected) Fa.CHECK else null, checked = ch.selected) {
-                            popup.dismiss(); ch.action() } }
-                    })
+                    e.choices != null -> open(Level("${c.title} › ${e.label}", e.icon ?: c.icon) { choiceRows("${c.title} › ${e.label}", e.choices!!()) })
                     e.toggle != null -> { e.action?.invoke(); render() }
                     else -> { popup.dismiss(); e.action?.invoke() }
                 }

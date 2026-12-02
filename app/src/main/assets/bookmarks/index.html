@@ -1,0 +1,172 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Bookmarks</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<script src="../shared/theme.js"></script>
+<style>
+  @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
+  .fa { font-family: FA; font-style: normal; font-weight: 900; }
+  body { display: flex; flex-direction: column; }
+  body > .bar { min-height: 52px; gap: 8px; }
+  .title { flex: 1; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .title .fa { color: var(--accent); }
+  #searchRow { display: flex; gap: 6px; padding: 8px 10px 4px; flex: none; }
+  #q { flex: 1; min-width: 0; padding: 9px 10px; background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+  #crumbs { padding: 4px 12px 8px; font-size: 13px; color: var(--muted); flex: none; white-space: nowrap; overflow-x: auto; }
+  #crumbs a { color: var(--accent); text-decoration: none; }
+  main { flex: 1; overflow-y: auto; padding: 0 8px 80px; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 10px 6px; border-bottom: 1px solid var(--line); }
+  .item .ic { width: 24px; height: 24px; flex: none; display: flex; align-items: center; justify-content: center; }
+  .item .ic img { width: 20px; height: 20px; border-radius: 4px; }
+  .item .ic .fa { color: var(--accent); font-size: 18px; }
+  .item .ic .fa.link { color: var(--muted); font-size: 15px; }
+  .item .txt { flex: 1; min-width: 0; }
+  .item .t { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .s { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .more { flex: none; background: transparent; border: 0; color: var(--muted); padding: 8px 10px; }
+  .empty { color: var(--muted); padding: 30px 12px; text-align: center; }
+  #fab { position: fixed; right: 16px; bottom: 18px; display: flex; gap: 8px; }
+  #fab button { border-radius: 999px; padding: 12px 16px; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+  .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; z-index: 5; }
+  .sheet.on { display: flex; align-items: flex-end; }
+  .sheet > div { background: var(--panel); width: 100%; max-height: 80vh; overflow: auto; padding: 8px 10px 14px; border-radius: 12px 12px 0 0; box-sizing: border-box; }
+  .sheet h3 { margin: 6px 6px 8px; font-size: 15px; overflow-wrap: anywhere; }
+  .opt { display: flex; gap: 14px; align-items: center; padding: 12px 8px; border-bottom: 1px solid var(--line); }
+  .opt .fa { width: 20px; text-align: center; color: var(--accent); }
+  .opt.danger, .opt.danger .fa { color: var(--negative); }
+  label.f { display: block; font-size: 12px; color: var(--muted); margin: 10px 6px 4px; }
+  .sheet input, .sheet select { width: 100%; box-sizing: border-box; padding: 9px 10px; background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+  .btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button onclick="Fm.close()" aria-label="Close">✕</button>
+  <div class="title"><span class="fa">&#xf02e;</span>Bookmarks</div>
+  <button class="fa" onclick="openMenu()" aria-label="More">&#xf142;</button>
+</div>
+<div id="searchRow"><input id="q" type="search" placeholder="Search bookmarks" oninput="render()"></div>
+<div id="crumbs"></div>
+<main id="list"></main>
+<div id="fab">
+  <button onclick="newFolder()"><span class="fa">&#xf65e;</span></button>
+  <button class="go" onclick="newBookmark()"><span class="fa">&#xf067;</span> Add</button>
+</div>
+<div class="sheet" id="sheet" onclick="if(event.target===this)closeSheet()"><div id="sheetBody"></div></div>
+
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  var folder = 0, items = [];
+  try { folder = +(sessionStorage.getItem('fm.bm.folder') || 0); } catch (e) {}
+
+  function host(u) { var m = /^[a-z]+:\/\/([^/]+)/i.exec(u || ''); return m ? m[1].replace(/^www\./, '') : u; }
+  function render() {
+    var q = $('q').value.trim(), box = $('list'), list;
+    if (q) {
+      list = JSON.parse(Fm.search(q));
+      $('crumbs').innerHTML = list.length + ' found';
+    } else {
+      var d = JSON.parse(Fm.list(folder));
+      if (!d.path.length) { folder = 0; return render(); }
+      list = d.items;
+      $('crumbs').innerHTML = d.path.map(function (p, i) {
+        return i === d.path.length - 1 ? '<b>' + esc(p.title) + '</b>' : '<a href="#" onclick="go(' + p.id + ');return false">' + esc(p.title) + '</a>';
+      }).join(' › ');
+    }
+    items = list;
+    box.innerHTML = list.map(function (n, i) {
+      var ic = n.folder ? '<span class="fa">&#xf07b;</span>' : n.icon ? '<img src="' + esc(n.icon) + '" alt="">' : '<span class="fa link">&#xf0ac;</span>';
+      var sub = n.folder ? (n.count + ' item' + (n.count === 1 ? '' : 's')) : esc(host(n.url)) + (n.where ? ' · ' + esc(n.where) : '');
+      return '<div class="item" data-i="' + i + '"><div class="ic">' + ic + '</div><div class="txt"><div class="t">' + esc(n.title) + '</div><div class="s">' + sub + '</div></div>' +
+        '<button class="more fa" data-m="' + i + '" aria-label="Options">&#xf142;</button></div>';
+    }).join('') || '<div class="empty">' + (q ? 'No bookmarks match.' : 'This folder is empty.<br>Tap the star in the address bar to bookmark a page, or Add here.') + '</div>';
+    box.querySelectorAll('.item').forEach(function (el) {
+      var n = items[+el.dataset.i];
+      el.onclick = function (e) { if (e.target.closest('.more')) return; if (n.folder) go(n.id); else Fm.open(n.url, 'tab'); };
+      el.querySelector('.more').onclick = function () { options(n, +el.dataset.i); };
+    });
+  }
+  function go(id) { folder = id; $('q').value = ''; try { sessionStorage.setItem('fm.bm.folder', id); } catch (e) {} render(); $('list').scrollTop = 0; }
+
+  function sheet(h) { $('sheetBody').innerHTML = h; $('sheet').classList.add('on'); }
+  function closeSheet() { $('sheet').classList.remove('on'); }
+  function opt(icon, label, fn, danger) { return '<div class="opt' + (danger ? ' danger' : '') + '" onclick="closeSheet();(' + fn + ')()"><span class="fa">' + icon + '</span><span>' + label + '</span></div>'; }
+
+  function options(n, i) {
+    window._n = n; window._i = i;
+    var h = '<h3>' + esc(n.title) + '</h3>';
+    if (n.folder) {
+      h += opt('&#xf07c;', 'Open folder', 'function(){go(_n.id)}') + opt('&#xf044;', 'Rename', 'function(){edit(_n)}') + opt('&#xf0b2;', 'Move to folder…', 'function(){moveTo(_n)}');
+    } else {
+      h += opt('&#xf35d;', 'Open', 'function(){Fm.open(_n.url,"tab")}') + opt('&#xf067;', 'Open in new tab', 'function(){Fm.open(_n.url,"new")}') +
+        opt('&#xf502;', 'Open in new logged-out tab', 'function(){Fm.open(_n.url,"session")}') + opt('&#xf044;', 'Edit', 'function(){edit(_n)}') +
+        opt('&#xf0b2;', 'Move to folder…', 'function(){moveTo(_n)}') + opt('&#xf0c5;', 'Copy address', 'function(){Fm.scratchSet(_n.url)}');
+    }
+    if (!$('q').value.trim()) {
+      if (i > 0) h += opt('&#xf062;', 'Move up', 'function(){Fm.move(_n.id,folder,_i-1);render()}');
+      if (i < items.length - 1) h += opt('&#xf063;', 'Move down', 'function(){Fm.move(_n.id,folder,_i+2);render()}');
+    }
+    h += opt('&#xf2ed;', 'Delete', 'function(){del(_n)}', true);
+    sheet(h);
+  }
+  function del(n) {
+    if (n.folder && n.count && !confirm('Delete the folder "' + n.title + '" and everything in it (' + n.count + ' items)?')) return;
+    Fm.remove(n.id); render(); Fm.toastMsg('Deleted');
+  }
+  function folderSelect(sel, skip) {
+    return '<select id="fSel">' + JSON.parse(Fm.folders()).filter(function (f) { return f.id !== skip; }).map(function (f) {
+      return '<option value="' + f.id + '"' + (f.id === sel ? ' selected' : '') + '>' + ' '.repeat(f.depth) + esc(f.title) + '</option>';
+    }).join('') + '</select>';
+  }
+  function edit(n) {
+    window._n = n;
+    sheet('<h3>' + (n.folder ? 'Rename folder' : 'Edit bookmark') + '</h3><label class="f">Name</label><input id="eT" value="' + esc(n.title) + '">' +
+      (n.folder ? '' : '<label class="f">Address</label><input id="eU" type="url" value="' + esc(n.url) + '">') +
+      '<div class="btns"><button onclick="closeSheet()">Cancel</button><button class="go" onclick="saveEdit()">Save</button></div>');
+    setTimeout(function () { $('eT').focus(); }, 50);
+  }
+  function saveEdit() { Fm.update(_n.id, $('eT').value, $('eU') ? $('eU').value : ''); closeSheet(); render(); }
+  function moveTo(n) {
+    window._n = n;
+    sheet('<h3>Move "' + esc(n.title) + '" to</h3>' + folderSelect(folder, n.folder ? n.id : -1) +
+      '<div class="btns"><button onclick="closeSheet()">Cancel</button><button class="go" onclick="doMove()">Move</button></div>');
+  }
+  function doMove() { if (!Fm.move(_n.id, +$('fSel').value, -1)) alert("A folder can't go inside itself."); closeSheet(); render(); }
+  function newFolder() {
+    sheet('<h3>New folder</h3><label class="f">Name</label><input id="nF" placeholder="e.g. Work">' +
+      '<div class="btns"><button onclick="closeSheet()">Cancel</button><button class="go" onclick="Fm.addFolder(folder,$(\'nF\').value);closeSheet();render()">Create</button></div>');
+    setTimeout(function () { $('nF').focus(); }, 50);
+  }
+  function newBookmark() {
+    var cur = JSON.parse(Fm.currentPage());
+    sheet('<h3>Add bookmark</h3><label class="f">Name</label><input id="nT" value="' + esc(cur.title || '') + '">' +
+      '<label class="f">Address</label><input id="nU" type="url" value="' + esc(cur.url || '') + '" placeholder="https://…">' +
+      '<label class="f">Folder</label>' + folderSelect(folder, -1) +
+      '<div class="btns"><button onclick="closeSheet()">Cancel</button><button class="go" onclick="addIt()">Add</button></div>');
+  }
+  function addIt() { var u = $('nU').value.trim(); if (!u) return alert('Enter an address'); Fm.addBookmark(+$('fSel').value, $('nT').value, u); closeSheet(); render(); Fm.toastMsg('Bookmark added'); }
+  function openMenu() {
+    sheet('<h3>Bookmarks</h3>' + opt('&#xf56f;', 'Import from Chrome, Firefox, Edge…', 'function(){Fm.openFile("imported")}') +
+      opt('&#xf56e;', 'Export (bookmarks.html)', 'function(){Fm.exportHtml()}') +
+      '<div class="small" style="color:var(--muted);padding:10px 8px;font-size:12px">Import takes the bookmarks HTML file other browsers export (Chrome: Bookmarks › Export bookmarks; Firefox: Library › Import and Backup › Export Bookmarks to HTML). Export makes one they can import.</div>');
+  }
+  window.imported = function (name) {
+    var r = Fm.importPicked(name).split(' ');
+    if (+r[0] + +r[1] === 0) { alert("That file didn't contain any bookmarks."); return; }
+    Fm.toastMsg('Imported ' + r[0] + ' bookmarks in ' + r[1] + ' folders'); go(0);
+  };
+  window.onAppBack = function () {
+    if ($('sheet').classList.contains('on')) { closeSheet(); return 'stay'; }
+    if ($('q').value) { $('q').value = ''; render(); return 'stay'; }
+    if (folder) { var d = JSON.parse(Fm.list(folder)); go(d.path.length > 1 ? d.path[d.path.length - 2].id : 0); return 'stay'; }
+    return 'close';
+  };
+  window.addEventListener('focus', render);
+  render();
+</script>
+</body>
+</html>

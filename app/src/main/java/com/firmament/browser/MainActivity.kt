@@ -49,6 +49,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private lateinit var backBtn: TextView
     private lateinit var fwdBtn: TextView
     private lateinit var lockIcon: TextView
+    private lateinit var starIcon: TextView
     private var loadFill: android.graphics.drawable.ClipDrawable? = null
     private var loadAnim: android.animation.ValueAnimator? = null
     private var shownProgress = 100
@@ -67,6 +68,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         instance = this
         TextStore.init(this)
         DevServer.init(this)
+        Bookmarks.init(this)
         setContentView(buildUi())
         if (savedInstanceState == null) window.decorView.postDelayed({ Support.maybeAsk(this) }, 3500)
         Breeze.systemBars(this)
@@ -172,9 +174,17 @@ class MainActivity : AppCompatActivity(), TabHost {
             setPadding(dp(9), 0, dp(4), 0); visibility = View.GONE
             setOnClickListener { securityInfo() }
         }
+        // Star at the end of the address: filled when this page is bookmarked.
+        starIcon = TextView(this).apply {
+            text = "\uf005"; typeface = Fa.font(this@MainActivity); textSize = 14f; gravity = Gravity.CENTER
+            setPadding(dp(8), 0, dp(10), 0); setTextColor(p.muted); alpha = 0.55f; contentDescription = "Bookmark this page"
+            setOnClickListener { toggleBookmark() }
+            setOnLongClickListener { start(BookmarksActivity::class.java); true }
+        }
         val urlBox = FrameLayout(this).apply {
             addView(urlBar, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
             addView(lockIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL))
+            addView(starIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL))
         }
         bar.addView(urlBox, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         bar.addView(smallButton("</>") { tab()?.let { showSources(it) } }.apply { textSize = 13f })
@@ -350,7 +360,65 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
             else -> lockIcon.visibility = View.GONE
         }
-        urlBar.setPadding(if (lockIcon.visibility == View.VISIBLE) dp(30) else dp(10), dp(6), dp(10), dp(6))
+        urlBar.setPadding(if (lockIcon.visibility == View.VISIBLE) dp(30) else dp(10), dp(6), dp(34), dp(6))
+    }
+
+    private fun showStar(u: String) {
+        val on = u.startsWith("http") && Bookmarks.isBookmarked(u)
+        starIcon.setTextColor(if (on) pal.accent else pal.muted); starIcon.alpha = if (on) 1f else 0.55f
+        starIcon.visibility = if (u.startsWith("http") || u.startsWith("file:")) View.VISIBLE else View.GONE
+    }
+
+    /** Star tapped: bookmark the page (then offer to edit), or edit the existing bookmark. */
+    private fun toggleBookmark() {
+        val t = tab() ?: return
+        if (t.url.isBlank()) return
+        val existing = Bookmarks.findByUrl(t.url)
+        if (existing != null) { editBookmark(existing); return }
+        val n = Bookmarks.add(Bookmarks.lastFolder, t.title.ifBlank { t.url }, t.url, t.icon)
+        showStar(t.url)
+        editBookmark(n, justAdded = true)
+    }
+
+    /** Small Breeze-styled editor: name, folder, remove. */
+    private fun editBookmark(n: Bookmarks.Node, justAdded: Boolean = false) {
+        val p = pal
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(16), dp(20), dp(4)) }
+        fun label(s: String) = TextView(this).apply { text = s; textSize = 12f; setTextColor(p.muted); setPadding(0, dp(10), 0, dp(4)) }
+        fun field(v: String) = EditText(this).apply {
+            setText(v); setSingleLine(); textSize = 15f; setTextColor(p.text)
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(p.view); setStroke(dp(1), p.border); cornerRadius = dp(6).toFloat() }
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        val name = field(n.title); val addr = field(n.url ?: "")
+        val folders = Bookmarks.folders()
+        val spinner = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                folders.map { (f, d) -> "\u2003".repeat(d) + f.title })
+            setSelection(folders.indexOfFirst { it.first.id == (n.parent?.id ?: Bookmarks.ROOT) }.coerceAtLeast(0))
+        }
+        box.addView(label("Name")); box.addView(name)
+        box.addView(label("Address")); box.addView(addr)
+        box.addView(label("Folder")); box.addView(spinner)
+        android.app.AlertDialog.Builder(this)
+            .setTitle(if (justAdded) "Bookmark added" else "Edit bookmark")
+            .setView(box)
+            .setPositiveButton("Done") { _, _ ->
+                Bookmarks.update(n.id, name.text.toString(), addr.text.toString())
+                val target = folders.getOrNull(spinner.selectedItemPosition)?.first?.id ?: Bookmarks.ROOT
+                if (target != n.parent?.id) Bookmarks.move(n.id, target, -1)
+                Bookmarks.lastFolder = target
+                tab()?.let { showStar(it.url) }
+            }
+            .setNegativeButton("Remove") { _, _ -> Bookmarks.remove(n.id); tab()?.let { showStar(it.url) }; notice("Bookmark removed") }
+            .setNeutralButton("All bookmarks") { _, _ -> start(BookmarksActivity::class.java) }
+            .show()
+    }
+
+    /** Bookmarks as menu levels: folders open as submenus, links open in this tab. */
+    private fun bookmarkChoices(folder: Long): List<MenuChoice> = Bookmarks.children(folder).take(60).map { n ->
+        if (n.isFolder) MenuChoice(n.title, icon = "\uf07b", children = { bookmarkChoices(n.id) })
+        else MenuChoice(n.title, icon = "\uf0c1") { go(n.url!!) }
     }
 
     private fun securityInfo() {
@@ -370,6 +438,8 @@ class MainActivity : AppCompatActivity(), TabHost {
             if (!urlBar.hasFocus()) urlBar.setText(tab.url)
             showProgress(tab.progress)
             showSecurity(tab.url)
+            showStar(tab.url)
+            tab.icon?.let { ic -> if (Bookmarks.isBookmarked(tab.url)) Bookmarks.setIcon(tab.url, ic) }
             backBtn.alpha = if (tab.canGoBack()) 1f else 0.35f
             fwdBtn.alpha = if (tab.canGoForward()) 1f else 0.35f
         }
@@ -545,6 +615,16 @@ class MainActivity : AppCompatActivity(), TabHost {
                     installedBrowsers().map { (label, pkg) -> MenuChoice(label) { openIn(pkg, t?.url.orEmpty()) } }
                 }),
             )),
+            MenuCategory("\uf02e", "Bookmarks", listOf(
+                tab()?.url?.takeIf { it.startsWith("http") }?.let { u ->
+                    if (Bookmarks.isBookmarked(u)) MenuEntry("Edit this bookmark", icon = "\uf005") { Bookmarks.findByUrl(u)?.let { editBookmark(it) } }
+                    else MenuEntry("Bookmark this page", icon = "\uf005") { toggleBookmark() }
+                } ?: MenuEntry("Bookmark this page", icon = "\uf005", hint = "open a page first") {},
+                MenuEntry("Manage bookmarks", icon = "\uf03a") { start(BookmarksActivity::class.java) },
+            ) + Bookmarks.children(Bookmarks.ROOT).take(40).map { n ->
+                if (n.isFolder) MenuEntry(n.title, icon = "\uf07b", choices = { bookmarkChoices(n.id) })
+                else MenuEntry(n.title, icon = "\uf0c1") { go(n.url!!) }
+            }),
             MenuCategory("\uf390", "Display", listOf(
                 MenuEntry("Rendering engine", icon = "\uf085", value = { if (t?.engine == Engine.GECKO) "Gecko" else "Blink" }, choices = {
                     listOf(
@@ -724,6 +804,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 KeyEvent.KEYCODE_L -> { urlBar.requestFocus(); urlBar.selectAll(); return true }
                 KeyEvent.KEYCODE_R -> { t?.reload(e.isShiftPressed); return true }
                 KeyEvent.KEYCODE_F -> { showFind(); return true }
+                KeyEvent.KEYCODE_D -> { if (e.isShiftPressed) start(BookmarksActivity::class.java) else toggleBookmark(); return true }
                 KeyEvent.KEYCODE_U -> { t?.let { showSources(it) }; return true }
                 KeyEvent.KEYCODE_P -> { t?.print(); return true }
                 KeyEvent.KEYCODE_S -> { t?.save(); return true }
