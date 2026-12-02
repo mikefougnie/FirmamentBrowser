@@ -630,6 +630,17 @@ class MainActivity : AppCompatActivity(), TabHost {
             MenuCategory("\uf0ac", "Browse", listOf(
                 MenuEntry("New tab", icon = "\uf067", hint = "Ctrl+T") { newTab(home, false) },
                 MenuEntry("New tab · separate login", icon = "\uf21b", hint = "⇧Ctrl+T") { newTab(home, true) },
+                MenuEntry("Login session", icon = "\uf2bd", value = {
+                    t?.let { cur -> "#${cur.session} · ${tabs.count { it.session == cur.session }} tab" + (if (tabs.count { it.session == cur.session } == 1) "" else "s") }
+                }, choices = {
+                    // Every session with its tabs; pick a tab to switch to it.
+                    tabs.map { it.session }.distinct().map { sess ->
+                        val members = tabs.filter { it.session == sess }
+                        MenuChoice("Session #$sess · ${members.size} tab" + (if (members.size == 1) "" else "s"), sess == t?.session, icon = "\uf2bd",
+                            children = { members.map { m -> MenuChoice(m.title.ifBlank { m.url }, m === tab(), icon = "\uf0ac") { switchTo(tabs.indexOf(m)) } } +
+                                MenuChoice("New tab in this session", icon = "\uf067") { newTab(home, false, session = sess) } })
+                    } + MenuChoice("New logged-out session", icon = "\uf21b") { newTab(home, true) }
+                }),
                 MenuEntry("New blank page", icon = "\uf15b") { openBlankEditor() },
                 MenuEntry("Find in page", icon = "\uf002", hint = "Ctrl+F") { showFind() },
                 MenuEntry("Hard reload (keep login)", icon = "\uf021", hint = "⇧Ctrl+R") { t?.reload(hard = true) },
