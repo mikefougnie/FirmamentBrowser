@@ -204,8 +204,9 @@ class MainActivity : AppCompatActivity(), TabHost {
                 setPadding(dp(10), 0, dp(4), 0)
                 val p = pal
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (i == current) p.window else p.alt)
-                    if (i == current) setStroke(dp(1), p.border)
+                    val isCur = i == this@MainActivity.current
+                    setColor(if (isCur) p.window else p.alt)
+                    if (isCur) setStroke(dp(1), p.border)
                 }
                 setOnClickListener { switchTo(i) }
             }
