@@ -1,11 +1,10 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 android {
     namespace = "com.firmament.browser"
-    compileSdk = 35
+    compileSdk = 37
     defaultConfig {
         applicationId = "com.firmament.browser"
         minSdk = 26
@@ -24,7 +23,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
     // Keep bundled JS/HTML uncompressed for fast loading
     androidResources { noCompress += listOf("js", "json", "html", "css") }
     packaging { jniLibs { useLegacyPackaging = true } } // native PHP/MariaDB binaries must be extracted to run
@@ -37,6 +35,6 @@ dependencies {
     implementation("androidx.webkit:webkit:1.12.1")   // Profiles, document-start scripts, UA client hints
     implementation("androidx.browser:browser:1.8.0")  // Custom Tabs hand-off to installed browsers
     implementation("com.squareup.okhttp3:okhttp:4.12.0") // Claude connector relay WebSocket
-    // GeckoView (Firefox engine). "+" picks the newest release; CI prints the resolved version.
-    implementation("org.mozilla.geckoview:geckoview:+")
+    // GeckoView (Firefox engine). Bump to the newest release regularly for security fixes.
+    implementation("org.mozilla.geckoview:geckoview:161.0.20261118180411")
 }

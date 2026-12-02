@@ -147,6 +147,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
         frame = MonitorFrame(this)
         root.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        applySystemInsets(root)
         return root
     }
 

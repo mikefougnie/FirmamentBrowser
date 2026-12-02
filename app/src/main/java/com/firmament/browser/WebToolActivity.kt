@@ -65,6 +65,7 @@ abstract class WebToolActivity : AppCompatActivity() {
         web.webChromeClient = android.webkit.WebChromeClient() // enables prompt()/confirm() dialogs
         web.addJavascriptInterface(bridge(), "Fm")
         setContentView(web)
+        applySystemInsets(web)
         web.loadUrl("https://appassets.androidplatform.net/assets/$page")
         onBackPressedDispatcher.addCallback(this) {
             web.evaluateJavascript("window.onAppBack ? onAppBack() : 'close'") { r -> if (r == "\"close\"") finish() }
