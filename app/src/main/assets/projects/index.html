@@ -56,7 +56,8 @@
     <h2>Sites</h2>
     <div id="projects"></div>
     <div class="btns">
-      <button class="go" onclick="newProject()">+ New empty project</button>
+      <button class="go" onclick="fromTemplate()">+ New from template…</button>
+      <button onclick="newProject()">+ New empty project</button>
       <button onclick="importZip()">New from .zip…</button>
       <button onclick="importFolder()">New from folder…</button>
       <button onclick="importLoose()">New from files…</button>
@@ -191,6 +192,16 @@
     if (st.db && !refresh.dbLoaded) { refresh.dbLoaded = true; loadDbs(); }
   }
 
+  function fromTemplate() {
+    var t = JSON.parse(Fm.templates()), ids = Object.keys(t);
+    var pick = ids.length === 1 ? ids[0] : null;
+    if (!pick) {
+      var list = ids.map(function (k, i) { return (i + 1) + '. ' + t[k]; }).join('\n');
+      var n = prompt('Template number:\n' + list, '1'); if (!n) return; pick = ids[+n - 1]; if (!pick) return;
+    } else if (!confirm('Create: ' + t[pick] + '?\n\nFiles are copied, a database is created and its tables are set up.')) return;
+    var name = prompt('Project name', pick); if (name === null) return;
+    call('createFromTemplate', [name, pick], function (m) { Fm.toastMsg(m, true); });
+  }
   function newProject() { var n = prompt('Project name'); if (n) { Fm.create(n); refresh(); } }
   function importZip() { call('importZip', [], function (name) { Fm.toastMsg('Imported ' + name); }); }
   function importFolder() { call('importFolder', [], function (m) { Fm.toastMsg('New project: ' + m); }); }

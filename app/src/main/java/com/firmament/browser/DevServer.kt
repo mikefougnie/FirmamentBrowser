@@ -371,6 +371,51 @@ object DevServer {
         return d
     }
 
+    // ---------------- templates ----------------
+
+    /** Built-in starter projects (assets/templates/<id>/). */
+    val TEMPLATES = linkedMapOf(
+        "forum" to "Learning forum · PHP + MySQL (accounts, posts, comments, profiles)",
+    )
+
+    /** A project name that doesn't exist yet: base, base-2, base-3… */
+    fun freeName(base: String): String {
+        var n = safeName(base); var i = 2
+        while (projectDir(n).exists()) n = "${safeName(base)}-${i++}"
+        return n
+    }
+
+    /**
+     * Create [name] from a template: copy its files, create a database for it, fill in
+     * {{DB_NAME}}, and run its setup.sql. Returns the database name.
+     */
+    fun createFromTemplate(name: String, template: String): String {
+        require(template in TEMPLATES) { "Unknown template" }
+        val dir = projectDir(name)
+        require(!dir.exists()) { "A project called $name already exists" }
+        val db = safeName(name).lowercase().replace(Regex("[^a-z0-9_]"), "_").take(60)
+        fun copy(asset: String, to: File) {
+            val kids = app.assets.list(asset).orEmpty()
+            if (kids.isEmpty()) {
+                val text = app.assets.open(asset).use { it.readBytes() }
+                to.parentFile?.mkdirs()
+                if (to.name.endsWith(".php") || to.name.endsWith(".md") || to.name.endsWith(".sql"))
+                    to.writeText(String(text).replace("{{DB_NAME}}", db))
+                else to.writeBytes(text)
+            } else kids.forEach { copy("$asset/$it", File(to, it)) }
+        }
+        copy("templates/$template", dir)
+        val setup = File(dir, "setup.sql")
+        if (setup.exists()) {
+            start(null)
+            query("DROP DATABASE IF EXISTS `$db`")
+            val msg = setup.inputStream().use { importSql(db, it, gz = false) }
+            if (!msg.startsWith("Imported")) throw IllegalStateException(msg)
+        }
+        saveSettings(name, settings(name).put("database", db).put("template", template))
+        return db
+    }
+
     /** Unzip a site into a new project. A single top-level folder in the zip is stripped. */
     fun importZip(name: String, input: InputStream) {
         val d = projectDir(name); d.mkdirs()

@@ -6,7 +6,7 @@ A desktop-class browser and web developer's toolkit for Android.
 
 **Download:** [latest release](https://github.com/mikefougnie/FirmamentBrowser/releases). In the app, **⋮ → Help & guide** explains every feature.
 
-- **Kali-style ⋮ menu** grouped into Browse, Display, Inspect, Code, Local Server, Database, Deploy, Toolbox, AI Assistant, and Settings & Help, each with a Font Awesome icon. It uses a **KDE Breeze** theme that follows the system (Breeze Dark / Breeze Light).
+- **Kali-style ⋮ menu** (multi-level drop-downs with Font Awesome icons on every item) grouped into Browse, Display, Inspect, Code, Local Server, Database, Deploy, Toolbox, AI Assistant, and Settings & Help. It uses a **KDE Breeze** theme that follows the system (Breeze Dark / Breeze Light).
 - **Startpage** is the default home page and search engine (changeable).
 - **Fake screens.** Make any site believe it's on a 15″ 2K laptop, a 4K monitor, a MacBook, or a custom size and scaling. View it **scaled** to fit your phone, or **scrolled** at 100% and pan around.
 - **Real tabs, separate logins.** A visible tab strip. Each tab can have its own login session (`+🔒`), so different accounts can sit side by side.
@@ -28,6 +28,7 @@ A desktop-class browser and web developer's toolkit for Android.
   - **SQL:** an editor with table and column autocomplete (Ctrl+Enter runs), query history, and CSV export.
   - **Database management:** import and export `.sql`, create and drop databases and tables, and manage users.
 - **Browser basics.** Uploads, downloads, pop-up and OAuth logins, tab restore, find in page, long-press menu, hard reload that keeps you logged in, print and save, and keyboard shortcuts.
+- **Templates.** A built-in **Learning forum** (PHP + MySQL: accounts, posts, comments, profiles, pagination, CSRF protection), heavily commented, with its database created automatically. A base to build on.
 - **Local PHP + MySQL (MariaDB).** Like XAMPP on the phone:
   - Import a site's `.zip` and your server's `.sql` dump, run it at `http://127.0.0.1:8080`, edit and test it, then export both again.
   - Includes Adminer (a database manager), an SQL console, and a URL search-and-replace that's safe for WordPress data.

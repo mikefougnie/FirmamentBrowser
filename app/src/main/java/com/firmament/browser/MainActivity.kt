@@ -376,6 +376,24 @@ class MainActivity : AppCompatActivity(), TabHost {
             catch (e: Exception) { runOnUiThread { notice("Server didn't start: ${e.message?.take(300)}", true) } }
         }
     }
+    /** Create a project from a template, then serve and open it. */
+    private fun newFromTemplate(template: String) {
+        if (!DevServer.available) { notice("This build doesn't include PHP/MariaDB. Install a release APK from GitHub.", true); return }
+        notice("Creating ${template}… (files, database, tables)")
+        kotlin.concurrent.thread {
+            try {
+                val name = DevServer.freeName(template)
+                DevServer.createFromTemplate(name, template)
+                DevServer.start(name)
+                runOnUiThread {
+                    DevServerService.ensure(this)
+                    newTab("http://127.0.0.1:${DevServer.WEB_PORT}/", false, Engine.BLINK)
+                    notice("Project “$name” is running. Edit it in Local Server › Projects.", true)
+                }
+            } catch (e: Exception) { runOnUiThread { notice("Couldn't create it: ${e.message?.take(300)}", true) } }
+        }
+    }
+
     private fun openLocal(path: String) = withServer { newTab("http://127.0.0.1:${DevServer.WEB_PORT}$path", false, Engine.BLINK) }
 
     private fun menu(): List<MenuCategory> {
@@ -384,126 +402,129 @@ class MainActivity : AppCompatActivity(), TabHost {
         fun tool(id: String) = { start(ToolboxActivity::class.java, id) }
         return listOf(
             MenuCategory("\uf0ac", "Browse", listOf(
-                MenuEntry("New tab", hint = "Ctrl+T") { newTab(home, false) },
-                MenuEntry("New tab · separate login", hint = "⇧Ctrl+T") { newTab(home, true) },
-                MenuEntry("New blank page") { openBlankEditor() },
-                MenuEntry("Find in page", hint = "Ctrl+F") { showFind() },
-                MenuEntry("Hard reload (keep login)", hint = "⇧Ctrl+R") { t?.reload(hard = true) },
-                MenuEntry("Print", hint = "Ctrl+P") { t?.print() },
-                MenuEntry("Save page", hint = "Ctrl+S") { t?.save() },
-                MenuEntry("Downloads") { runCatching { startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) }.onFailure { notice("No downloads app found") } },
-                MenuEntry("Open in installed browser", choices = {
+                MenuEntry("New tab", icon = "\uf067", hint = "Ctrl+T") { newTab(home, false) },
+                MenuEntry("New tab · separate login", icon = "\uf21b", hint = "⇧Ctrl+T") { newTab(home, true) },
+                MenuEntry("New blank page", icon = "\uf15b") { openBlankEditor() },
+                MenuEntry("Find in page", icon = "\uf002", hint = "Ctrl+F") { showFind() },
+                MenuEntry("Hard reload (keep login)", icon = "\uf021", hint = "⇧Ctrl+R") { t?.reload(hard = true) },
+                MenuEntry("Print", icon = "\uf02f", hint = "Ctrl+P") { t?.print() },
+                MenuEntry("Save page", icon = "\uf0c7", hint = "Ctrl+S") { t?.save() },
+                MenuEntry("Downloads", icon = "\uf019") { runCatching { startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) }.onFailure { notice("No downloads app found") } },
+                MenuEntry("Open in installed browser", icon = "\uf08e", choices = {
                     installedBrowsers().map { (label, pkg) -> MenuChoice(label) { openIn(pkg, t?.url.orEmpty()) } }
                 }),
             )),
             MenuCategory("\uf390", "Display", listOf(
-                MenuEntry("Rendering engine", value = { if (t?.engine == Engine.GECKO) "Gecko" else "Blink" }, choices = {
+                MenuEntry("Rendering engine", icon = "\uf085", value = { if (t?.engine == Engine.GECKO) "Gecko" else "Blink" }, choices = {
                     listOf(
-                        MenuChoice("Blink (Chromium)", t?.engine == Engine.BLINK) {
+                        MenuChoice("Blink (Chromium)", t?.engine == Engine.BLINK, "\uf1b2") {
                             if (t?.engine != Engine.BLINK) switchEngine(if (t?.personality?.isDesktop == true) Personality.CHROME else Personality.PHONE)
                         },
-                        MenuChoice("Gecko (Firefox)", t?.engine == Engine.GECKO) {
+                        MenuChoice("Gecko (Firefox)", t?.engine == Engine.GECKO, "\uf06d") {
                             if (t?.engine != Engine.GECKO) switchEngine(if (t?.personality?.isDesktop == true) Personality.FIREFOX else Personality.FIREFOX_PHONE)
                         },
                     )
                 }),
-                MenuEntry("Browser identity", value = { t?.personality?.label?.substringBefore(" (") }, choices = {
+                MenuEntry("Browser identity", icon = "\uf2c2", value = { t?.personality?.label?.substringBefore(" (") }, choices = {
                     Personality.entries.filter { it.engine == (t?.engine ?: Engine.BLINK) }
                         .map { p -> MenuChoice(p.label, p == t?.personality) { switchEngine(p) } }
                 }),
-                MenuEntry("Fake screen", value = { if (t == null || t.screen == FakeScreen.OFF) "off" else t.screen.name }, choices = {
+                MenuEntry("Fake screen", icon = "\uf390", value = { if (t == null || t.screen == FakeScreen.OFF) "off" else t.screen.name }, choices = {
                     FakeScreen.PRESETS.map { sc -> MenuChoice(sc.toString(), sc == t?.screen) { setScreen(sc) } } +
-                        MenuChoice("Custom size & scaling…") { customScreenDialog() }
+                        MenuChoice("Custom size & scaling…", icon = "\uf1de") { customScreenDialog() }
                 }),
-                MenuEntry("View mode", value = { if (t?.scrolled == true) "Scrolled" else "Scaled" }, choices = {
+                MenuEntry("View mode", icon = "\uf0b2", value = { if (t?.scrolled == true) "Scrolled" else "Scaled" }, choices = {
                     listOf(
-                        MenuChoice("Scaled · fit the whole screen", t?.scrolled != true) { setScrolled(false) },
-                        MenuChoice("Scrolled · 100%, pan around", t?.scrolled == true) { setScrolled(true) },
+                        MenuChoice("Scaled · fit the whole screen", t?.scrolled != true, "\uf066") { setScrolled(false) },
+                        MenuChoice("Scrolled · 100%, pan around", t?.scrolled == true, "\uf256") { setScrolled(true) },
                     )
                 }),
-                MenuEntry("Frame", value = { if (Settings.fillPhone(this)) "Fill phone" else "Monitor" }, choices = {
+                MenuEntry("Frame", icon = "\uf065", value = { if (Settings.fillPhone(this)) "Fill phone" else "Monitor" }, choices = {
                     listOf(
                         MenuChoice("Monitor shape (exact height)", !Settings.fillPhone(this)) { Settings.setFillPhone(this, false); tab()?.let { setScrolled(it.scrolled) } },
                         MenuChoice("Fill the phone", Settings.fillPhone(this)) { Settings.setFillPhone(this, true); tab()?.let { setScrolled(it.scrolled) } },
                     )
                 }),
-                MenuEntry("Precise mode", toggle = { (tab() as? BlinkTab)?.precise == true }) {
+                MenuEntry("Precise mode", icon = "\uf05b", toggle = { (tab() as? BlinkTab)?.precise == true }) {
                     blinkOnly { b -> b.precise = !b.precise; b.applySettings() }
                 },
-                MenuEntry("Text size", value = { "${t?.textZoom ?: 100}%" }, choices = {
+                MenuEntry("Text size", icon = "\uf034", value = { "${t?.textZoom ?: 100}%" }, choices = {
                     listOf(75, 90, 100, 110, 125, 150, 175, 200).map { z -> MenuChoice("$z%", t?.textZoom == z) { tab()?.textZoom = z } }
                 }),
-                MenuEntry("Force dark pages", toggle = { tab()?.forceDark == true }) {
+                MenuEntry("Force dark pages", icon = "\uf186", toggle = { tab()?.forceDark == true }) {
                     tab()?.let { it.forceDark = !it.forceDark; if (it.forceDark && !Breeze.isDark(this)) notice("Pages darken only while the app theme is dark") }
                 },
             )),
             MenuCategory("\uf002", "Inspect", listOf(
-                MenuEntry("View source", hint = "</>") { t?.let { showSources(it) } },
-                MenuEntry("Inspector (Eruda)", hint = "F12") { t?.toggleInspector((frame.width / density).roundToInt()) },
-                MenuEntry("Pick element → Playground") { t?.startPicker() },
-                MenuEntry("Requests log") {
+                MenuEntry("View source", icon = "\uf121", hint = "</>") { t?.let { showSources(it) } },
+                MenuEntry("Inspector (Eruda)", icon = "\uf188", hint = "F12") { t?.toggleInspector((frame.width / density).roundToInt()) },
+                MenuEntry("Pick element → Playground", icon = "\uf25a") { t?.startPicker() },
+                MenuEntry("Requests log", icon = "\uf03a") {
                     val b = tab() as? BlinkTab
                     if (b?.cdp?.connected == true) showSources(b)
                     else notice("Turn on Display › Precise mode, reload, then open this again", true)
                 },
             )),
             MenuCategory("\uf121", "Code", listOf(
-                MenuEntry("Playground", hint = "HTML·PHP·SQL") { openPlayground(null) },
-                MenuEntry("Code editor") { openBlankEditor() },
-                MenuEntry("Scratchpad") { openScratchpad() },
+                MenuEntry("Playground", icon = "\uf0c3", hint = "HTML·PHP·SQL") { openPlayground(null) },
+                MenuEntry("Code editor", icon = "\uf044") { openBlankEditor() },
+                MenuEntry("Scratchpad", icon = "\uf328") { openScratchpad() },
             )),
             MenuCategory("\uf233", "Local Server", listOf(
-                MenuEntry("Projects") { start(ProjectsActivity::class.java) },
-                MenuEntry("Server", value = {
+                MenuEntry("Projects", icon = "\uf07c") { start(ProjectsActivity::class.java) },
+                MenuEntry("New from template", icon = "\uf5fd", choices = {
+                    DevServer.TEMPLATES.map { (id, label) -> MenuChoice(label, icon = "\uf086") { newFromTemplate(id) } }
+                }),
+                MenuEntry("Server", icon = "\uf011", value = {
                     if (DevServer.webRunning || DevServer.dbRunning) "● running" + (DevServer.activeProject?.let { " · $it" } ?: "") else "○ stopped"
                 }, toggle = { DevServer.webRunning || DevServer.dbRunning }) {
                     if (DevServer.webRunning || DevServer.dbRunning) { DevServerService.stop(this); notice("Stopping server") } else withServer { notice("Server running") }
                 },
-                MenuEntry("Open localhost:${DevServer.WEB_PORT}") { openLocal("/") },
-                MenuEntry("Server logs") { start(ProjectsActivity::class.java, "logs") },
+                MenuEntry("Open localhost:${DevServer.WEB_PORT}", icon = "\uf015") { openLocal("/") },
+                MenuEntry("Server logs", icon = "\uf15c") { start(ProjectsActivity::class.java, "logs") },
             )),
             MenuCategory("\uf1c0", "Database", listOf(
-                MenuEntry("SQL Editor") { start(SqlEditorActivity::class.java) },
-                MenuEntry("Adminer") { openLocal("/__firmament/adminer") },
-                MenuEntry("Connections", hint = "MariaDB·SQLite·remote") { start(SqlEditorActivity::class.java) },
-                MenuEntry("Search & replace URLs") { openLocal("/__firmament/replace") },
+                MenuEntry("SQL Editor", icon = "\uf0ce") { start(SqlEditorActivity::class.java) },
+                MenuEntry("Adminer", icon = "\uf7d9") { openLocal("/__firmament/adminer") },
+                MenuEntry("Connections", icon = "\uf1e6", hint = "MariaDB·SQLite·remote") { start(SqlEditorActivity::class.java) },
+                MenuEntry("Search & replace URLs", icon = "\uf0ec") { openLocal("/__firmament/replace") },
             )),
             MenuCategory("\uf0ee", "Deploy", listOf(
-                MenuEntry("Deploy a project…", hint = "SFTP·FTPS·FTP") { start(ProjectsActivity::class.java, "deploy") },
-                MenuEntry("Upload files to a server…") { start(ProjectsActivity::class.java, "deploy") },
+                MenuEntry("Deploy a project…", icon = "\uf135", hint = "SFTP·FTPS·FTP") { start(ProjectsActivity::class.java, "deploy") },
+                MenuEntry("Upload files to a server…", icon = "\uf093") { start(ProjectsActivity::class.java, "deploy") },
             )),
             MenuCategory("\uf552", "Toolbox", listOf(
-                MenuEntry("Network", choices = { listOf(MenuChoice("HTTP client", action = tool("http")), MenuChoice("URL encode · decode · parse", action = tool("url"))) }),
-                MenuEntry("Encode / Decode", choices = { listOf(MenuChoice("Base64", action = tool("b64")), MenuChoice("URL", action = tool("url")),
-                    MenuChoice("HTML entities", action = tool("entities")), MenuChoice("JWT decoder", action = tool("jwt"))) }),
-                MenuEntry("Crypto", choices = { listOf(MenuChoice("Hashes (MD5 · SHA)", action = tool("hash")), MenuChoice("UUIDs & passwords", action = tool("uuid"))) }),
-                MenuEntry("Data", choices = { listOf(MenuChoice("JSON", action = tool("json")), MenuChoice("Regex tester", action = tool("regex")),
-                    MenuChoice("Text diff", action = tool("diff")), MenuChoice("Timestamps", action = tool("time"))) }),
-                MenuEntry("Design", choices = { listOf(MenuChoice("Colors", action = tool("color")), MenuChoice("CSS units", action = tool("units")),
-                    MenuChoice("Lorem ipsum", action = tool("lorem")), MenuChoice("Case converter", action = tool("cases"))) }),
+                MenuEntry("Network", icon = "\uf6ff", choices = { listOf(MenuChoice("HTTP client", icon = "\uf6ff", action = tool("http")), MenuChoice("URL encode · decode · parse", icon = "\uf0c1", action = tool("url"))) }),
+                MenuEntry("Encode / Decode", icon = "\uf362", choices = { listOf(MenuChoice("Base64", icon = "\uf362", action = tool("b64")), MenuChoice("URL", icon = "\uf0c1", action = tool("url")),
+                    MenuChoice("HTML entities", icon = "\uf1c9", action = tool("entities")), MenuChoice("JWT decoder", icon = "\uf084", action = tool("jwt"))) }),
+                MenuEntry("Crypto", icon = "\uf084", choices = { listOf(MenuChoice("Hashes (MD5 · SHA)", icon = "\uf023", action = tool("hash")), MenuChoice("UUIDs & passwords", icon = "\uf2f6", action = tool("uuid"))) }),
+                MenuEntry("Data", icon = "\uf1c0", choices = { listOf(MenuChoice("JSON", icon = "\uf1c9", action = tool("json")), MenuChoice("Regex tester", icon = "\uf002", action = tool("regex")),
+                    MenuChoice("Text diff", icon = "\uf0ec", action = tool("diff")), MenuChoice("Timestamps", icon = "\uf017", action = tool("time"))) }),
+                MenuEntry("Design", icon = "\uf53f", choices = { listOf(MenuChoice("Colors", icon = "\uf53f", action = tool("color")), MenuChoice("CSS units", icon = "\uf545", action = tool("units")),
+                    MenuChoice("Lorem ipsum", icon = "\uf1ea", action = tool("lorem")), MenuChoice("Case converter", icon = "\uf031", action = tool("cases"))) }),
             )),
             MenuCategory("\uf544", "AI Assistant", listOf(
-                MenuEntry("Claude connector", value = { if (McpService.active) "● on" else "○ off" }) { McpSettings.show(this) },
-                MenuEntry("Copy connector URL") {
+                MenuEntry("Claude connector", icon = "\uf544", value = { if (McpService.active) "● on" else "○ off" }) { McpSettings.show(this) },
+                MenuEntry("Copy connector URL", icon = "\uf0c1") {
                     val r = McpSettings.relayUrl(this).trimEnd('/')
                     if (r.isBlank()) notice("Set up the connector first (AI Assistant › Claude connector)")
                     else { (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("connector", "$r/mcp/${McpSettings.token(this)}")); notice("Connector URL copied") }
                 },
-                MenuEntry("Stop Claude now") { startService(Intent(this, McpService::class.java).setAction(McpService.ACTION_STOP)); McpServer.stop(); notice("Claude connector stopped") },
+                MenuEntry("Stop Claude now", icon = "\uf28d") { startService(Intent(this, McpService::class.java).setAction(McpService.ACTION_STOP)); McpServer.stop(); notice("Claude connector stopped") },
             )),
             MenuCategory("\uf013", "Settings & Help", listOf(
-                MenuEntry("Help & guide") { start(HelpActivity::class.java) },
-                MenuEntry("Theme", value = { mapOf("system" to "System", "dark" to "Breeze Dark", "light" to "Breeze Light")[Settings.theme(this)] }, choices = {
+                MenuEntry("Help & guide", icon = "\uf059") { start(HelpActivity::class.java) },
+                MenuEntry("Theme", icon = "\uf042", value = { mapOf("system" to "System", "dark" to "Breeze Dark", "light" to "Breeze Light")[Settings.theme(this)] }, choices = {
                     listOf("system" to "System default", "dark" to "Breeze Dark", "light" to "Breeze Light").map { (k, l) ->
                         MenuChoice(l, Settings.theme(this) == k) { Settings.setTheme(this, k); applyTheme() }
                     }
                 }),
-                MenuEntry("Home page", value = { Settings.homeName(this) }, choices = {
+                MenuEntry("Home page", icon = "\uf015", value = { Settings.homeName(this) }, choices = {
                     Settings.HOMES.map { (n, u) -> MenuChoice(n, Settings.home(this) == u) { Settings.setHome(this, u) } } +
                         MenuChoice("Custom address…") { textDialog("Home page", Settings.home(this), "https://…") { Settings.setHome(this, if (it.contains("://") || it.startsWith("about:")) it else "https://$it") } } +
                         MenuChoice("Use this tab's page") { tab()?.url?.takeIf { it.startsWith("http") }?.let { Settings.setHome(this, it); notice("Home page set") } }
                 }),
-                MenuEntry("Search engine", value = { Settings.searchName(this) }, choices = {
+                MenuEntry("Search engine", icon = "\uf002", value = { Settings.searchName(this) }, choices = {
                     Settings.ENGINES.map { (n, tpl) -> MenuChoice(n, Settings.searchName(this) == n) { Settings.setSearch(this, n, tpl); applyTheme() } } +
                         MenuChoice("Custom…", Settings.searchName(this) == "Custom") {
                             textDialog("Search address (%s = your search)", Settings.searchTemplate(this), "https://example.com/search?q=%s") {
@@ -511,7 +532,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                             }
                         }
                 }),
-                MenuEntry("About Firmament") { about() },
+                MenuEntry("About Firmament", icon = "\uf05a") { about() },
             )),
         )
     }

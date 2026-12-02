@@ -2,21 +2,33 @@ package com.firmament.browser
 
 import android.app.Activity
 import android.graphics.Typeface
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
-import android.text.style.RelativeSizeSpan
-import android.text.style.StyleSpan
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.View
-import androidx.appcompat.view.ContextThemeWrapper
-import androidx.appcompat.widget.PopupMenu
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
+import android.widget.PopupWindow
+import android.widget.ScrollView
+import android.widget.TextView
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** Font Awesome Free (Solid) glyphs used across the app. */
+object Fa {
+    const val CHECK = ""; const val BACK = ""; const val MORE = ""
+    private var tf: Typeface? = null
+    fun font(a: Activity): Typeface = tf ?: Typeface.createFromAsset(a.assets, "fonts/fa-solid-900.ttf").also { tf = it }
+}
 
 /** One option inside an option list. */
-class MenuChoice(val label: String, val selected: Boolean = false, val action: () -> Unit)
+class MenuChoice(val label: String, val selected: Boolean = false, val icon: String? = null, val action: () -> Unit)
 
 /**
- * A menu item. Exactly one kind: [action] (tap), [toggle] (ticked when on; tap runs action),
- * or [choices] (opens an option list). [value] shows the current setting after the label.
+ * A menu item. Exactly one kind: [action] (tap), [toggle] (checkmark when on; tap runs action),
+ * or [choices] (opens the next level). [value] shows the current setting on the right.
  */
 class MenuEntry(
     val label: String,
@@ -24,79 +36,97 @@ class MenuEntry(
     val toggle: (() -> Boolean)? = null,
     val choices: (() -> List<MenuChoice>)? = null,
     val hint: String? = null,
+    val icon: String? = null,
     val action: (() -> Unit)? = null,
 )
 
-/** [icon] is a Font Awesome (Free, Solid) character, e.g. "\uf0ac" = globe. */
+/** [icon] is a Font Awesome (Free, Solid) character, e.g. "" = globe. */
 class MenuCategory(val icon: String, val title: String, val entries: List<MenuEntry>)
 
-/** Draws text in a given typeface (TypefaceSpan(Typeface) needs API 28). */
-private class FontSpan(private val tf: android.graphics.Typeface) : android.text.style.MetricAffectingSpan() {
-    override fun updateDrawState(tp: android.text.TextPaint) { tp.typeface = tf }
-    override fun updateMeasureState(tp: android.text.TextPaint) { tp.typeface = tf }
-}
-
 /**
- * The ⋮ drop-down: categories with Font Awesome icons (Browse … Settings & Help) as sub-menus.
- * Items with options open a second drop-down from the same button, current choice ticked.
+ * The ⋮ drop-down. Looks like a normal Android menu, but every level nests: categories →
+ * items → options, each opening in place with a "‹ back" row at the top.
  */
 object DropdownMenu {
-    private fun ctx(a: Activity) = ContextThemeWrapper(a, R.style.Theme_Firmament)
-    private var fa: Typeface? = null
-    private fun fa(a: Activity) = fa ?: Typeface.createFromAsset(a.assets, "fonts/fa-solid-900.ttf").also { fa = it }
-
-    /** "<icon>   Title" with the icon in Font Awesome and the accent colour. */
-    private fun iconTitle(a: Activity, icon: String, title: String): CharSequence =
-        SpannableString("$icon   $title").apply {
-            setSpan(FontSpan(fa(a)), 0, icon.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            setSpan(ForegroundColorSpan(Breeze.pal(a).accent), 0, icon.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
+    private class Row(val icon: String?, val label: String, val value: String? = null, val trailing: String? = null,
+                      val checked: Boolean = false, val enabled: Boolean = true, val onTap: () -> Unit)
+    private class Level(val title: String?, val icon: String?, val rows: () -> List<Row>)
 
     fun show(a: Activity, anchor: View, cats: List<MenuCategory>) {
+        val d = a.resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).roundToInt()
         val pal = Breeze.pal(a)
-        val pm = PopupMenu(ctx(a), anchor)
-        cats.forEachIndexed { ci, c ->
-            val title = iconTitle(a, c.icon, c.title)
-            val sub = pm.menu.addSubMenu(0, ci, ci, title)
-            sub.setHeaderTitle(title)
-            c.entries.forEachIndexed { ei, e ->
-                val item = sub.add(0, ei, ei, label(e, pal))
-                e.toggle?.let { t -> item.isCheckable = true; item.isChecked = t() }
-                item.setOnMenuItemClickListener {
-                    when {
-                        e.choices != null -> anchor.post { showChoices(a, anchor, c, e) }
-                        else -> e.action?.invoke()
-                    }
-                    true
+        val stack = ArrayDeque<Level>()
+        val list = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
+        val scroll = ScrollView(a).apply { addView(list); isVerticalScrollBarEnabled = false }
+        val width = min((a.resources.displayMetrics.widthPixels * 0.86).toInt(), dp(330))
+        val popup = PopupWindow(scroll, width, WRAP_CONTENT, true).apply {
+            setBackgroundDrawable(GradientDrawable().apply { setColor(pal.view); setStroke(dp(1), pal.border); cornerRadius = dp(4).toFloat() })
+            elevation = dp(10).toFloat(); isOutsideTouchable = true
+        }
+
+        lateinit var render: () -> Unit
+
+        fun rowView(r: Row, header: Boolean = false) = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(46); setPadding(dp(14), 0, dp(12), 0)
+            if (header) setBackgroundColor(pal.alt)
+            else if (r.checked) background = ColorDrawable(pal.selected and 0x55ffffff)
+            addView(TextView(a).apply {
+                text = r.icon ?: ""; typeface = Fa.font(a); textSize = 15f; gravity = Gravity.CENTER
+                setTextColor(if (header || r.icon != null) pal.accent else pal.muted)
+            }, LinearLayout.LayoutParams(dp(28), WRAP_CONTENT))
+            addView(TextView(a).apply {
+                text = r.label; textSize = 15f; setTextColor(if (r.enabled) pal.text else pal.muted)
+                if (header) typeface = Typeface.DEFAULT_BOLD
+                setPadding(dp(8), 0, dp(6), 0); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            r.value?.takeIf { it.isNotBlank() }?.let { v -> addView(TextView(a).apply {
+                text = v; textSize = 12f; setTextColor(pal.muted); maxWidth = dp(120); setSingleLine(); ellipsize = TextUtils.TruncateAt.END
+            }) }
+            r.trailing?.let { t -> addView(TextView(a).apply {
+                text = t; typeface = Fa.font(a); textSize = 12f; setPadding(dp(10), 0, 0, 0)
+                setTextColor(if (t == Fa.CHECK) pal.accent else pal.muted)
+            }) }
+            isEnabled = r.enabled
+            setOnClickListener { r.onTap() }
+            // ripple-ish feedback
+            foreground = android.util.TypedValue().let { tv ->
+                a.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true); a.getDrawable(tv.resourceId)
+            }
+        }
+
+        fun open(level: Level) { stack.addLast(level); render() }
+
+        fun entryRows(c: MenuCategory): List<Row> = c.entries.map { e ->
+            val on = e.toggle?.invoke() == true
+            Row(e.icon, e.label, e.value?.invoke() ?: e.hint,
+                trailing = when { e.choices != null -> Fa.MORE; e.toggle != null && on -> Fa.CHECK; else -> null }, checked = on) {
+                when {
+                    e.choices != null -> open(Level("${c.title} › ${e.label}", e.icon ?: c.icon) {
+                        e.choices!!.invoke().map { ch -> Row(ch.icon, ch.label, trailing = if (ch.selected) Fa.CHECK else null, checked = ch.selected) {
+                            popup.dismiss(); ch.action() } }
+                    })
+                    e.toggle != null -> { e.action?.invoke(); render() }
+                    else -> { popup.dismiss(); e.action?.invoke() }
                 }
             }
         }
-        pm.show()
-    }
 
-    private fun label(e: MenuEntry, pal: Breeze.Pal): CharSequence {
-        val v = e.value?.invoke()?.takeIf { it.isNotBlank() }
-        val more = if (e.choices != null) "  ›" else ""
-        val text = e.label + (if (v != null) "  ·  $v" else "") + more
-        val s = SpannableString(text)
-        if (v != null) {
-            val start = e.label.length
-            s.setSpan(ForegroundColorSpan(pal.muted), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            s.setSpan(RelativeSizeSpan(0.85f), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        render = {
+            list.removeAllViews()
+            val lvl = stack.last()
+            if (lvl.title != null) list.addView(rowView(Row(Fa.BACK, lvl.title) { stack.removeLast(); render() }, header = true))
+            val rows = lvl.rows()
+            if (rows.isEmpty()) list.addView(TextView(a).apply { text = "Nothing here right now"; setTextColor(pal.muted); setPadding(dp(18), dp(12), dp(18), dp(12)) })
+            rows.forEach { list.addView(rowView(it)) }
+            scroll.scrollTo(0, 0)
         }
-        return s
-    }
 
-    private fun showChoices(a: Activity, anchor: View, c: MenuCategory, e: MenuEntry) {
-        val choices = e.choices?.invoke().orEmpty()
-        if (choices.isEmpty()) { a.notice("Nothing to choose here right now"); return }
-        val pm = PopupMenu(ctx(a), anchor)
-        pm.menu.add(0, -1, 0, iconTitle(a, c.icon, "${c.title} › ${e.label}")).isEnabled = false
-        choices.forEachIndexed { i, ch ->
-            pm.menu.add(1, i, i + 1, ch.label).apply { isCheckable = true; isChecked = ch.selected }
-                .setOnMenuItemClickListener { ch.action(); true }
-        }
-        pm.menu.setGroupCheckable(1, true, true)
-        pm.show()
+        stack.addLast(Level(null, null) {
+            cats.map { c -> Row(c.icon, c.title, trailing = Fa.MORE) { open(Level(c.title, c.icon) { entryRows(c) }) } }
+        })
+        render()
+        popup.showAsDropDown(anchor, 0, 0, Gravity.END)
     }
 }

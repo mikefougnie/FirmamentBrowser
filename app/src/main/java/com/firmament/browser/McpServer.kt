@@ -210,9 +210,13 @@ object McpServer {
             "project_create" -> {
                 DevServer.init(act)
                 val n = a.getString("project")
-                if (!approve(act, "Claude wants to create a project “$n”.")) return denied()
-                DevServer.createProject(n); allowedProjects += safeName(n)
-                text("Created project ${safeName(n)} with a starter index.php")
+                val tpl = a.optString("template")
+                if (!approve(act, "Claude wants to create a project “$n”" + (if (tpl.isNotBlank()) " from the $tpl template." else "."))) return denied()
+                allowedProjects += safeName(n)
+                if (tpl.isNotBlank()) {
+                    val db = DevServer.createFromTemplate(safeName(n), tpl)
+                    text("Created ${safeName(n)} from template $tpl with database $db (tables created). Read README.md and config.php first.")
+                } else { DevServer.createProject(n); text("Created project ${safeName(n)} with a starter index.php") }
             }
             "server_start" -> {
                 DevServer.init(act)
@@ -430,7 +434,8 @@ object McpServer {
         .put(tool("set_screen", "Set the tab's fake screen preset by name, e.g. \"15″ 2K laptop, 125%\" or \"Off (real phone screen)\".",
             schema(JSONObject().put("preset", str("Preset name")).put("tab_id", TAB), listOf("preset"))))
         .put(tool("projects_list", "Local PHP/MariaDB projects on the phone, server status, databases and connection details.", schema(), true))
-        .put(tool("project_create", "Create a new local project folder with a starter index.php.", schema(JSONObject().put("project", str("Project name")), listOf("project"))))
+        .put(tool("project_create", "Create a new local project: empty (starter index.php) or from a template. template=\"forum\" gives a commented PHP+MySQL forum (accounts, posts, comments, profiles) with its database ready, a good base to build on.",
+            schema(JSONObject().put("project", str("Project name")).put("template", str("Optional: forum")), listOf("project"))))
         .put(tool("server_start", "Start MariaDB and serve a project at http://127.0.0.1:8080/.", schema(JSONObject().put("project", str("Project name")), listOf("project"))))
         .put(tool("server_stop", "Stop the local PHP and MariaDB servers.", schema()))
         .put(tool("files_list", "List a folder in a project.", schema(JSONObject().put("project", str("Project")).put("path", str("Folder path, '' for the root")), listOf("project")), true))

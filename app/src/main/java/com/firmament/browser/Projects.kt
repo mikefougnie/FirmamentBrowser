@@ -94,6 +94,13 @@ open class ProjectsActivity : WebToolActivity() {
         }
 
         @JavascriptInterface fun create(name: String) { DevServer.createProject(name) }
+        @JavascriptInterface fun templates(): String = JSONObject(DevServer.TEMPLATES as Map<*, *>).toString()
+        @JavascriptInterface fun createFromTemplate(name: String, template: String, cb: String) = async(cb) {
+            val n = DevServer.freeName(name.ifBlank { template })
+            val db = DevServer.createFromTemplate(n, template)
+            runOnUiThread { DevServerService.ensure(this@ProjectsActivity) }
+            "Created $n (database $db)"
+        }
         @JavascriptInterface fun remove(name: String) { if (DevServer.activeProject == name) DevServer.stop(); DevServer.projectDir(name).deleteRecursively() }
 
         @JavascriptInterface fun start(name: String, cb: String) = async(cb) {
