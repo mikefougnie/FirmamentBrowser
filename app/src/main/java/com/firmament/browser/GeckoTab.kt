@@ -98,14 +98,14 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         gs.saveAsPdf().accept({ stream ->
             val f = File(activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), safeName(title) + ".pdf")
             stream?.use { s -> f.outputStream().use { s.copyTo(it) } }
-            activity.runOnUiThread { Toast.makeText(activity, "Saved: ${f.absolutePath}", Toast.LENGTH_LONG).show() }
-        }, { e -> activity.runOnUiThread { Toast.makeText(activity, "Save failed: $e", Toast.LENGTH_LONG).show() } })
+            activity.runOnUiThread { activity.notice("Saved: ${f.absolutePath}", true) }
+        }, { e -> activity.runOnUiThread { activity.notice("Save failed: $e", true) } })
     }
 
     override fun toggleInspector(phoneCssWidth: Int) {
         val zoom = if (screen == FakeScreen.OFF) 1.0 else screen.cssW.toDouble() / phoneCssWidth
         port?.postMessage(JSONObject().put("type", "inspect").put("zoom", zoom))
-            ?: Toast.makeText(activity, "Page not ready yet", Toast.LENGTH_SHORT).show()
+            ?: activity.notice("Page not ready yet")
     }
 
     override fun getSources(cb: (List<SourceEntry>) -> Unit) {
@@ -138,7 +138,7 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     override fun clearFind() = gs.finder.clear()
 
     override fun startPicker() {
-        android.widget.Toast.makeText(activity, "Element picker is Blink-only for now", android.widget.Toast.LENGTH_SHORT).show()
+        activity.notice("Element picker is Blink-only for now")
     }
 
     override fun evaluate(js: String, cb: (String?) -> Unit) = cb(null) // not available in GeckoView without the extension

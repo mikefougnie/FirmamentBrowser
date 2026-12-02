@@ -12,7 +12,11 @@ A desktop-class browser and web workbench for Android.
   - Element picker that sends HTML and its CSS to the playground.
 - **No clipboard limits.** Big text never goes through Android's clipboard. It uses an in-app scratchpad and real files (open, save, share as file).
 - **Blank page.** Paste or open code, give it a pretend URL, and preview it in a real tab.
-- **Playground.** CodePen-style HTML, CSS and JS panes with live preview, a console, saved pens, and import and export.
+- **Playground.** CodePen-style HTML (or **PHP**), CSS, JS and **SQL** panes with live preview, a console, saved pens, and import and export. PHP pens run on the local server against a `playground` database.
+- **SQL Editor.** phpMyAdmin-style:
+  - **Databases and tables:** browse with paging, sorting and filters; edit, insert and delete rows; view structure and indexes.
+  - **SQL:** an editor with table and column autocomplete (Ctrl+Enter runs), query history, and CSV export.
+  - **Database management:** import and export `.sql`, create and drop databases and tables, and manage users.
 - **Browser basics.** Uploads, downloads, pop-up and OAuth logins, tab restore, find in page, long-press menu, hard reload that keeps you logged in, print and save, and keyboard shortcuts.
 - **Local PHP + MySQL (MariaDB).** Like XAMPP on the phone:
   - Import a site's `.zip` and your server's `.sql` dump, run it at `http://127.0.0.1:8080`, edit and test it, then export both again.

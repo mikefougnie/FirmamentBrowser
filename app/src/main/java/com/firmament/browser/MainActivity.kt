@@ -300,7 +300,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun hideKeyboard(v: View) =
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0)
 
-    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    private fun toast(s: String) = this.notice(s)
 
     // ---------------- Find ----------------
 
@@ -350,6 +350,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         dev.add("Inspect element (Eruda)").setOnMenuItemClickListener { t.toggleInspector((frame.width / density).roundToInt()); true }
         dev.add("Pick element → playground").setOnMenuItemClickListener { t.startPicker(); true }
         dev.add("Playground").setOnMenuItemClickListener { openPlayground(null); true }
+        dev.add("SQL Editor").setOnMenuItemClickListener { startActivity(Intent(this, SqlEditorActivity::class.java)); true }
         dev.add("Projects (local PHP + MySQL)").setOnMenuItemClickListener { startActivity(Intent(this, ProjectsActivity::class.java)); true }
         dev.add("Scratchpad").setOnMenuItemClickListener { openScratchpad(); true }
 

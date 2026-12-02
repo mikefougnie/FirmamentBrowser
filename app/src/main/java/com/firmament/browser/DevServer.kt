@@ -36,6 +36,7 @@ object DevServer {
     private val logDir get() = File(base, "logs")
     private val toolsDir get() = File(base, "tools")
     val projectsDir get() = File(base, "projects")
+    val penDir get() = File(base, "pen")
     val socket get() = File(runDir, "mysqld.sock")
 
     @Volatile private var db: Process? = null
@@ -74,6 +75,7 @@ object DevServer {
         e["HOME"] = base.absolutePath
         e["FM_TOOLS"] = toolsDir.absolutePath
         e["FM_DB_PORT"] = DB_PORT.toString()
+        e["FM_PEN"] = penDir.absolutePath
         e["TZ"] = TimeZone.getDefault().id
         e["PHP_INI_SCAN_DIR"] = ""             // don't look in Termux's config folder
         e["SSL_CERT_FILE"] = File(runtime, "etc/tls/cert.pem").absolutePath
@@ -188,9 +190,9 @@ object DevServer {
             "--default-character-set=utf8mb4") + args))
 
     /** Run SQL and return tab-separated results (first line = column names). */
-    fun query(sql: String, database: String? = null, maxBytes: Int = 1_000_000): String {
+    fun query(sql: String, database: String? = null, maxBytes: Int = 1_000_000, xml: Boolean = false): String {
         if (!dbRunning) start(null)
-        val args = mutableListOf("--batch", "--raw", "-e", sql)
+        val args = if (xml) mutableListOf("--xml", "-e", sql) else mutableListOf("--batch", "--raw", "-e", sql)
         if (!database.isNullOrBlank()) args += database
         val p = client(*args.toTypedArray()).redirectErrorStream(true).start()
         val out = readUpTo(p.inputStream, maxBytes)
@@ -241,6 +243,28 @@ object DevServer {
         val buf = java.io.ByteArrayOutputStream(); val chunk = ByteArray(8192)
         while (buf.size() < max) { val n = i.read(chunk, 0, minOf(chunk.size, max - buf.size())); if (n < 0) break; buf.write(chunk, 0, n) }
         return buf.toString("UTF-8")
+    }
+
+    /** Make sure the web server is up (serving the active project, else the first/default one). */
+    fun ensureWeb() {
+        val p = activeProject ?: projects().firstOrNull() ?: createProject("default").name
+        start(p)
+    }
+
+    /**
+     * Write the playground's PHP pen and return its URL. [head] (console hook + CSS) is
+     * inserted before </head> or at the top, [tail] (JS) at the end — via an output-buffer
+     * callback, so header()/redirects in the pen still work.
+     */
+    fun writePen(php: String, head: String, tail: String): String {
+        penDir.mkdirs()
+        fun b64(s: String) = android.util.Base64.encodeToString(s.toByteArray(), android.util.Base64.NO_WRAP)
+        val prefix = "<?php ob_start(function(\$o){\$h=base64_decode('${b64(head)}');\$t=base64_decode('${b64(tail)}');" +
+            "\$p=stripos(\$o,'</head>');\$o=\$p===false?\$h.\$o:substr_replace(\$o,\$h,\$p,0);return \$o.\$t;}); ?>"
+        File(penDir, "index.php").writeText(prefix + php)
+        query("CREATE DATABASE IF NOT EXISTS playground CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
+        ensureWeb()
+        return "http://127.0.0.1:$WEB_PORT/__firmament/pen/?t=${System.currentTimeMillis()}"
     }
 
     fun log(name: String): String = File(logDir, name).takeIf { it.exists() }?.readText()?.takeLast(20_000) ?: ""

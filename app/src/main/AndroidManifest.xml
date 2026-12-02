@@ -52,6 +52,10 @@
         <activity android:name=".ProjectsActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize"
             android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".SqlEditorActivity"
+            android:label="SQL Editor"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize" />
         <service android:name=".DevServerService"
             android:exported="false"
             android:foregroundServiceType="specialUse">

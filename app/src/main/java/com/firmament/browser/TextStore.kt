@@ -56,13 +56,3 @@ object EditorBus {
     var handler: ((docId: String, action: String, text: String, cb: (String) -> Unit) -> Unit)? = null
 }
 
-/** Keep content out from under the status bar, nav bar and keyboard (edge-to-edge on Android 15+). */
-fun applySystemInsets(v: android.view.View) {
-    androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(v) { view, insets ->
-        val t = androidx.core.view.WindowInsetsCompat.Type.systemBars() or
-            androidx.core.view.WindowInsetsCompat.Type.ime() or androidx.core.view.WindowInsetsCompat.Type.displayCutout()
-        val b = insets.getInsets(t)
-        view.setPadding(b.left, b.top, b.right, b.bottom)
-        androidx.core.view.WindowInsetsCompat.CONSUMED
-    }
-}

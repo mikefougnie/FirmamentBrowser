@@ -159,14 +159,14 @@ object McpSettings {
         AlertDialog.Builder(a).setTitle("Claude connector").setView(android.widget.ScrollView(a).apply { addView(box) })
             .setPositiveButton("Turn on") { _, _ ->
                 save()
-                if (relayUrl(a).isBlank()) { Toast.makeText(a, "Enter the relay URL first", Toast.LENGTH_LONG).show(); return@setPositiveButton }
+                if (relayUrl(a).isBlank()) { a.notice("Enter the relay URL first", true); return@setPositiveButton }
                 if (Build.VERSION.SDK_INT >= 33) a.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
                 a.startForegroundService(Intent(a, McpService::class.java))
             }
             .setNeutralButton("Copy secret") { _, _ ->
                 save()
                 (a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("secret", token(a)))
-                Toast.makeText(a, "Secret copied", Toast.LENGTH_SHORT).show()
+                a.notice("Secret copied")
             }
             .setNegativeButton("Turn off") { _, _ ->
                 save(); a.startService(Intent(a, McpService::class.java).setAction(McpService.ACTION_STOP))

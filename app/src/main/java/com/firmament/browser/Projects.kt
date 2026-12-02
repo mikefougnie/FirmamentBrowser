@@ -47,8 +47,8 @@ class DevServerService : Service() {
 }
 
 /** Projects: local PHP/MariaDB sites, their files and databases. */
-class ProjectsActivity : WebToolActivity() {
-    override val page = "projects/index.html"
+open class ProjectsActivity : WebToolActivity() {
+    override val page: String get() = "projects/index.html"
 
     private var onOpened: ((Uri?) -> Unit)? = null
     private var onCreated: ((Uri?) -> Unit)? = null
@@ -63,13 +63,6 @@ class ProjectsActivity : WebToolActivity() {
     override fun onResume() { super.onResume(); if (hasWeb) web.evaluateJavascript("window.refresh && refresh()", null) }
 
     override fun bridge(): Any = ProjectsBridge()
-
-    /** Run [work] off the UI thread, then call window.fmDone(cbId, result) in the page. */
-    private fun async(cb: String, work: () -> Any?) = thread {
-        val res = try { JSONObject().put("ok", true).put("value", work() ?: JSONObject.NULL) }
-                  catch (e: Throwable) { JSONObject().put("ok", false).put("error", e.message ?: e.toString()) }
-        runOnUiThread { web.evaluateJavascript("fmDone(${JSONObject.quote(cb)}, $res)", null) }
-    }
 
     private fun displayName(u: Uri): String =
         contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
@@ -147,7 +140,7 @@ class ProjectsActivity : WebToolActivity() {
         // ---- zip import/export (streamed: any size) ----
         @JavascriptInterface fun importZip(cb: String) = runOnUiThread {
             onOpened = { u ->
-                if (u == null) web.evaluateJavascript("fmDone(${JSONObject.quote(cb)}, {ok:false,error:'Cancelled'})", null)
+                if (u == null) cancelled(cb)
                 else async(cb) {
                     val name = displayName(u).substringBeforeLast('.').ifBlank { "site" }
                     contentResolver.openInputStream(u)!!.use { DevServer.importZip(name, it) }
@@ -157,16 +150,20 @@ class ProjectsActivity : WebToolActivity() {
             openAny.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
         }
         @JavascriptInterface fun exportZip(name: String, cb: String) = runOnUiThread {
-            onCreated = { u -> if (u != null) async(cb) { contentResolver.openOutputStream(u)!!.use { DevServer.exportZip(name, it) }; "Exported" } }
+            onCreated = { u -> if (u == null) cancelled(cb) else async(cb) { contentResolver.openOutputStream(u)!!.use { DevServer.exportZip(name, it) }; "Exported" } }
             createAny.launch("$name.zip")
         }
 
         // ---- databases ----
         @JavascriptInterface fun databases(cb: String) = async(cb) { JSONArray(DevServer.databases()) }
         @JavascriptInterface fun query(db: String, sql: String, cb: String) = async(cb) { DevServer.query(sql, db) }
+        /** Results as MariaDB XML (keeps NULLs and special characters exact). Up to 8 MB. */
+        @JavascriptInterface fun queryXml(db: String, sql: String, cb: String) = async(cb) { DevServer.query(sql, db.ifBlank { null }, 8_000_000, xml = true) }
+        @JavascriptInterface fun startDb(cb: String) = async(cb) { DevServer.start(null); runOnUiThread { DevServerService.ensure(this@ProjectsActivity) }; "Database running" }
+        @JavascriptInterface fun openSqlEditor() = runOnUiThread { startActivity(Intent(this@ProjectsActivity, SqlEditorActivity::class.java)) }
         @JavascriptInterface fun importSql(db: String, cb: String) = runOnUiThread {
             onOpened = { u ->
-                if (u == null) web.evaluateJavascript("fmDone(${JSONObject.quote(cb)}, {ok:false,error:'Cancelled'})", null)
+                if (u == null) cancelled(cb)
                 else async(cb) {
                     val fname = displayName(u)
                     val target = db.ifBlank { fname.substringBefore('.').replace(Regex("[^A-Za-z0-9_]"), "_") }
@@ -176,7 +173,7 @@ class ProjectsActivity : WebToolActivity() {
             openAny.launch(arrayOf("*/*"))
         }
         @JavascriptInterface fun exportSql(db: String, cb: String) = runOnUiThread {
-            onCreated = { u -> if (u != null) async(cb) { contentResolver.openOutputStream(u)!!.use { DevServer.exportSql(db, it) }; "Exported $db" } }
+            onCreated = { u -> if (u == null) cancelled(cb) else async(cb) { contentResolver.openOutputStream(u)!!.use { DevServer.exportSql(db, it) }; "Exported $db" } }
             createAny.launch("$db.sql")
         }
         @JavascriptInterface fun createUser(user: String, pass: String, db: String, cb: String) = async(cb) {
@@ -192,4 +189,9 @@ class ProjectsActivity : WebToolActivity() {
         @JavascriptInterface fun log(which: String): String = DevServer.log(which)
         @JavascriptInterface fun diag(): String = DevServer.diag()
     }
+}
+
+/** phpMyAdmin-style SQL Editor: same bridge as Projects, different page. */
+class SqlEditorActivity : ProjectsActivity() {
+    override val page: String get() = "sqleditor/index.html"
 }

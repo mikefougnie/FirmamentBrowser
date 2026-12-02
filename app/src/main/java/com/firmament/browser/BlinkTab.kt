@@ -195,8 +195,8 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         val c = CdpBridge(id); cdp = c
         c.connect { ok ->
             activity.runOnUiThread {
-                if (ok) { c.applyScreen(screen, fitScale()); Toast.makeText(activity, "Precise mode on", Toast.LENGTH_SHORT).show() }
-                else Toast.makeText(activity, "Precise mode unavailable; using standard mode", Toast.LENGTH_LONG).show()
+                if (ok) { c.applyScreen(screen, fitScale()); activity.notice("Precise mode on") }
+                else activity.notice("Precise mode unavailable; using standard mode", true)
             }
         }
     }
@@ -210,7 +210,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         val dir = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)!!
         val f = File(dir, safeName(title) + ".mhtml")
         web.saveWebArchive(f.absolutePath, false) { path ->
-            Toast.makeText(activity, if (path != null) "Saved: $path" else "Save failed", Toast.LENGTH_LONG).show()
+            activity.notice(if (path != null) "Saved: $path" else "Save failed", true)
         }
     }
 

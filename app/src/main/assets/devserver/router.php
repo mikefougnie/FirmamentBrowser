@@ -12,6 +12,12 @@ $uri = urldecode(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?? '/');
 
 if (strpos($uri, '/__firmament/') === 0) {
     $tool = trim(substr($uri, strlen('/__firmament/')), '/');
+    if ($tool === 'pen' || strpos($tool, 'pen/') === 0) {          // playground PHP pen
+        $pen = getenv('FM_PEN') . '/index.php';
+        chdir(dirname($pen));
+        $_SERVER['SCRIPT_FILENAME'] = $pen; $_SERVER['SCRIPT_NAME'] = $_SERVER['PHP_SELF'] = '/__firmament/pen/index.php';
+        require $pen; return true;
+    }
     switch ($tool) {
         case 'adminer': require $tools . '/adminer-wrapper.php'; return true;
         case 'replace': require $tools . '/replace.php'; return true;

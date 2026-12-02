@@ -19,7 +19,9 @@
   #console { max-height: 30vh; overflow: auto; font: 12px ui-monospace, monospace; background: #0d0d0f; display: none; }
   #console.on { display: block; }
   #console div { padding: 3px 8px; border-bottom: 1px solid #1d1d20; white-space: pre-wrap; word-break: break-all; }
-  #console .error { color: #ff7b72; } #console .warn { color: #e3b341; }
+  #console .error { color: #ff7b72; } #console .warn { color: #e3b341; } #console .info { color: #79c0ff; }
+  #console table { border-collapse: collapse; margin: 4px 0; } #console td, #console th { border: 1px solid #333; padding: 2px 6px; white-space: nowrap; }
+  #console th { background: #222; } #console .null { color: #6e7681; font-style: italic; }
   #pens { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; }
   #pens.on { display: flex; align-items: flex-end; }
   #pens > div { background: #202124; width: 100%; max-height: 70vh; overflow: auto; padding: 10px; border-radius: 12px 12px 0 0; }
@@ -30,27 +32,29 @@
 <body class="split">
 <div class="bar">
   <button onclick="Fm.close()">✕</button>
+  <select id="mode" title="Page type" onchange="setMode(this.value)"><option value="html">HTML</option><option value="php">PHP</option></select>
   <div class="tabs" style="display:flex;gap:6px">
-    <button data-p="html" class="on">HTML</button><button data-p="css">CSS</button><button data-p="js">JS</button>
+    <button data-p="html" class="on" id="tabMain">HTML</button><button data-p="css">CSS</button><button data-p="js">JS</button><button data-p="sql">SQL</button>
   </div>
   <button onclick="showPreview()">👁</button>
   <button onclick="toggleSplit()" title="Split view">⇅</button>
   <button onclick="toggleConsole()" title="Console">⌨</button>
 </div>
 <div class="bar">
-  <button class="go" onclick="run()">▶ Run</button>
+  <button class="go" onclick="runButton()" id="runBtn">▶ Run</button>
   <label style="white-space:nowrap"><input type="checkbox" id="auto" checked> auto</label>
   <button onclick="openPens()">Pens…</button>
   <button onclick="savePen()">Save</button>
-  <button onclick="Fm.openInTab(combined())">Open in tab</button>
+  <button onclick="openInTab()">Open in tab</button>
   <button onclick="Fm.scratchSet(combined())">Copy page</button>
   <button onclick="importScratch()">Paste page</button>
-  <button onclick="Fm.saveFile((penName||'pen')+'.html', combined())">Export…</button>
+  <button onclick="mode === 'php' ? Fm.saveFile((penName||'pen')+'.php', eds.html.get()) : Fm.saveFile((penName||'pen')+'.html', combined())">Export…</button>
 </div>
 <div id="panes">
   <div class="pane on" id="p-html"></div>
   <div class="pane" id="p-css"></div>
   <div class="pane" id="p-js"></div>
+  <div class="pane" id="p-sql"></div>
 </div>
 <div id="previewWrap"><iframe id="preview" sandbox="allow-scripts allow-forms allow-modals allow-popups"></iframe></div>
 <div id="console"></div>
@@ -64,19 +68,86 @@
     css: 'body { font-family: system-ui, sans-serif; padding: 2rem; }\nh1 { color: #1a5fb4; }',
     js: 'document.getElementById("b").onclick = () => console.log("clicked at", new Date().toLocaleTimeString());'
   };
-  function changed() { if (document.getElementById('auto').checked) { clearTimeout(timer); timer = setTimeout(run, 600); } }
-  var eds = {
-    html: CM.create(document.getElementById('p-html'), '', 'html', changed),
-    css: CM.create(document.getElementById('p-css'), '', 'css', changed),
-    js: CM.create(document.getElementById('p-js'), '', 'js', changed)
+  var phpStarter = {
+    mode: 'php',
+    html: "<?php\n// MariaDB on this phone. Run the SQL tab once to create the table.\n$db = new mysqli('127.0.0.1', 'root', '', 'playground', 3307);\n\nif (!empty($_POST['text'])) {\n  $s = $db->prepare('INSERT INTO notes (text) VALUES (?)');\n  $s->bind_param('s', $_POST['text']);\n  $s->execute();\n  header('Location: ?');  // redirects work\n  exit;\n}\n$notes = $db->query('SELECT * FROM notes ORDER BY id DESC');\n?>\n<!doctype html>\n<html>\n<head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"></head>\n<body>\n  <h1>Notes <small>PHP <?= PHP_VERSION ?></small></h1>\n  <form method=\"post\">\n    <input name=\"text\" placeholder=\"Write a note\">\n    <button>Add</button>\n  </form>\n  <ul>\n  <?php foreach ($notes as $n): ?>\n    <li><?= htmlspecialchars($n['text']) ?> <small><?= $n['created_at'] ?></small></li>\n  <?php endforeach ?>\n  </ul>\n</body>\n</html>\n",
+    css: 'body { font-family: system-ui, sans-serif; padding: 1.5rem; }\nsmall { color: #888; font-weight: normal; }\ninput { padding: .5rem; }',
+    js: 'console.log("Page loaded with", document.querySelectorAll("li").length, "notes");',
+    sql: "CREATE TABLE IF NOT EXISTS notes (\n  id INT AUTO_INCREMENT PRIMARY KEY,\n  text VARCHAR(500) NOT NULL,\n  created_at DATETIME DEFAULT CURRENT_TIMESTAMP\n);\nINSERT INTO notes (text) SELECT 'Hello from MariaDB' FROM DUAL\n  WHERE NOT EXISTS (SELECT 1 FROM notes);\nSELECT * FROM notes;"
   };
-  function setAll(o) { eds.html.set(o.html || ''); eds.css.set(o.css || ''); eds.js.set(o.js || ''); run(); }
+  var mode = 'html', activePane = 'html', lastPenUrl = '';
+  function changed() {
+    if (activePane === 'sql') return;           // SQL runs only when you press Run
+    if (document.getElementById('auto').checked) { clearTimeout(timer); timer = setTimeout(run, mode === 'php' ? 1200 : 600); }
+  }
+  var eds = {
+    html: CM.create(document.getElementById('p-html'), '', 'html', changed, function () { run(); }),
+    css: CM.create(document.getElementById('p-css'), '', 'css', changed, function () { run(); }),
+    js: CM.create(document.getElementById('p-js'), '', 'js', changed, function () { run(); }),
+    sql: CM.create(document.getElementById('p-sql'), '', 'sql', changed, function () { runSql(); })
+  };
+  function setAll(o) {
+    setMode(o.mode || 'html', true);
+    eds.html.set(o.html || ''); eds.css.set(o.css || ''); eds.js.set(o.js || ''); eds.sql.set(o.sql || '');
+    run();
+  }
+  function setMode(m, quiet) {
+    if (m === 'php' && !Fm.phpAvailable()) { alert('PHP needs the local server, which is only in builds from GitHub.'); document.getElementById('mode').value = 'html'; return; }
+    var from = mode; mode = m;
+    document.getElementById('mode').value = m;
+    document.getElementById('tabMain').textContent = m === 'php' ? 'PHP' : 'HTML';
+    eds.html.setLang(m === 'php' ? 'php' : 'html');
+    if (!quiet && m === 'php' && from !== 'php' && (!eds.html.get().trim() || eds.html.get() === starter.html) && confirm('Load the PHP + MySQL example?')) setAll(phpStarter);
+    else if (!quiet) run();
+  }
+  function runButton() { if (activePane === 'sql') runSql(); else run(); }
+
+  // async bridge calls
+  var cbs = {}, seq = 0;
+  function call(fn, args) { return new Promise(function (ok, bad) { var id = 'c' + (++seq); cbs[id] = [ok, bad]; Fm[fn].apply(Fm, args.concat([id])); }); }
+  window.fmDone = function (id, r) { var c = cbs[id]; delete cbs[id]; if (c) (r.ok ? c[0](r.value) : c[1](new Error(r.error))); };
+
+  function log(level, nodeOrText) {
+    var c = document.getElementById('console'), d = document.createElement('div');
+    d.className = level; if (typeof nodeOrText === 'string') d.textContent = nodeOrText; else d.appendChild(nodeOrText);
+    c.appendChild(d); c.scrollTop = c.scrollHeight; c.classList.add('on');
+  }
+  function runSql() {
+    var text = eds.sql.get().trim(); if (!text) return;
+    document.getElementById('console').innerHTML = '';
+    log('info', 'SQL → database "playground"');
+    call('runSql', [text]).then(function (out) {
+      var err = (out || '').match(/^ERROR [\s\S]*$/m);
+      (out || '').split(/<\?xml[^>]*\?>/).forEach(function (chunk) {
+        var i = chunk.indexOf('<resultset'); if (i < 0) return;
+        var doc = new DOMParser().parseFromString(chunk.slice(i).trim(), 'application/xml'), rs = doc.documentElement;
+        var t = document.createElement('table'), rows = rs.getElementsByTagName('row');
+        if (!rows.length) { log('', '(no rows)'); return; }
+        Array.prototype.forEach.call(rows, function (r, ri) {
+          var fields = r.getElementsByTagName('field');
+          if (ri === 0) { var h = document.createElement('tr'); Array.prototype.forEach.call(fields, function (f) { var th = document.createElement('th'); th.textContent = f.getAttribute('name'); h.appendChild(th); }); t.appendChild(h); }
+          var tr = document.createElement('tr');
+          Array.prototype.forEach.call(fields, function (f) { var td = document.createElement('td'); if (f.getAttribute('xsi:nil') === 'true') { td.textContent = 'NULL'; td.className = 'null'; } else td.textContent = f.textContent; tr.appendChild(td); });
+          t.appendChild(tr);
+        });
+        log('', t);
+      });
+      if (err) log('error', err[0]); else log('info', 'OK');
+      if (mode === 'php') run();
+    }).catch(function (e) { log('error', e.message); });
+  }
+  function openInTab() {
+    if (mode !== 'php') return Fm.openInTab(combined());
+    run(function (url) { Fm.openUrlInTab(url); });
+  }
 
   document.querySelectorAll('.tabs button').forEach(function (b) {
     b.onclick = function () {
       document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.remove('on'); });
       document.querySelectorAll('.pane').forEach(function (x) { x.classList.remove('on'); });
       b.classList.add('on'); document.getElementById('p-' + b.dataset.p).classList.add('on');
+      activePane = b.dataset.p;
+      document.getElementById('runBtn').textContent = activePane === 'sql' ? '▶ Run SQL' : '▶ Run';
       document.getElementById('panes').style.display = ''; document.getElementById('previewWrap').classList.remove('on');
     };
   });
@@ -107,12 +178,28 @@
     return '<!doctype html>\n<html>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
       (withHook ? consoleHook : '') + css + '\n</head>\n<body>\n' + h + '\n' + js + '\n</body>\n</html>';
   }
-  function run() { document.getElementById('console').innerHTML = ''; document.getElementById('preview').srcdoc = combined(true); }
+  function run(then) {
+    var f = document.getElementById('preview');
+    document.getElementById('console').innerHTML = '';
+    if (mode !== 'php') {
+      f.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-popups');
+      f.removeAttribute('src'); f.srcdoc = combined(true); return;
+    }
+    // PHP: written to the local server, previewed from http://127.0.0.1 (its own origin, so cookies/sessions work)
+    var head = consoleHook + '<style>\n' + eds.css.get() + '\n</style>', tail = '<script>\n' + eds.js.get() + '\n<\/script>';
+    call('runPen', [eds.html.get(), head, tail]).then(function (url) {
+      lastPenUrl = url;
+      f.removeAttribute('srcdoc');
+      f.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-popups allow-same-origin');
+      f.src = url;
+      if (typeof then === 'function') then(url);
+    }).catch(function (e) { log('error', 'PHP server: ' + e.message); });
+  }
 
   // ---- Pens ----
   function savePen() {
     var n = prompt('Name this pen', penName || 'untitled'); if (!n) return;
-    penName = n; Fm.savePen(n, JSON.stringify({ html: eds.html.get(), css: eds.css.get(), js: eds.js.get() }));
+    penName = n; Fm.savePen(n, JSON.stringify({ mode: mode, html: eds.html.get(), css: eds.css.get(), js: eds.js.get(), sql: eds.sql.get() }));
   }
   function openPens() {
     var list = JSON.parse(Fm.listPens()), box = document.getElementById('pensList');

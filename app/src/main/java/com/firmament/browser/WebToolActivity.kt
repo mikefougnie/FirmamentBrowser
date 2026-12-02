@@ -59,21 +59,34 @@ abstract class WebToolActivity : AppCompatActivity() {
         web = WebView(this)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
+        // Tools are https://appassets…; let them frame http://127.0.0.1 (local server previews).
+        web.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? =
                 loader.shouldInterceptRequest(r.url)
         }
         web.webChromeClient = android.webkit.WebChromeClient() // enables prompt()/confirm() dialogs
         web.addJavascriptInterface(bridge(), "Fm")
-        setContentView(web)
-        applySystemInsets(web)
+        // A WebView ignores its own padding, so inset a container around it instead.
+        val root = android.widget.FrameLayout(this).apply { setBackgroundColor(0xFF16171A.toInt()) }
+        root.addView(web, android.widget.FrameLayout.LayoutParams(-1, -1))
+        setContentView(root)
+        applySystemInsets(root)
         web.loadUrl("https://appassets.androidplatform.net/assets/$page")
         onBackPressedDispatcher.addCallback(this) {
             web.evaluateJavascript("window.onAppBack ? onAppBack() : 'close'") { r -> if (r == "\"close\"") finish() }
         }
     }
 
-    protected fun toast(s: String) = runOnUiThread { Toast.makeText(this, s, Toast.LENGTH_SHORT).show() }
+    protected fun toast(s: String) = notice(s)
+
+    /** Run [work] off the UI thread, then call window.fmDone(cbId, {ok, value|error}) in the page. */
+    protected fun async(cb: String, work: () -> Any?) = kotlin.concurrent.thread {
+        val res = try { JSONObject().put("ok", true).put("value", work() ?: JSONObject.NULL) }
+                  catch (e: Throwable) { JSONObject().put("ok", false).put("error", e.message ?: e.toString()) }
+        runOnUiThread { web.evaluateJavascript("fmDone(${JSONObject.quote(cb)}, $res)", null) }
+    }
+    protected fun cancelled(cb: String) = web.evaluateJavascript("fmDone(${JSONObject.quote(cb)}, {ok:false,error:'Cancelled'})", null)
 
     /** Shared bridge; subclasses add their own methods by overriding bridge(). */
     protected open fun bridge(): Any = BaseBridge()
@@ -170,6 +183,25 @@ class PlaygroundActivity : WebToolActivity() {
         @JavascriptInterface fun savePen(name: String, json: String) { File(pensDir, safeName(name) + ".json").writeText(json); toast("Saved “$name”") }
         @JavascriptInterface fun deletePen(name: String) { File(pensDir, safeName(name) + ".json").delete() }
         /** Open the combined page in a real browser tab (fake screen, inspector, everything). */
+        /** PHP mode: write the pen, start the server, return the URL to load in the preview. */
+        @JavascriptInterface fun runPen(php: String, head: String, tail: String, cb: String) = async(cb) {
+            DevServer.init(this@PlaygroundActivity)
+            val url = DevServer.writePen(php, head, tail)
+            runOnUiThread { DevServerService.ensure(this@PlaygroundActivity) }
+            url
+        }
+        /** Run SQL against the "playground" database; MariaDB XML out. */
+        @JavascriptInterface fun runSql(sql: String, cb: String) = async(cb) {
+            DevServer.init(this@PlaygroundActivity)
+            DevServer.query("CREATE DATABASE IF NOT EXISTS playground CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
+            runOnUiThread { DevServerService.ensure(this@PlaygroundActivity) }
+            DevServer.query(sql, "playground", 4_000_000, xml = true)
+        }
+        @JavascriptInterface fun phpAvailable(): Boolean { DevServer.init(this@PlaygroundActivity); return DevServer.available }
+        @JavascriptInterface fun openUrlInTab(url: String) = runOnUiThread {
+            val m = MainActivity.instance ?: return@runOnUiThread toast("Open the browser first")
+            m.newTab(url, newSession = false, engine = Engine.BLINK); finish()
+        }
         @JavascriptInterface fun openInTab(html: String) = runOnUiThread {
             val id = TextStore.put(TextStore.Doc("Playground", html, mode = TextStore.Mode.BLANK))
             EditorBus.handler?.invoke(id, "newtab", html) { toast(it) }
