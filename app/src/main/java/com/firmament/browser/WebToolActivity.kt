@@ -15,6 +15,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.webkit.WebViewAssetLoader
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.File
 
@@ -48,6 +50,32 @@ abstract class WebToolActivity : AppCompatActivity() {
             web.evaluateJavascript("$cb(${JSONObject.quote(name)})", null)
         }
     }
+    // Generic pickers for subclasses (results come back on the UI thread).
+    private var manyCb: ((List<Uri>) -> Unit)? = null
+    private var treeCb: ((Uri?) -> Unit)? = null
+    private val manyLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { manyCb?.invoke(it); manyCb = null }
+    private val treeLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeCb?.invoke(it); treeCb = null }
+    protected fun pickMany(mimes: Array<String> = arrayOf("*/*"), cb: (List<Uri>) -> Unit) { manyCb = cb; manyLauncher.launch(mimes) }
+    protected fun pickTree(cb: (Uri?) -> Unit) { treeCb = cb; treeLauncher.launch(null) }
+    protected fun nameOf(u: Uri): String =
+        contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null } ?: (u.lastPathSegment?.substringAfterLast('/') ?: "file")
+
+    /** Copy a picked folder (Storage Access Framework tree) into [dest], recursively. Returns files copied. */
+    protected fun copyTree(tree: Uri, dest: File): Int {
+        var n = 0
+        fun walk(d: androidx.documentfile.provider.DocumentFile, to: File) {
+            to.mkdirs()
+            for (c in d.listFiles()) {
+                val name = c.name ?: continue
+                if (c.isDirectory) walk(c, File(to, name))
+                else { contentResolver.openInputStream(c.uri)?.use { i -> File(to, name).outputStream().use { i.copyTo(it) } }; n++ }
+            }
+        }
+        walk(androidx.documentfile.provider.DocumentFile.fromTreeUri(this, tree) ?: return 0, dest)
+        return n
+    }
+
     /** Text handed to JS by pull (Fm.incoming()) so it never goes through a JS string literal. */
     @Volatile private var incoming: String = ""
 
@@ -72,7 +100,7 @@ abstract class WebToolActivity : AppCompatActivity() {
         root.addView(web, android.widget.FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
         applySystemInsets(root)
-        web.loadUrl("https://appassets.androidplatform.net/assets/$page")
+        web.loadUrl("https://appassets.androidplatform.net/assets/$page" + (intent.getStringExtra("topic")?.let { "#$it" } ?: ""))
         onBackPressedDispatcher.addCallback(this) {
             web.evaluateJavascript("window.onAppBack ? onAppBack() : 'close'") { r -> if (r == "\"close\"") finish() }
         }
@@ -97,6 +125,10 @@ abstract class WebToolActivity : AppCompatActivity() {
         @JavascriptInterface fun incoming(): String = incoming.also { incoming = "" }
         @JavascriptInterface fun toastMsg(s: String) = toast(s)
         @JavascriptInterface fun close() = runOnUiThread { finish() }
+        /** Open the Help guide at a topic (an anchor id in help/index.html). */
+        @JavascriptInterface fun help(topic: String) = runOnUiThread {
+            startActivity(Intent(this@WebToolActivity, HelpActivity::class.java).putExtra("topic", topic))
+        }
 
         /** Save text to a file the user picks (any size). */
         @JavascriptInterface fun saveFile(name: String, text: String) = runOnUiThread {
@@ -197,6 +229,34 @@ class PlaygroundActivity : WebToolActivity() {
             runOnUiThread { DevServerService.ensure(this@PlaygroundActivity) }
             DevServer.query(sql, "playground", 4_000_000, xml = true)
         }
+        /**
+         * Pick files (html/php/css/js/sql, or a .zip of them) for the playground.
+         * Value: [{name, text}]; zips are expanded.
+         */
+        @JavascriptInterface fun importFiles(cb: String) = runOnUiThread {
+            pickMany { uris ->
+                if (uris.isEmpty()) cancelled(cb) else async(cb) {
+                    val out = org.json.JSONArray()
+                    val textExt = Regex("(?i)\\.(html?|php|phtml|css|js|mjs|sql|txt|json|svg|xml)$")
+                    for (u in uris) {
+                        val name = nameOf(u)
+                        contentResolver.openInputStream(u)?.use { input ->
+                            if (name.endsWith(".zip", true)) {
+                                java.util.zip.ZipInputStream(input).use { z ->
+                                    var e = z.nextEntry
+                                    while (e != null) {
+                                        if (!e.isDirectory && textExt.containsMatchIn(e.name) && !e.name.startsWith("__MACOSX"))
+                                            out.put(JSONObject().put("name", e.name).put("text", z.readBytes().toString(Charsets.UTF_8)))
+                                        e = z.nextEntry
+                                    }
+                                }
+                            } else out.put(JSONObject().put("name", name).put("text", input.readBytes().toString(Charsets.UTF_8)))
+                        }
+                    }
+                    out
+                }
+            }
+        }
         @JavascriptInterface fun phpAvailable(): Boolean { DevServer.init(this@PlaygroundActivity); return DevServer.available }
         @JavascriptInterface fun openUrlInTab(url: String) = runOnUiThread {
             val m = MainActivity.instance ?: return@runOnUiThread toast("Open the browser first")
@@ -206,6 +266,43 @@ class PlaygroundActivity : WebToolActivity() {
             val id = TextStore.put(TextStore.Doc("Playground", html, mode = TextStore.Mode.BLANK))
             EditorBus.handler?.invoke(id, "newtab", html) { toast(it) }
             finish()
+        }
+    }
+}
+
+/** Searchable guide to every feature. */
+class HelpActivity : WebToolActivity() {
+    override val page = "help/index.html"
+}
+
+/** Everyday developer utilities, plus an HTTP client that isn't limited by CORS. */
+class ToolboxActivity : WebToolActivity() {
+    override val page = "toolbox/index.html"
+    private val http by lazy { okhttp3.OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build() }
+
+    override fun bridge(): Any = ToolboxBridge()
+
+    inner class ToolboxBridge : BaseBridge() {
+        /** req: {method, url, headers:{…}, body}. Value: {status, statusText, headers:[[k,v]], body, ms, size}. */
+        @JavascriptInterface fun http(reqJson: String, cb: String) = async(cb) {
+            val r = JSONObject(reqJson)
+            val method = r.optString("method", "GET").uppercase()
+            val b = okhttp3.Request.Builder().url(r.getString("url"))
+            val h = r.optJSONObject("headers") ?: JSONObject()
+            h.keys().forEach { k -> b.header(k, h.getString(k)) }
+            val ct = h.optString("Content-Type", h.optString("content-type", "text/plain"))
+            val body = if (method in setOf("GET", "HEAD")) null
+                else r.optString("body").toRequestBody(ct.toMediaTypeOrNull())
+            b.method(method, body)
+            val t0 = System.currentTimeMillis()
+            http.newCall(b.build()).execute().use { res ->
+                val bytes = res.body?.bytes() ?: ByteArray(0)
+                val hs = org.json.JSONArray()
+                for (i in 0 until res.headers.size) hs.put(org.json.JSONArray().put(res.headers.name(i)).put(res.headers.value(i)))
+                JSONObject().put("status", res.code).put("statusText", res.message).put("headers", hs)
+                    .put("body", String(bytes, Charsets.UTF_8).take(2_000_000)).put("size", bytes.size)
+                    .put("ms", System.currentTimeMillis() - t0)
+            }
         }
     }
 }

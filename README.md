@@ -1,6 +1,10 @@
+<p align="center"><img src="docs/icon-512.png" width="160" alt="Firmament icon"></p>
+
 # Firmament
 
-A desktop-class browser and web workbench for Android.
+A desktop-class browser and web developer's toolkit for Android.
+
+**Download:** [latest release](https://github.com/mikefougnie/FirmamentBrowser/releases). In the app, **⋮ → Help & guide** explains every feature.
 
 - **Fake screens.** Make any site believe it's on a 15″ 2K laptop, a 4K monitor, a MacBook, or a custom size and scaling. View it **scaled** to fit your phone, or **scrolled** at 100% and pan around.
 - **Real tabs, separate logins.** A visible tab strip. Each tab can have its own login session (`+🔒`), so different accounts can sit side by side.
@@ -13,6 +17,10 @@ A desktop-class browser and web workbench for Android.
 - **No clipboard limits.** Big text never goes through Android's clipboard. It uses an in-app scratchpad and real files (open, save, share as file).
 - **Blank page.** Paste or open code, give it a pretend URL, and preview it in a real tab.
 - **Playground.** CodePen-style HTML (or **PHP**), CSS, JS and **SQL** panes with live preview, a console, saved pens, and import and export. PHP pens run on the local server against a `playground` database.
+- **Database engines.** Local MariaDB (MySQL-compatible; MySQL 8 dumps are fixed up automatically on import), local SQLite files, and remote MySQL/MariaDB servers, chosen from one picker like the browser engine.
+- **Deploy.** Upload a project, only its changed files, or any files from the phone to your server over SFTP, FTPS or FTP.
+- **Toolbox.** An HTTP/REST client (not limited by CORS), JSON, Base64, URL, JWT, hashes, a regex tester, timestamps, colors, UUIDs and passwords, text diff, a case converter, CSS units, and lorem ipsum.
+- **File pickers everywhere.** Import sites from a zip, a folder or loose files; import `.sql` and `.sqlite` files; pick files into any project folder or the playground.
 - **SQL Editor.** phpMyAdmin-style:
   - **Databases and tables:** browse with paging, sorting and filters; edit, insert and delete rows; view structure and indexes.
   - **SQL:** an editor with table and column autocomplete (Ctrl+Enter runs), query history, and CSV export.
@@ -134,5 +142,7 @@ relay/                 Cloudflare Worker relay for the Claude connector
 native/                stages Termux PHP + MariaDB into jniLibs (run by CI)
 tools/codemirror/      source for the CodeMirror bundle (npm run build)
 ```
+
+Libraries for deploy: Apache Commons Net (FTP/FTPS, Apache 2.0) and JSch (SFTP, BSD).
 
 Third-party: [Eruda](https://github.com/liriliri/eruda) (MIT), [CodeMirror](https://codemirror.net) (MIT), GeckoView (MPL 2.0), [Adminer](https://www.adminer.org) (Apache 2.0), PHP (PHP License) and MariaDB (GPL 2) via [Termux packages](https://github.com/termux/termux-packages). Because MariaDB is GPL, keep this repository's source public if you distribute the APK.

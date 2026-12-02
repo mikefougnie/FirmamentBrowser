@@ -39,6 +39,7 @@
   <button onclick="showPreview()">👁</button>
   <button onclick="toggleSplit()" title="Split view">⇅</button>
   <button onclick="toggleConsole()" title="Console">⌨</button>
+  <button onclick="Fm.help('playground')" title="Help">?</button>
 </div>
 <div class="bar">
   <button class="go" onclick="runButton()" id="runBtn">▶ Run</button>
@@ -48,6 +49,7 @@
   <button onclick="openInTab()">Open in tab</button>
   <button onclick="Fm.scratchSet(combined())">Copy page</button>
   <button onclick="importScratch()">Paste page</button>
+  <button onclick="importFiles()">Import files…</button>
   <button onclick="mode === 'php' ? Fm.saveFile((penName||'pen')+'.php', eds.html.get()) : Fm.saveFile((penName||'pen')+'.html', combined())">Export…</button>
 </div>
 <div id="panes">
@@ -135,6 +137,31 @@
       if (err) log('error', err[0]); else log('info', 'OK');
       if (mode === 'php') run();
     }).catch(function (e) { log('error', e.message); });
+  }
+  /** Pick .html/.php/.css/.js/.sql files (or a .zip of them) and drop each into the right pane. */
+  function importFiles() {
+    call('importFiles', []).then(function (files) {
+      var got = { html: [], css: [], js: [], sql: [] }, php = false;
+      files.forEach(function (f) {
+        var n = f.name.toLowerCase();
+        if (/\.(php|phtml)$/.test(n)) { php = true; got.html.push(f); }
+        else if (/\.html?$/.test(n)) got.html.push(f);
+        else if (/\.css$/.test(n)) got.css.push(f);
+        else if (/\.m?js$/.test(n)) got.js.push(f);
+        else if (/\.sql$/.test(n)) got.sql.push(f);
+      });
+      // main page: index.* first
+      got.html.sort(function (a, b) { return (/(^|\/)index\./i.test(b.name) ? 1 : 0) - (/(^|\/)index\./i.test(a.name) ? 1 : 0); });
+      if (got.html.length > 1) Fm.toastMsg('Several pages found; loaded ' + got.html[0].name);
+      function join(list) { return list.map(function (f) { return (list.length > 1 ? '/* ' + f.name + ' */\n' : '') + f.text; }).join('\n\n'); }
+      if (php) setMode('php', true);
+      if (got.html.length) eds.html.set(got.html[0].text);
+      if (got.css.length) eds.css.set(join(got.css));
+      if (got.js.length) eds.js.set(join(got.js));
+      if (got.sql.length) eds.sql.set(join(got.sql));
+      if (!files.length) Fm.toastMsg('No HTML, PHP, CSS, JS or SQL files found');
+      run();
+    }).catch(function (e) { if (e.message !== 'Cancelled') alert(e.message); });
   }
   function openInTab() {
     if (mode !== 'php') return Fm.openInTab(combined());

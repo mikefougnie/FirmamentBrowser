@@ -64,6 +64,9 @@ open class ProjectsActivity : WebToolActivity() {
 
     override fun bridge(): Any = ProjectsBridge()
 
+    private var prompt: String? = null
+    private fun safeFileName(n: String) = n.replace(Regex("[/\\\\:*?\"<>|]"), "_").ifBlank { "file" }
+
     private fun displayName(u: Uri): String =
         contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null } ?: (u.lastPathSegment ?: "file")
@@ -137,6 +140,49 @@ open class ProjectsActivity : WebToolActivity() {
             DevServer.saveSettings(name, DevServer.settings(name).put("database", db))
         }
 
+        // ---- file pickers: bring files into a project folder ----
+        /** Pick any files (PHP, HTML, images…) and copy them into project/rel. */
+        @JavascriptInterface fun importFilesHere(name: String, rel: String, cb: String) = runOnUiThread {
+            pickMany { uris -> if (uris.isEmpty()) cancelled(cb) else async(cb) {
+                val dir = DevServer.projectFile(name, rel).apply { mkdirs() }
+                uris.forEach { u -> contentResolver.openInputStream(u)!!.use { i -> java.io.File(dir, safeFileName(nameOf(u))).outputStream().use { i.copyTo(it) } } }
+                "Imported ${uris.size} file(s)"
+            } }
+        }
+        /** Pick a folder on the phone and copy it (with subfolders) into project/rel. */
+        @JavascriptInterface fun importFolderHere(name: String, rel: String, cb: String) = runOnUiThread {
+            pickTree { t -> if (t == null) cancelled(cb) else async(cb) {
+                val label = androidx.documentfile.provider.DocumentFile.fromTreeUri(this@ProjectsActivity, t)?.name ?: "folder"
+                val n = copyTree(t, java.io.File(DevServer.projectFile(name, rel), safeFileName(label)))
+                "Imported $n file(s) into $label/"
+            } }
+        }
+        /** Pick a .zip and extract it into project/rel. */
+        @JavascriptInterface fun importZipHere(name: String, rel: String, cb: String) = runOnUiThread {
+            onOpened = { u -> if (u == null) cancelled(cb) else async(cb) {
+                contentResolver.openInputStream(u)!!.use { DevServer.unzipInto(it, DevServer.projectFile(name, rel), stripTop = false) }
+                "Extracted ${displayName(u)}"
+            } }
+            openAny.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
+        }
+        /** New project from a folder on the phone. */
+        @JavascriptInterface fun importFolder(cb: String) = runOnUiThread {
+            pickTree { t -> if (t == null) cancelled(cb) else async(cb) {
+                val label = androidx.documentfile.provider.DocumentFile.fromTreeUri(this@ProjectsActivity, t)?.name ?: "site"
+                val n = copyTree(t, DevServer.projectDir(label)); "$label ($n files)"
+            } }
+        }
+        /** New project from loose files (e.g. a few .php files). */
+        @JavascriptInterface fun importFiles(cb: String) = runOnUiThread {
+            pickMany { uris -> if (uris.isEmpty()) cancelled(cb) else async(cb) {
+                val label = prompt ?: safeName(nameOf(uris[0]).substringBeforeLast('.')); prompt = null
+                val dir = DevServer.projectDir(label).apply { mkdirs() }
+                uris.forEach { u -> contentResolver.openInputStream(u)!!.use { i -> java.io.File(dir, safeFileName(nameOf(u))).outputStream().use { i.copyTo(it) } } }
+                label
+            } }
+        }
+        @JavascriptInterface fun setNextName(n: String) { prompt = n.ifBlank { null }?.let { safeName(it) } }
+
         // ---- zip import/export (streamed: any size) ----
         @JavascriptInterface fun importZip(cb: String) = runOnUiThread {
             onOpened = { u ->
@@ -186,6 +232,73 @@ open class ProjectsActivity : WebToolActivity() {
                 } + " FLUSH PRIVILEGES;")
             "User $user can now use $d"
         }
+        // ---- SQL Editor engines (local MariaDB / SQLite / remote MySQL) ----
+        @JavascriptInterface fun connections(): String = Connections.list(this@ProjectsActivity)
+        @JavascriptInterface fun saveConnection(json: String): String = Connections.save(this@ProjectsActivity, json)
+        @JavascriptInterface fun deleteConnection(id: String) = Connections.delete(this@ProjectsActivity, id)
+        /** Run SQL on a connection; value = dbq JSON string. */
+        @JavascriptInterface fun dbRun(connId: String, db: String, sql: String, cb: String) = async(cb) {
+            DevServer.dbq(Connections.get(this@ProjectsActivity, connId), db, sql)
+        }
+        /** Pick a .sql file and run it on a connection (SQLite / remote). */
+        @JavascriptInterface fun dbRunFile(connId: String, db: String, cb: String) = runOnUiThread {
+            onOpened = { u ->
+                if (u == null) cancelled(cb) else async(cb) {
+                    val tmp = java.io.File(cacheDir, "run-${System.nanoTime()}.sql")
+                    contentResolver.openInputStream(u)!!.use { i -> tmp.outputStream().use { i.copyTo(it) } }
+                    try { DevServer.dbq(Connections.get(this@ProjectsActivity, connId), db, null, tmp) } finally { tmp.delete() }
+                }
+            }
+            openAny.launch(arrayOf("*/*"))
+        }
+        @JavascriptInterface fun sqliteList(): String = JSONArray(DevServer.sqliteDatabases()).toString()
+        @JavascriptInterface fun sqliteDelete(name: String) { java.io.File(DevServer.sqliteDir, safeName(name) + ".sqlite").delete() }
+        @JavascriptInterface fun sqliteImport(cb: String) = runOnUiThread {
+            onOpened = { u ->
+                if (u == null) cancelled(cb) else async(cb) {
+                    val name = safeName(displayName(u).substringBeforeLast('.'))
+                    contentResolver.openInputStream(u)!!.use { i -> java.io.File(DevServer.sqliteDir, "$name.sqlite").outputStream().use { i.copyTo(it) } }
+                    name
+                }
+            }
+            openAny.launch(arrayOf("*/*"))
+        }
+        @JavascriptInterface fun sqliteExport(name: String, cb: String) = runOnUiThread {
+            onCreated = { u -> if (u == null) cancelled(cb) else async(cb) {
+                java.io.File(DevServer.sqliteDir, safeName(name) + ".sqlite").inputStream().use { i -> contentResolver.openOutputStream(u)!!.use { i.copyTo(it) } }
+                "Exported $name.sqlite"
+            } }
+            createAny.launch("$name.sqlite")
+        }
+
+        // ---- deploy (FTP / FTPS / SFTP) ----
+        @JavascriptInterface fun deployProfiles(project: String): String = Deploy.profiles(this@ProjectsActivity, project)
+        @JavascriptInterface fun deploySave(project: String, json: String): String = Deploy.save(this@ProjectsActivity, project, json)
+        @JavascriptInterface fun deployDelete(project: String, id: String) = Deploy.delete(this@ProjectsActivity, project, id)
+        @JavascriptInterface fun deployTest(project: String, id: String, cb: String) = async(cb) { Deploy.test(this@ProjectsActivity, project, id) }
+        @JavascriptInterface fun deployCancel() { Deploy.cancelled = true }
+        @JavascriptInterface fun deployRun(project: String, id: String, all: Boolean, cb: String) = async(cb) {
+            Deploy.sync(this@ProjectsActivity, project, id, all) { d, t, f ->
+                runOnUiThread { web.evaluateJavascript("deployProgress($d,$t,${JSONObject.quote(f)})", null) }
+            }
+        }
+        /** Pick files on the phone and upload them straight to the profile's remote folder. */
+        @JavascriptInterface fun deployPicked(project: String, id: String, cb: String) = runOnUiThread {
+            pickMany { uris -> if (uris.isEmpty()) cancelled(cb) else async(cb) {
+                val p = Deploy.profile(this@ProjectsActivity, project, id)
+                val root = p.optString("remotePath").trimEnd('/').ifBlank { "." }
+                Deploy.open(this@ProjectsActivity, p).use { r ->
+                    r.mkdirs(root)
+                    uris.forEachIndexed { i, u ->
+                        val n = safeFileName(nameOf(u))
+                        runOnUiThread { web.evaluateJavascript("deployProgress($i,${uris.size},${JSONObject.quote(n)})", null) }
+                        contentResolver.openInputStream(u)!!.use { r.put(it, "$root/$n") }
+                    }
+                }
+                "Uploaded ${uris.size} file(s) to ${p.optString("host")}:$root"
+            } }
+        }
+
         @JavascriptInterface fun log(which: String): String = DevServer.log(which)
         @JavascriptInterface fun diag(): String = DevServer.diag()
     }

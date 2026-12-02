@@ -350,6 +350,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         dev.add("Inspect element (Eruda)").setOnMenuItemClickListener { t.toggleInspector((frame.width / density).roundToInt()); true }
         dev.add("Pick element → playground").setOnMenuItemClickListener { t.startPicker(); true }
         dev.add("Playground").setOnMenuItemClickListener { openPlayground(null); true }
+        dev.add("Toolbox (JSON, Base64, JWT, regex, HTTP…)").setOnMenuItemClickListener { startActivity(Intent(this, ToolboxActivity::class.java)); true }
         dev.add("SQL Editor").setOnMenuItemClickListener { startActivity(Intent(this, SqlEditorActivity::class.java)); true }
         dev.add("Projects (local PHP + MySQL)").setOnMenuItemClickListener { startActivity(Intent(this, ProjectsActivity::class.java)); true }
         dev.add("Scratchpad").setOnMenuItemClickListener { openScratchpad(); true }
@@ -362,6 +363,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             open.add(label).setOnMenuItemClickListener { openIn(pkg, t.url); true }
         }
         m.add("Claude connector…").setOnMenuItemClickListener { McpSettings.show(this); true }
+        m.add("Help & guide").setOnMenuItemClickListener { startActivity(Intent(this, HelpActivity::class.java)); true }
         pm.show()
     }
 

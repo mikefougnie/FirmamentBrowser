@@ -1,0 +1,391 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Firmament guide</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<style>
+  body { display: block; overflow-y: auto; line-height: 1.55; }
+  .top { position: sticky; top: 0; z-index: 2; }
+  main { padding: 0 14px 60px; max-width: 760px; margin: 0 auto; }
+  header.hero { text-align: center; padding: 18px 0 6px; }
+  header.hero img { width: 96px; height: 96px; border-radius: 22px; }
+  header.hero h1 { margin: 8px 0 2px; font-size: 22px; }
+  header.hero p { margin: 0; color: #9aa; }
+  h2 { font-size: 18px; margin: 28px 0 8px; padding-top: 6px; border-top: 1px solid #2c2d30; color: #cfe3ff; }
+  h3 { font-size: 15px; margin: 16px 0 4px; color: #e6e6e6; }
+  p, li { color: #d0d3d8; font-size: 14.5px; }
+  ul, ol { padding-left: 20px; margin: 6px 0; }
+  code, kbd { background: #26272a; border: 1px solid #333; border-radius: 4px; padding: 0 4px; font: 13px ui-monospace, monospace; }
+  .tip { background: #13233a; border-left: 3px solid #4a9eff; padding: 8px 10px; border-radius: 0 6px 6px 0; margin: 8px 0; font-size: 14px; }
+  .warn { background: #33270f; border-left-color: #e3b341; }
+  nav.toc { columns: 2; column-gap: 14px; font-size: 14px; margin: 10px 0; }
+  nav.toc a { display: block; color: #7cb7ff; text-decoration: none; padding: 3px 0; break-inside: avoid; }
+  #search { width: 100%; padding: 9px 10px; background: #111; color: #eee; border: 1px solid #333; border-radius: 8px; font-size: 15px; }
+  section.hide { display: none; }
+  table { border-collapse: collapse; font-size: 13.5px; margin: 6px 0; }
+  td, th { border: 1px solid #333; padding: 4px 8px; text-align: left; vertical-align: top; }
+  th { background: #222; }
+  #nores { display: none; color: #9aa; padding: 20px 0; }
+</style>
+</head>
+<body>
+<div class="bar top">
+  <button onclick="Fm.close()">✕</button>
+  <input id="search" placeholder="Search the guide…" oninput="filter(this.value)">
+</div>
+<main>
+<header class="hero">
+  <img src="../shared/icon.png" alt="">
+  <h1>Firmament</h1>
+  <p>A web developer's toolkit in a browser: build, inspect, test and ship from your phone.</p>
+</header>
+
+<nav class="toc" id="toc"></nav>
+<div id="nores">Nothing matches that search.</div>
+
+<section id="start" data-title="Getting started">
+<h2>Getting started</h2>
+<p>Firmament is a full desktop-class browser plus the tools a web developer reaches for every day: view and edit any page's source, pretend to be any screen, run PHP and MySQL locally, work with databases, and upload to your server.</p>
+<ul>
+  <li><b>⋮ menu</b> (top right): everything lives here. <b>Developer</b> holds the tools.</li>
+  <li><b>?</b> on any tool screen opens this guide at the right section.</li>
+  <li>Tabs sit along the top. <code>+</code> opens a tab with the same login, and <code>+🔒</code> opens a tab with its <em>own</em> separate login.</li>
+</ul>
+<div class="tip">Quick tour: open a site, then try <b>⋮ → Fake screen → 15″ 2K laptop</b>, then <b>⋮ → Developer → View / edit source</b>.</div>
+</section>
+
+<section id="tabs" data-title="Tabs and separate logins">
+<h2>Tabs and separate logins</h2>
+<p>Each tab belongs to a <b>login session</b>, shown as <code>[1]</code>, <code>[2]</code>… on the tab. Tabs in the same session share cookies, so they're logged in as the same person. Tabs in different sessions are completely separate browsers, so you can be logged into two accounts on the same site side by side.</p>
+<ul>
+  <li><code>+</code>: a new tab in the current tab's session.</li>
+  <li><code>+🔒</code>: a new tab with a brand-new session.</li>
+  <li>Long-press a link → <b>Open in new tab (separate login)</b>.</li>
+  <li>Tab badges: 🦊 Firefox engine · 🖥 fake screen on · 🤖 Claude is using this tab.</li>
+</ul>
+<p>Tabs, their sessions and their settings come back when you reopen the app.</p>
+<div class="tip">Separate sessions need Android System WebView 123 or newer. Update it from the Play Store if new sessions share logins.</div>
+</section>
+
+<section id="engines" data-title="Rendering engines and browser identity">
+<h2>Rendering engines and browser identity</h2>
+<p><b>⋮ → Engine / browser</b> picks two things for the tab:</p>
+<table>
+<tr><th>Choice</th><th>Engine</th><th>What sites see</th></tr>
+<tr><td>Chrome / Edge / Brave / Vivaldi</td><td>Blink (Chromium)</td><td>That browser on Windows</td></tr>
+<tr><td>Firefox</td><td>Gecko</td><td>Firefox on Windows</td></tr>
+<tr><td>Phone default</td><td>Blink or Gecko</td><td>A normal Android phone</td></tr>
+</table>
+<p>Chrome, Edge, Brave and Vivaldi all use the same engine (Blink); only the identity changes. Firefox is a genuinely different engine, good for checking that a site works in both.</p>
+<p>Switching engine keeps the tab's address but not its logins: each engine keeps its own cookies.</p>
+<p><b>⋮ → Open in installed browser</b> hands the page to a real browser on your phone.</p>
+<div class="tip warn">Some tools only work on Blink tabs for now: the element picker, raw source capture, Precise mode, and the Claude connector.</div>
+</section>
+
+<section id="screens" data-title="Fake screens (screen size and resolution)">
+<h2>Fake screens (screen size and resolution)</h2>
+<p><b>⋮ → Fake screen</b> makes the page believe it's on a different monitor, such as a 15″ 2K laptop or a 27″ 4K monitor. You can also choose <b>Custom…</b> and enter the panel's pixels plus the operating system's scaling. A 2560×1440 panel at 125% scaling behaves like a 2048×1152 screen, exactly as it would on Windows.</p>
+<h3>Scaled vs Scrolled</h3>
+<ul>
+  <li><b>Scaled:</b> the whole "monitor" is shrunk to fit your phone, framed to the monitor's shape, so you see the entire desktop layout at once. Pinch to zoom in.</li>
+  <li><b>Scrolled:</b> the page is shown at 100%, and you pan around the large desktop page like a real screen.</li>
+</ul>
+<h3>What gets faked</h3>
+<p>The layout width (so CSS media queries switch to desktop), <code>screen.width/height</code>, <code>devicePixelRatio</code>, touch support (none), pointer and hover queries in <code>matchMedia</code>, and the browser identity (Windows desktop).</p>
+<h3>Precise mode</h3>
+<p><b>⋮ → Precise mode</b> (Blink tabs) connects to the engine's own developer tools. That gives you:</p>
+<ul>
+  <li>engine-level screen emulation</li>
+  <li>source captured exactly as the server sent it</li>
+  <li>live stylesheet replacement</li>
+  <li>pinned overrides</li>
+</ul>
+<p>It's experimental: if it doesn't start, the tab carries on in standard mode.</p>
+<div class="tip">CSS that targets touchscreens only (<code>@media (pointer: coarse)</code> inside stylesheets) can still see the real phone.</div>
+</section>
+
+<section id="navigation" data-title="Browsing, find, reload, downloads">
+<h2>Browsing, find, reload, downloads</h2>
+<ul>
+  <li><b>Hard reload</b> (⋮, or <kbd>Ctrl+Shift+R</kbd>) fetches everything fresh, skipping the cache, <em>without</em> logging you out. Cookies and storage are untouched.</li>
+  <li><b>Find in page</b>: ⋮ → Find in page, or <kbd>Ctrl+F</kbd>.</li>
+  <li><b>Long-press</b> a link or image: open in a new tab or a separate login, open in the background, copy, share, download, or pick the element for the playground.</li>
+  <li><b>Downloads</b> go to your Downloads folder. <b>Uploads</b> (any "choose file" button on a site) open the phone's file picker.</li>
+  <li><b>Pop-ups</b> such as "Sign in with Google" open as tabs in the same session, so the login finishes properly.</li>
+  <li><b>Print</b> opens Android's print dialog, which can also save to PDF. <b>Save page</b> stores a complete <code>.mhtml</code> copy.</li>
+</ul>
+</section>
+
+<section id="source" data-title="View and edit source, live editing">
+<h2>View and edit source, live editing</h2>
+<p><b>⋮ → Developer → View / edit source</b> (or <kbd>Ctrl+U</kbd>) lists the page's files.</p>
+<ul>
+  <li><b>[RAW]</b> entries, with Precise mode on, are the exact bytes the server sent, logged for the whole session: documents, scripts, stylesheets and API responses.</li>
+  <li><b>[DOM]</b> is the live page as it is now, after scripts have run.</li>
+</ul>
+<p>Tap one to open it in the code editor (syntax colours, search, word wrap). Then:</p>
+<ul>
+  <li><b>▶ Apply live</b> changes the running page without reloading.
+    <ul>
+      <li>Stylesheets are swapped in place (Precise mode) or layered on top.</li>
+      <li>Scripts run in the page.</li>
+      <li>HTML is rewritten in place, keeping the address and your login.</li>
+    </ul>
+  </li>
+  <li><b>📌 Override</b> (Precise mode) serves your version of that file every time the page loads it, until you <b>Unpin</b> it.</li>
+  <li><b>Preview in tab</b> shows the edited HTML as if it came from the original address.</li>
+</ul>
+<h3 id="editor">The code editor</h3>
+<p><b>Copy all</b> and <b>Paste</b> use the scratchpad (below), so huge files work. <b>Open…</b>, <b>Save…</b> and <b>Share</b> use real files. For project files there's <b>💾 Save</b> and <b>Save + reload site</b>. <kbd>Ctrl+S</kbd> saves.</p>
+</section>
+
+<section id="inspector" data-title="Inspector and element picker">
+<h2>Inspector and element picker</h2>
+<p><b>⋮ → Developer → Inspect element</b> (or <kbd>F12</kbd>) opens an inspector inside the page:</p>
+<ul>
+  <li>the element tree</li>
+  <li>styles</li>
+  <li>a console</li>
+  <li>network requests</li>
+  <li>storage and cookies</li>
+  <li>snippets</li>
+</ul>
+<p>Tap the same item again to close it. It's sized to stay usable even under a fake 2K screen.</p>
+<p><b>Pick element → playground</b>: tap an element once to highlight it, then tap again to send its HTML plus every CSS rule that styles it (including <code>@media</code> rules, fonts and CSS variables) to the playground. It's great for studying how a site built something.</p>
+</section>
+
+<section id="scratchpad" data-title="Blank page and scratchpad (no clipboard limits)">
+<h2>Blank page and scratchpad (no clipboard limits)</h2>
+<p>Android's clipboard fails on large text (around 1 MB). Firmament never puts big text there:</p>
+<ul>
+  <li><b>Copy all / Copy page</b> go to the <b>scratchpad</b>, an in-app clipboard with no size limit that survives restarts. <b>⋮ → Developer → Scratchpad</b> shows it.</li>
+  <li><b>Paste</b> buttons read from the scratchpad.</li>
+  <li><b>Save… / Open… / Share</b> move text as files, which is also unlimited.</li>
+</ul>
+<p><b>⋮ → New blank page</b> opens an empty editor. Paste or open code, optionally set a pretend address (so relative links and images resolve), then <b>▶ Preview</b> it in a real tab.</p>
+</section>
+
+<section id="playground" data-title="Playground (HTML, CSS, JS, PHP, SQL)">
+<h2>Playground (HTML, CSS, JS, PHP, SQL)</h2>
+<p>A CodePen-style scratch area: <b>⋮ → Developer → Playground</b>.</p>
+<ul>
+  <li><b>HTML mode:</b> HTML, CSS and JS panes with a live preview. The preview updates as you type when <em>auto</em> is ticked.</li>
+  <li><b>PHP mode</b> (selector at top left): the main pane becomes PHP and runs on the phone's local server, with your CSS and JS still added. Forms, redirects and sessions work. It connects to MySQL at <code>127.0.0.1</code>, port <code>3307</code>, user <code>root</code>, no password, database <code>playground</code>.</li>
+  <li><b>SQL tab:</b> press <b>▶ Run SQL</b> (or <kbd>Ctrl+Enter</kbd>) to run against the <code>playground</code> database. Results appear in the console (⌨).</li>
+  <li><b>⇅</b> splits the editor and preview; <b>👁</b> shows the preview full screen; <b>⌨</b> shows the console.</li>
+  <li><b>Import files…</b> picks <code>.html .php .css .js .sql</code> files, or a <code>.zip</code> of them, and puts each in the right pane.</li>
+  <li><b>Pens…</b> saves and opens your experiments. <b>Open in tab</b> loads the result in a full browser tab, so fake screens and the inspector work on it. <b>Export…</b> saves it as one file.</li>
+</ul>
+</section>
+
+<section id="projects" data-title="Projects: local PHP + MySQL server">
+<h2>Projects: local PHP + MySQL server</h2>
+<p><b>⋮ → Developer → Projects</b> runs real websites on the phone, like XAMPP.</p>
+<h3>Get a site in</h3>
+<ul>
+  <li><b>New from .zip…</b>: pick a zip of the site. A single top folder in the zip is removed automatically.</li>
+  <li><b>New from folder…</b>: pick a folder on your phone (with all subfolders).</li>
+  <li><b>New from files…</b>: pick one or more files (for example a few <code>.php</code> files).</li>
+  <li>Inside a project's <b>Files</b>: <b>Import files…</b>, <b>Import folder…</b> and <b>Extract .zip here…</b> add to whatever folder you're in.</li>
+</ul>
+<h3>Run it</h3>
+<p><b>Open site</b> starts PHP and the database, then opens <code>http://127.0.0.1:8080</code> in a tab. A notification keeps it running, with a <b>Stop</b> button.</p>
+<ul>
+  <li><b>Pretty URLs</b> (WordPress, Laravel and similar) work: anything that isn't a real file goes to the nearest <code>index.php</code>, which is what their <code>.htaccess</code> files normally do.</li>
+  <li><b>Web root:</b> Laravel's <code>public/</code> folder is used automatically. Otherwise, open a folder in <b>Files</b> and tap <b>Use this folder as web root</b>.</li>
+  <li><b>Edit:</b> tap a file to edit it, then <b>Save + reload site</b>.</li>
+  <li><b>Logs:</b> the PHP server, PHP errors and the database. Check these first when something fails.</li>
+</ul>
+<h3>Moving a live site onto the phone</h3>
+<ol>
+  <li>Download your site files as a zip and import them with <b>New from .zip…</b>.</li>
+  <li>Export your database to a <code>.sql</code> file, then import it in <b>SQL Editor</b> (⋮ → Import .sql file).</li>
+  <li>Point the site's config at the local database: host <code>127.0.0.1</code>, port <code>3307</code>, user <code>root</code>, no password. Or create the user its config already uses (SQL Editor ⋮ → Create / update a user).</li>
+  <li>If the site stores its own address (WordPress does), open <b>Search &amp; replace URLs</b> and replace <code>https://yoursite.com</code> with <code>http://127.0.0.1:8080</code>. It's safe for WordPress's encoded data.</li>
+  <li>Tap <b>Open site</b>.</li>
+</ol>
+</section>
+
+<section id="databases" data-title="Database engines (MySQL, MariaDB, SQLite)">
+<h2>Database engines (MySQL, MariaDB, SQLite)</h2>
+<p>The <b>engine</b> picker at the top of the SQL Editor works like the browser's engine picker:</p>
+<table>
+<tr><th>Engine</th><th>What it is</th><th>Use it for</th></tr>
+<tr><td><b>Local MariaDB</b></td><td>A MySQL-compatible server running on the phone</td><td>Local PHP sites, importing your MySQL dumps</td></tr>
+<tr><td><b>Local SQLite</b></td><td>Database files, no server</td><td>Apps that use SQLite, and quick experiments</td></tr>
+<tr><td><b>Remote MySQL / MariaDB</b></td><td>Your real server (for example your web host)</td><td>Working on live data directly</td></tr>
+</table>
+<h3>Why MariaDB and not MySQL on the phone?</h3>
+<p>Oracle doesn't build MySQL for Android, but MariaDB does run there. MariaDB was created by MySQL's original developers as a drop-in replacement, and for web development it behaves the same:</p>
+<ul>
+  <li>PHP's <code>mysqli</code> and PDO connect to it unchanged.</li>
+  <li>It reads <code>mysqldump</code> files.</li>
+  <li>It speaks the same SQL for almost everything a website does.</li>
+</ul>
+<p>When you import a dump made by <b>MySQL 8</b>, Firmament automatically fixes the parts MariaDB doesn't understand:</p>
+<ul>
+  <li><code>utf8mb4_0900_*</code> collations</li>
+  <li>MySQL-8-only version comments</li>
+  <li>GTID lines</li>
+</ul>
+<p>Your data rows are never touched.</p>
+<p>To work against <b>real MySQL</b>, add your server as a <b>Remote MySQL</b> connection.</p>
+<div class="tip warn">A remote server must allow connections from your phone's IP address. Many hosts have a "Remote MySQL" page where you add it. Saved passwords are stored only in the app's private storage.</div>
+</section>
+
+<section id="sql-editor" data-title="SQL Editor">
+<h2>SQL Editor</h2>
+<p><b>⋮ → Developer → SQL Editor</b> is a phpMyAdmin-style database tool. Choose the <b>engine / connection</b> and the <b>database</b> in the second bar.</p>
+<h3>Tables tab</h3>
+<p>Tap a table to work with it:</p>
+<ul>
+  <li><b>Browse:</b> 50 rows at a time. Type a <code>WHERE</code> filter, tap a column name to sort, export the page as CSV. Tap a row to <b>edit</b>, <b>delete</b> or <b>copy it as INSERT</b>.</li>
+  <li><b>Structure:</b> columns, keys and indexes. You can add a column, copy the <code>CREATE TABLE</code>, empty the table, or drop it.</li>
+  <li><b>+ Insert row:</b> a form. Auto-numbered IDs and defaults fill themselves in. Tick NULL for empty values.</li>
+</ul>
+<h3>SQL tab</h3>
+<ul>
+  <li>It suggests table and column names as you type.</li>
+  <li><b>▶ Run all</b> runs everything. <b>Run statement</b> (or <kbd>Ctrl+Enter</kbd>) runs just the statement at the cursor, or your selection.</li>
+  <li>Several statements at once give several results. Statements that change data show how many rows they affected.</li>
+  <li><b>Open .sql…</b> and <b>Save…</b> load and save query files.</li>
+</ul>
+<h3>History tab</h3>
+<p>Your last 100 queries. Tap one to load it back.</p>
+<h3>⋮ menu</h3>
+<p>New database, import a <code>.sql</code> file (into this database or a new one), export (<code>.sql</code>, or <code>.sqlite</code> for SQLite), add a <code>.sqlite</code>/<code>.db</code> file, create users, edit a remote connection, and drop a database.</p>
+<div class="tip">Dangerous statements ask first: <code>DROP</code>, <code>TRUNCATE</code>, and <code>DELETE</code>/<code>UPDATE</code> without <code>WHERE</code>. Dropping a database makes you type its name.</div>
+<p><b>Adminer</b> (from Projects) is also included as a second, classic database tool for the local server.</p>
+</section>
+
+<section id="deploy" data-title="Deploy to a server (FTP, FTPS, SFTP)">
+<h2>Deploy to a server (FTP, FTPS, SFTP)</h2>
+<p>In <b>Projects</b>, tap <b>Deploy…</b> on a project.</p>
+<ol>
+  <li>Choose <b>+ New server…</b> and fill in the details:
+    <ul>
+      <li><b>protocol:</b> SFTP is best; FTPS is FTP with encryption; plain FTP is unencrypted.</li>
+      <li><b>server, user and password</b></li>
+      <li><b>remote folder:</b> for example <code>public_html</code> or <code>/var/www/site</code></li>
+      <li><b>local folder:</b> blank for the whole project, or for example <code>public</code></li>
+    </ul>
+  </li>
+  <li><b>Test connection</b> logs in and lists the remote folder.</li>
+  <li><b>⬆ Upload changed files</b> sends only files that are new or changed since the last upload from this profile. <b>Upload everything</b> resends all files.</li>
+</ol>
+<ul>
+  <li><b>Upload files from phone…</b> sends any files you pick straight to the remote folder, with no project needed.</li>
+  <li><b>Skip</b> lists names that are never uploaded (wildcards like <code>*.log</code> work). <b>Stop</b> cancels mid-upload.</li>
+  <li>Server profiles and passwords are stored in the app, never inside the project, so they don't end up in an exported zip.</li>
+  <li>SFTP remembers each server's identity the first time you connect and refuses to connect if it later changes, which protects against impostor servers.</li>
+</ul>
+</section>
+
+<section id="toolbox" data-title="Toolbox">
+<h2>Toolbox</h2>
+<p><b>⋮ → Developer → Toolbox</b>. Pick a tool from the list at the top.</p>
+<ul>
+  <li><b>HTTP client:</b> send GET, POST, PUT, PATCH, DELETE and other requests with headers and a body, and see the status, headers, timing and formatted response. Requests come from the app itself, so browser CORS rules don't block them.</li>
+  <li><b>JSON:</b> format, minify and validate, with error messages.</li>
+  <li><b>Base64, URL encode / decode and URL parsing, HTML entities.</b></li>
+  <li><b>JWT decoder:</b> header, payload and expiry (it doesn't verify signatures).</li>
+  <li><b>Hashes:</b> MD5, SHA-1, SHA-256, SHA-384 and SHA-512.</li>
+  <li><b>Regex tester:</b> live highlighting, groups and named groups.</li>
+  <li><b>Timestamps:</b> Unix ↔ ISO, local, UTC and MySQL format.</li>
+  <li><b>Colors:</b> HEX, RGB and HSL, plus contrast ratios.</li>
+  <li><b>UUIDs and strong passwords, text diff, case converter, CSS units, lorem ipsum.</b></li>
+</ul>
+<p>Results copy to the scratchpad, so any size works.</p>
+</section>
+
+<section id="claude" data-title="Claude connector">
+<h2>Claude connector</h2>
+<p>Lets Claude, through your normal Claude account (no API key), use Firmament the way Claude in Chrome uses Chrome. Claude can:</p>
+<ul>
+  <li>read pages, take screenshots, click, type and fill in forms</li>
+  <li>switch tabs</li>
+  <li>build and edit your local projects, run SQL and PHP, and open the site to test it</li>
+</ul>
+<h3>Setup (once)</h3>
+<ol>
+  <li>Deploy the small relay from the project's <code>relay/</code> folder to Cloudflare (free). The README has the three commands.</li>
+  <li>In Firmament: <b>⋮ → Claude connector…</b>. Enter the relay address, then <b>Turn on</b>.</li>
+  <li>On claude.ai (web or desktop), add a custom connector. The address is <code>&lt;relay&gt;/mcp</code>, with the request header <code>Authorization: Bearer &lt;secret&gt;</code>.</li>
+  <li>Chat with Claude in the Claude app. Split screen lets you watch it work.</li>
+</ol>
+<h3>Safety</h3>
+<p>Claude must be allowed on each new site. These always pop up an <b>Allow / Deny</b> on the phone:</p>
+<ul>
+  <li>signing in, submitting forms, buying, sending, deleting</li>
+  <li>pressing Enter</li>
+  <li>typing into password or card fields</li>
+  <li>SQL that changes data, and running PHP</li>
+  <li>writing to a project (asked once per project)</li>
+</ul>
+<p>Password and card values are never shown to Claude. Text on web pages is marked as untrusted, so instructions hidden in a page aren't obeyed.</p>
+</section>
+
+<section id="shortcuts" data-title="Keyboard shortcuts">
+<h2>Keyboard shortcuts</h2>
+<p>With a Bluetooth or USB keyboard:</p>
+<table>
+<tr><td><kbd>Ctrl+T</kbd> / <kbd>Ctrl+Shift+T</kbd></td><td>New tab / new tab with separate login</td></tr>
+<tr><td><kbd>Ctrl+W</kbd></td><td>Close tab</td></tr>
+<tr><td><kbd>Ctrl+Tab</kbd>, <kbd>Ctrl+1…9</kbd></td><td>Switch tabs</td></tr>
+<tr><td><kbd>Ctrl+L</kbd></td><td>Address bar</td></tr>
+<tr><td><kbd>Ctrl+R</kbd> / <kbd>Ctrl+Shift+R</kbd>, <kbd>F5</kbd></td><td>Reload / hard reload</td></tr>
+<tr><td><kbd>Ctrl+F</kbd></td><td>Find in page</td></tr>
+<tr><td><kbd>Ctrl+U</kbd></td><td>View source</td></tr>
+<tr><td><kbd>F12</kbd></td><td>Inspector</td></tr>
+<tr><td><kbd>Ctrl+P</kbd> / <kbd>Ctrl+S</kbd></td><td>Print / save page</td></tr>
+<tr><td><kbd>Alt+←</kbd> / <kbd>Alt+→</kbd></td><td>Back / forward</td></tr>
+<tr><td><kbd>Ctrl+Enter</kbd></td><td>Run (playground, SQL)</td></tr>
+</table>
+</section>
+
+<section id="troubleshooting" data-title="Troubleshooting">
+<h2>Troubleshooting</h2>
+<h3>The local server won't start</h3>
+<p>Open <b>Projects → Logs</b> and check <b>MariaDB</b> and <b>DB setup</b>. If the database's first setup failed, deleting the app's data resets it. Builds from Android Studio don't include PHP and MySQL; install the release APK from GitHub.</p>
+<h3>Imported site shows "Error establishing a database connection"</h3>
+<p>Its config names a database user that doesn't exist on the phone. Create that user in <b>SQL Editor → ⋮ → Create / update a user</b>, or change the config to <code>root</code> with no password.</p>
+<h3>Site redirects to the live domain</h3>
+<p>Run <b>Search &amp; replace URLs</b> (Projects) from your live address to <code>http://127.0.0.1:8080</code>.</p>
+<h3>A remote MySQL connection fails</h3>
+<p>Check the host and port (usually 3306), and that your host allows remote connections from your current IP. Try toggling SSL.</p>
+<h3>Fake screen doesn't zoom out all the way</h3>
+<p>Pinch out, switch to <b>Scrolled</b>, or turn on <b>Precise mode</b>.</p>
+<h3>Two "separate" tabs are logged into the same account</h3>
+<p>Update Android System WebView from the Play Store (version 123 or newer is needed).</p>
+</section>
+
+<section id="privacy" data-title="Privacy and security">
+<h2>Privacy and security</h2>
+<ul>
+  <li>Everything you build and every database stays on the phone unless you deploy or export it.</li>
+  <li>The local server only listens on the phone itself (<code>127.0.0.1</code>). Other devices on your Wi-Fi can't reach it.</li>
+  <li>Saved database and server passwords live in the app's private storage.</li>
+  <li>Precise mode turns on WebView debugging, which lets a computer connected with USB debugging inspect pages. Other apps can't use it.</li>
+  <li>The Claude connector only works while you've turned it on, and shows a notification with <b>Stop</b> the whole time.</li>
+</ul>
+</section>
+</main>
+
+<script>
+  var secs = Array.prototype.slice.call(document.querySelectorAll('section'));
+  var toc = document.getElementById('toc');
+  secs.forEach(function (s) { var a = document.createElement('a'); a.href = '#' + s.id; a.textContent = s.dataset.title; toc.appendChild(a); });
+  function filter(q) {
+    q = q.trim().toLowerCase(); var shown = 0;
+    secs.forEach(function (s) { var hit = !q || s.textContent.toLowerCase().indexOf(q) >= 0; s.classList.toggle('hide', !hit); if (hit) shown++; });
+    toc.style.display = q ? 'none' : ''; document.querySelector('.hero').style.display = q ? 'none' : '';
+    document.getElementById('nores').style.display = shown ? 'none' : 'block';
+  }
+  function jump() { var id = location.hash.slice(1); var t = id && document.getElementById(id); if (t) setTimeout(function () { t.scrollIntoView(); }, 50); }
+  window.addEventListener('hashchange', jump); jump();
+  window.onAppBack = function () { return 'close'; };
+</script>
+</body>
+</html>

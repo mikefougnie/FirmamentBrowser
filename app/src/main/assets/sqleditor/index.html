@@ -51,10 +51,26 @@
 <div id="busy"></div>
 <div class="bar">
   <button onclick="Fm.close()">✕</button>
-  <b>SQL Editor</b>
-  <span class="dot" id="dbDot" title="Database server"></span>
-  <select id="db" class="in" style="flex:1;min-width:0" onchange="selectDb(this.value)"></select>
+  <b style="flex:1">SQL Editor</b>
+  <span class="dot" id="dbDot" title="Connected"></span>
+  <button onclick="Fm.help('sql-editor')" title="Help">?</button>
   <button onclick="openMenu()">⋮</button>
+</div>
+<div class="bar">
+  <select id="conn" class="in" style="flex:1;min-width:0" title="Database engine / connection" onchange="selectConn(this.value)"></select>
+  <select id="db" class="in" style="flex:1;min-width:0" title="Database" onchange="selectDb(this.value)"></select>
+</div>
+<div id="connForm" style="display:none" class="pad">
+  <div class="card" style="background:#202124;border:1px solid #2c2d30;border-radius:10px;padding:10px">
+    <b>Remote MySQL / MariaDB server</b>
+    <div class="muted" style="margin:4px 0 8px">For example your web host's database. The server must accept remote connections from your phone's IP (many hosts have a "Remote MySQL" setting).</div>
+    <input class="in" id="cfName" placeholder="Name (e.g. My host)" style="width:100%;margin:3px 0">
+    <div class="row"><input class="in" id="cfHost" placeholder="Host (e.g. mysql.example.com)"><input class="in" id="cfPort" placeholder="3306" style="max-width:90px"></div>
+    <div class="row"><input class="in" id="cfUser" placeholder="User"><input class="in" id="cfPass" type="password" placeholder="Password"></div>
+    <input class="in" id="cfDb" placeholder="Default database (optional)" style="width:100%;margin:3px 0">
+    <label style="display:block;margin:6px 0"><input type="checkbox" id="cfSsl"> Use SSL/TLS</label>
+    <div class="row"><button class="go" onclick="saveConn()">Test &amp; save</button><button onclick="hideConnForm()">Cancel</button><button id="cfDel" class="danger" onclick="delConn()">Delete</button></div>
+  </div>
 </div>
 <div class="tabs" id="tabs">
   <button data-t="tables" class="on">Tables</button>
@@ -62,20 +78,12 @@
   <button data-t="history">History</button>
 </div>
 <div id="view"></div>
-<div id="menu" onclick="if(event.target===this)this.classList.remove('on')"><div>
-  <button onclick="closeMenu();newDb()">New database…</button>
-  <button onclick="closeMenu();importSql()">Import .sql into this database…</button>
-  <button onclick="closeMenu();importSql(true)">Import .sql into a new database…</button>
-  <button onclick="closeMenu();exportSql()">Export this database (.sql)…</button>
-  <button onclick="closeMenu();newUser()">Create / update a user…</button>
-  <button onclick="closeMenu();dropDb()">Drop this database…</button>
-  <button onclick="closeMenu();refreshAll()">Refresh</button>
-</div></div>
+<div id="menu" onclick="if(event.target===this)this.classList.remove('on')"><div id="menuItems"></div></div>
 
 <script src="../shared/cm.js"></script>
 <script>
 // ---------------- plumbing ----------------
-var cbs = {}, seq = 0, state = { db: '', tab: 'tables', table: null, page: 0, sort: null, desc: false, where: '' };
+var cbs = {}, seq = 0, state = { conn: localStorage.getItem('fm.sql.conn') || 'local', driver: 'local', db: '', tab: 'tables', table: null, page: 0, sort: null, desc: false, where: '' };
 var PAGE = 50, sqlEd = null;
 function call(fn, args) {
   return new Promise(function (resolve, reject) {
@@ -91,41 +99,24 @@ var busyN = 0; function busy(d) { busyN = Math.max(0, busyN + d); document.getEl
 function el(tag, attrs, text) { var e = document.createElement(tag); for (var k in attrs || {}) { if (k === 'style') e.style.cssText = attrs[k]; else e[k] = attrs[k]; } if (text != null) e.textContent = text; return e; }
 function btn(label, fn, cls) { return el('button', { onclick: fn, className: cls || '' }, label); }
 function view() { var v = document.getElementById('view'); v.innerHTML = ''; return v; }
-function q(id) { return '`' + String(id).replace(/`/g, '``') + '`'; }
+function q(id) { return LITE() ? '"' + String(id).replace(/"/g, '""') + '"' : '`' + String(id).replace(/`/g, '``') + '`'; }
 function lit(v) {
   if (v === null || v === undefined) return 'NULL';
+  if (LITE()) return "'" + String(v).replace(/'/g, "''") + "'";
   return "'" + String(v).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\0/g, '\\0').replace(/\n/g, '\\n').replace(/\r/g, '\\r') + "'";
 }
 
-/** Run SQL; resolves to [{statement, columns, rows}] with null for SQL NULL, or throws with MariaDB's error. */
+/** Run SQL on the current connection; resolves to [{columns, rows, affected, insertId}] (null = SQL NULL). */
 function sql(text, db) {
-  return call('queryXml', [db === undefined ? state.db : db, text]).then(parseXml);
-}
-function parseXml(out) {
-  out = out || '';
-  var err = out.match(/^ERROR [\s\S]*$/m);
-  var sets = [];
-  out.split(/<\?xml[^>]*\?>/).forEach(function (chunk) {
-    if (chunk.indexOf('<resultset') < 0) return;
-    var x = chunk.slice(chunk.indexOf('<resultset'));
-    var end = x.lastIndexOf('</resultset>');
-    if (end >= 0) x = x.slice(0, end + 12); else x = x.replace(/<resultset([^>]*)\/?>\s*$/, '<resultset$1></resultset>');
-    var doc = new DOMParser().parseFromString(x, 'application/xml');
-    var rs = doc.documentElement; if (!rs || rs.nodeName !== 'resultset') return;
-    var cols = [], rows = [];
-    Array.prototype.forEach.call(rs.getElementsByTagName('row'), function (r, i) {
-      var row = [];
-      Array.prototype.forEach.call(r.getElementsByTagName('field'), function (f, j) {
-        if (i === 0) cols.push(f.getAttribute('name'));
-        row.push(f.getAttribute('xsi:nil') === 'true' ? null : f.textContent);
-      });
-      rows.push(row);
-    });
-    sets.push({ statement: rs.getAttribute('statement') || '', columns: cols, rows: rows });
+  return call('dbRun', [state.conn, db === undefined ? state.db : db, text]).then(function (out) {
+    var r; try { r = JSON.parse(out); } catch (e) { throw new Error('Bad response: ' + String(out).slice(0, 300)); }
+    if (r.server) state.server = r.server;
+    if (r.error) { var e = new Error(r.error); e.sets = r.sets || []; throw e; }
+    r.sets.ms = r.ms; r.sets.truncated = r.truncated;
+    return r.sets;
   });
-  if (err) { var e = new Error(err[0].trim()); e.sets = sets; throw e; }
-  return sets;
 }
+var LITE = function () { return state.driver === 'sqlite'; };
 function fail(e) { var v = document.getElementById('view'); var d = el('div', { className: 'err' }, e.message || String(e)); v.insertBefore(d, v.firstChild); }
 
 // ---------------- grid ----------------
@@ -151,61 +142,143 @@ function csv(set) {
   return [set.columns.map(c).join(',')].concat(set.rows.map(function (r) { return r.map(c).join(','); })).join('\n');
 }
 
+// ---------------- engines / connections ----------------
+var conns = [];
+function loadConns() {
+  conns = JSON.parse(Fm.connections());
+  var sel = document.getElementById('conn'); sel.innerHTML = '';
+  conns.forEach(function (c) { sel.appendChild(el('option', { value: c.id }, c.name)); });
+  sel.appendChild(el('option', { value: '__new' }, '+ Add remote MySQL server…'));
+  if (!conns.some(function (c) { return c.id === state.conn; })) state.conn = localStorage.getItem('fm.sql.conn') || 'local';
+  if (!conns.some(function (c) { return c.id === state.conn; })) state.conn = 'local';
+  sel.value = state.conn;
+  state.driver = conns.filter(function (c) { return c.id === state.conn; })[0].driver;
+}
+function selectConn(id) {
+  if (id === '__new') { document.getElementById('conn').value = state.conn; return showConnForm(null); }
+  state.conn = id; localStorage.setItem('fm.sql.conn', id);
+  state.driver = conns.filter(function (c) { return c.id === id; })[0].driver;
+  state.db = localStorage.getItem('fm.sql.db.' + id) || ''; state.table = null; state.schema = null;
+  if (state.driver === 'mysql') { var c = conns.filter(function (x) { return x.id === id; })[0]; }
+  refreshAll();
+}
+function showConnForm(c) {
+  var f = document.getElementById('connForm'); f.style.display = 'block'; f.dataset.id = c ? c.id : '';
+  document.getElementById('cfName').value = c ? c.name : ''; document.getElementById('cfHost').value = c ? c.host : '';
+  document.getElementById('cfPort').value = c ? (c.port || '') : ''; document.getElementById('cfUser').value = c ? c.user : '';
+  document.getElementById('cfPass').value = ''; document.getElementById('cfPass').placeholder = c && c.hasPassword ? 'Password (unchanged)' : 'Password';
+  document.getElementById('cfDb').value = c ? (c.database || '') : ''; document.getElementById('cfSsl').checked = !!(c && c.ssl);
+  document.getElementById('cfDel').style.display = c ? '' : 'none';
+}
+function hideConnForm() { document.getElementById('connForm').style.display = 'none'; }
+function saveConn() {
+  var f = document.getElementById('connForm');
+  var c = { id: f.dataset.id, name: document.getElementById('cfName').value || document.getElementById('cfHost').value,
+    host: document.getElementById('cfHost').value.trim(), port: +document.getElementById('cfPort').value || 3306,
+    user: document.getElementById('cfUser').value, password: document.getElementById('cfPass').value,
+    database: document.getElementById('cfDb').value.trim(), ssl: document.getElementById('cfSsl').checked };
+  if (!c.host || !c.user) return alert('Host and user are required');
+  var id = Fm.saveConnection(JSON.stringify(c)), prev = state.conn;
+  state.conn = id; state.driver = 'mysql';
+  sql('SELECT VERSION()', c.database).then(function (s) {
+    Fm.toastMsg('Connected: ' + (s[0] ? s[0].rows[0][0] : 'OK')); hideConnForm(); selectConnAfterSave(id);
+  }).catch(function (e) { state.conn = prev; alert('Saved, but the connection test failed:\n' + e.message); loadConns(); });
+}
+function selectConnAfterSave(id) { loadConns(); document.getElementById('conn').value = id; selectConn(id); }
+function delConn() {
+  var id = document.getElementById('connForm').dataset.id;
+  if (!id || !confirm('Delete this saved connection?')) return;
+  Fm.deleteConnection(id); hideConnForm(); state.conn = 'local'; loadConns(); refreshAll();
+}
+function editConn() { var c = conns.filter(function (x) { return x.id === state.conn; })[0]; if (c && c.driver === 'mysql') showConnForm(c); }
+
 // ---------------- databases ----------------
-function refreshAll() {
-  var st = JSON.parse(Fm.status());
-  document.getElementById('dbDot').classList.toggle('on', st.db);
-  var start = st.db ? Promise.resolve() : call('startDb', []);
-  return start.then(function () {
-    document.getElementById('dbDot').classList.add('on');
-    return sql('SHOW DATABASES', '');
-  }).then(function (sets) {
+function listDbs() {
+  if (LITE()) return Promise.resolve(JSON.parse(Fm.sqliteList()));
+  return sql('SHOW DATABASES', '').then(function (sets) {
     var hide = { information_schema: 1, performance_schema: 1, sys: 1, mysql: 1 };
-    var dbs = (sets[0] ? sets[0].rows : []).map(function (r) { return r[0]; }).filter(function (d) { return !hide[d]; });
+    return (sets[0] ? sets[0].rows : []).map(function (r) { return r[0]; }).filter(function (d) { return !hide[d]; });
+  });
+}
+function refreshAll() {
+  loadConns();
+  var dot = document.getElementById('dbDot'); dot.classList.remove('on');
+  var start = state.driver === 'local' && !JSON.parse(Fm.status()).db ? call('startDb', []) : Promise.resolve();
+  return start.then(listDbs).then(function (dbs) {
+    dot.classList.add('on');
     var sel = document.getElementById('db'); sel.innerHTML = '';
-    sel.appendChild(el('option', { value: '' }, dbs.length ? '— choose a database —' : '(no databases yet)'));
+    sel.appendChild(el('option', { value: '' }, dbs.length ? '— database —' : '(no databases yet)'));
     dbs.forEach(function (d) { sel.appendChild(el('option', { value: d }, d)); });
-    var keep = state.db || localStorage.getItem('fm.sql.db') || '';
+    var keep = state.db || localStorage.getItem('fm.sql.db.' + state.conn) || '';
     if (dbs.indexOf(keep) < 0) keep = dbs[0] || '';
     sel.value = keep; return selectDb(keep, true);
   }).catch(function (e) { view(); fail(e); });
 }
 function selectDb(d, keepTab) {
-  state.db = d; state.table = null; localStorage.setItem('fm.sql.db', d);
+  state.db = d; state.table = null; localStorage.setItem('fm.sql.db.' + state.conn, d);
   loadSchema();
   return show(keepTab ? state.tab : 'tables');
 }
 function loadSchema() {
   if (!state.db) return;
-  sql("SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=" + lit(state.db) + " ORDER BY TABLE_NAME, ORDINAL_POSITION", '')
-    .then(function (sets) {
-      var schema = {}; (sets[0] ? sets[0].rows : []).forEach(function (r) { (schema[r[0]] = schema[r[0]] || []).push(r[1]); });
-      state.schema = schema; if (sqlEd) sqlEd.setSchema(schema);
-    }).catch(function () {});
+  var qs = LITE()
+    ? "SELECT m.name, p.name FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type IN ('table','view') ORDER BY m.name, p.cid"
+    : "SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=" + lit(state.db) + " ORDER BY TABLE_NAME, ORDINAL_POSITION";
+  sql(qs).then(function (sets) {
+    var schema = {}; (sets[0] ? sets[0].rows : []).forEach(function (r) { (schema[r[0]] = schema[r[0]] || []).push(r[1]); });
+    state.schema = schema; if (sqlEd) sqlEd.setSchema(schema);
+  }).catch(function () {});
 }
 function newDb() {
-  var n = prompt('New database name'); if (!n) return;
+  var n = prompt(LITE() ? 'New SQLite database name' : 'New database name'); if (!n) return;
+  if (LITE()) { state.db = n.replace(/[^A-Za-z0-9._ -]/g, '_'); sql('PRAGMA user_version').then(function () { refreshAll(); Fm.toastMsg('Created ' + state.db); }).catch(fail); return; }
   sql('CREATE DATABASE ' + q(n) + ' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci', '').then(function () { state.db = n; refreshAll(); Fm.toastMsg('Created ' + n); }).catch(fail);
 }
 function dropDb() {
   if (!state.db) return;
   var n = prompt('This deletes the database “' + state.db + '” and all its tables.\nType its name to confirm:');
   if (n !== state.db) return;
+  if (LITE()) { Fm.sqliteDelete(n); state.db = ''; refreshAll(); return; }
   sql('DROP DATABASE ' + q(n), '').then(function () { state.db = ''; refreshAll(); Fm.toastMsg('Dropped ' + n); }).catch(fail);
 }
 function importSql(fresh) {
-  var target = state.db;
-  if (fresh || !target) { target = prompt('Import into new database named (blank = use the file name):', ''); if (target === null) return; }
-  call('importSql', [target]).then(function (msg) { Fm.toastMsg(msg); state.db = target || state.db; refreshAll(); }).catch(function (e) { alert(e.message); });
+  if (state.driver === 'local') {
+    var target = state.db;
+    if (fresh || !target) { target = prompt('Import into new database named (blank = use the file name):', ''); if (target === null) return; }
+    return call('importSql', [target]).then(function (msg) { Fm.toastMsg(msg, true); if (target) state.db = target; refreshAll(); }).catch(function (e) { alert(e.message); });
+  }
+  if (fresh || !state.db) { var n = prompt('Database to import into:', state.db || ''); if (!n) return; state.db = n; if (!LITE()) return sql('CREATE DATABASE IF NOT EXISTS ' + q(n), '').then(function () { importSql(false); }).catch(fail); }
+  call('dbRunFile', [state.conn, state.db]).then(function (out) {
+    var r = JSON.parse(out); if (r.error) alert('Import stopped:\n' + r.error); else Fm.toastMsg('Imported (' + r.sets.length + ' statements)');
+    refreshAll();
+  }).catch(function (e) { alert(e.message); });
 }
-function exportSql() { if (!state.db) return alert('Choose a database first'); call('exportSql', [state.db]).then(function (m) { Fm.toastMsg(m); }).catch(function (e) { alert(e.message); }); }
+function exportDb() {
+  if (!state.db) return alert('Choose a database first');
+  if (LITE()) return call('sqliteExport', [state.db]).then(function (m) { Fm.toastMsg(m); }).catch(function (e) { alert(e.message); });
+  call('exportSql', [state.db]).then(function (m) { Fm.toastMsg(m); }).catch(function (e) { alert(e.message); });
+}
+function importSqliteFile() { call('sqliteImport', []).then(function (n) { state.db = n; refreshAll(); Fm.toastMsg('Added ' + n); }).catch(function (e) { alert(e.message); }); }
 function newUser() {
   var u = prompt('User name'); if (!u) return;
   var p = prompt('Password for ' + u, ''); if (p === null) return;
   var d = prompt('Give full access to database:', state.db || ''); if (!d) return;
   call('createUser', [u, p, d]).then(function (m) { Fm.toastMsg(m); }).catch(function (e) { alert(e.message); });
 }
-function openMenu() { document.getElementById('menu').classList.add('on'); }
+function openMenu() {
+  var m = document.getElementById('menuItems'); m.innerHTML = '';
+  function item(label, fn) { m.appendChild(btn(label, function () { closeMenu(); fn(); })); }
+  item(LITE() ? 'New SQLite database…' : 'New database…', newDb);
+  if (LITE()) item('Add a .sqlite / .db file…', importSqliteFile);
+  item('Import .sql file into this database…', function () { importSql(false); });
+  item('Import .sql file into a new database…', function () { importSql(true); });
+  if (state.driver !== 'mysql') item(LITE() ? 'Export this database (.sqlite)…' : 'Export this database (.sql)…', exportDb);
+  if (state.driver === 'local') item('Create / update a user…', newUser);
+  if (state.driver === 'mysql') item('Edit this connection…', editConn);
+  item('Drop this database…', dropDb);
+  item('Refresh', refreshAll);
+  document.getElementById('menu').classList.add('on');
+}
 function closeMenu() { document.getElementById('menu').classList.remove('on'); }
 
 // ---------------- tabs ----------------
@@ -225,14 +298,17 @@ function tablesView() {
   head.appendChild(btn('+ New table', newTable, 'go'));
   head.appendChild(btn('Run SQL', function () { show('sql'); }));
   v.appendChild(head);
-  return sql("SELECT TABLE_NAME, TABLE_ROWS, ROUND((DATA_LENGTH+INDEX_LENGTH)/1024) AS kb, ENGINE, TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA=" + lit(state.db) + " ORDER BY TABLE_NAME", '')
+  var tq = LITE()
+    ? "SELECT name, NULL, NULL, NULL, upper(type) FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name"
+    : "SELECT TABLE_NAME, TABLE_ROWS, ROUND((DATA_LENGTH+INDEX_LENGTH)/1024) AS kb, ENGINE, TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA=" + lit(state.db) + " ORDER BY TABLE_NAME";
+  return sql(tq, LITE() ? undefined : '')
     .then(function (sets) {
       var list = el('div', { className: 'list' }), rows = sets[0] ? sets[0].rows : [];
       if (!rows.length) list.appendChild(el('div', { className: 'pad muted' }, 'No tables yet.'));
       rows.forEach(function (r) {
         var it = el('div', { className: 'item' });
         it.appendChild(el('b', {}, (r[4] === 'VIEW' ? '👁 ' : '▦ ') + r[0]));
-        it.appendChild(el('span', { className: 'muted' }, (r[1] === null ? '' : '~' + r[1] + ' rows · ') + (r[2] || 0) + ' KB'));
+        if (!LITE()) it.appendChild(el('span', { className: 'muted' }, (r[1] === null ? '' : '~' + r[1] + ' rows · ') + (r[2] || 0) + ' KB'));
         it.onclick = function () { state.table = r[0]; state.page = 0; state.sort = null; state.where = ''; tableView(r[0], 'browse'); };
         list.appendChild(it);
       });
@@ -242,6 +318,13 @@ function tablesView() {
 
 // ---------------- one table ----------------
 function columnsOf(t) {
+  if (LITE()) return sql('PRAGMA table_info(' + q(t) + ')').then(function (s) {
+    var set = s[0], pkCount = set.rows.filter(function (r) { return +r[5] > 0; }).length;
+    return set.rows.map(function (r) {
+      var intPk = +r[5] > 0 && pkCount === 1 && /^integer$/i.test(r[2]);
+      return { name: r[1], type: r[2] || 'ANY', nullable: r[3] === '0' && +r[5] === 0, key: +r[5] > 0 ? 'PRI' : '', def: r[4], extra: intPk ? 'auto_increment' : '', comment: '' };
+    });
+  });
   return sql('SHOW FULL COLUMNS FROM ' + q(t)).then(function (s) {
     var set = s[0], idx = function (n) { return set.columns.indexOf(n); };
     return set.rows.map(function (r) {
@@ -322,7 +405,7 @@ function rowForm(t, row, body) {
           if (nv !== row[c.name]) sets.push(q(c.name) + '=' + lit(nv));
         });
         if (!sets.length) { Fm.toastMsg('Nothing changed'); return; }
-        stmt = 'UPDATE ' + q(t) + ' SET ' + sets.join(', ') + ' WHERE ' + matchRow(cols, row) + ' LIMIT 1';
+        stmt = 'UPDATE ' + q(t) + ' SET ' + sets.join(', ') + ' WHERE ' + matchRow(cols, row) + (LITE() ? '' : ' LIMIT 1');
       } else {
         var names = [], vals = [];
         cols.forEach(function (c) {
@@ -333,14 +416,14 @@ function rowForm(t, row, body) {
         });
         stmt = 'INSERT INTO ' + q(t) + ' (' + names.join(', ') + ') VALUES (' + vals.join(', ') + ')';
       }
-      sql(stmt + '; SELECT ROW_COUNT()').then(function (s) {
-        Fm.toastMsg((row ? 'Updated ' : 'Inserted ') + (s[0] ? s[0].rows[0][0] : '?') + ' row(s)');
+      sql(stmt).then(function (s) {
+        Fm.toastMsg((row ? 'Updated ' : 'Inserted ') + (s[0] && s[0].affected != null ? s[0].affected : '?') + ' row(s)');
         remember(stmt); tableView(t, 'browse');
       }).catch(fail);
     }, 'go'));
     if (row) acts.appendChild(btn('Delete row', function () {
       if (!confirm('Delete this row?')) return;
-      var stmt = 'DELETE FROM ' + q(t) + ' WHERE ' + matchRow(cols, row) + ' LIMIT 1';
+      var stmt = 'DELETE FROM ' + q(t) + ' WHERE ' + matchRow(cols, row) + (LITE() ? '' : ' LIMIT 1');
       sql(stmt).then(function () { Fm.toastMsg('Deleted'); remember(stmt); tableView(t, 'browse'); }).catch(fail);
     }, 'danger'));
     if (row) acts.appendChild(btn('Copy as INSERT', function () {
@@ -355,7 +438,10 @@ function matchRow(cols, row) {
   return use.map(function (c) { return row[c.name] === null ? q(c.name) + ' IS NULL' : q(c.name) + '=' + lit(row[c.name]); }).join(' AND ');
 }
 function structure(t, body) {
-  return Promise.all([columnsOf(t), sql('SHOW INDEX FROM ' + q(t) + '; SHOW CREATE TABLE ' + q(t))]).then(function (res) {
+  var meta = LITE()
+    ? sql("SELECT il.name AS Key_name, ii.name AS Column_name, CASE il.\"unique\" WHEN 1 THEN '0' ELSE '1' END AS Non_unique FROM pragma_index_list(" + lit(t) + ") il JOIN pragma_index_info(il.name) ii; SELECT name, sql FROM sqlite_master WHERE name=" + lit(t))
+    : sql('SHOW INDEX FROM ' + q(t) + '; SHOW CREATE TABLE ' + q(t));
+  return Promise.all([columnsOf(t), meta]).then(function (res) {
     var cols = res[0];
     body.appendChild(grid({ columns: ['Column', 'Type', 'Null', 'Key', 'Default', 'Extra'],
       rows: cols.map(function (c) { return [c.name, c.type, c.nullable ? 'YES' : 'NO', c.key, c.def, c.extra]; }) }));
@@ -370,9 +456,9 @@ function structure(t, body) {
       var d = prompt('Column definition, e.g.\nemail VARCHAR(255) NOT NULL DEFAULT \'\''); if (!d) return;
       runAndReturn('ALTER TABLE ' + q(t) + ' ADD COLUMN ' + d, function () { tableView(t, 'structure'); });
     }));
-    acts.appendChild(btn('Edit in SQL', function () { show('sql'); sqlEd.set('ALTER TABLE ' + q(t) + '\n  ADD COLUMN new_col VARCHAR(255) NULL;\n\n/* Current definition:\n' + create + '\n*/'); }));
+    acts.appendChild(btn('Edit in SQL', function () { show('sql'); sqlEd.set('ALTER TABLE ' + q(t) + '\n  ADD COLUMN new_col ' + (LITE() ? 'TEXT' : 'VARCHAR(255) NULL') + ';\n\n/* Current definition:\n' + create + '\n*/'); }));
     acts.appendChild(btn('Copy CREATE', function () { Fm.scratchSet(create + ';'); }));
-    acts.appendChild(btn('Empty table', function () { if (confirm('Delete ALL rows from ' + t + '?')) runAndReturn('TRUNCATE TABLE ' + q(t), function () { tableView(t, 'browse'); }); }, 'danger'));
+    acts.appendChild(btn('Empty table', function () { if (confirm('Delete ALL rows from ' + t + '?')) runAndReturn((LITE() ? 'DELETE FROM ' : 'TRUNCATE TABLE ') + q(t), function () { tableView(t, 'browse'); }); }, 'danger'));
     acts.appendChild(btn('Drop table', function () { if (prompt('Type the table name to drop it:') === t) runAndReturn('DROP TABLE ' + q(t), function () { state.table = null; tablesView(); loadSchema(); }); }, 'danger'));
     body.appendChild(acts);
   }).catch(fail);
@@ -380,7 +466,9 @@ function structure(t, body) {
 function runAndReturn(stmt, then) { sql(stmt).then(function () { remember(stmt); loadSchema(); then(); }).catch(fail); }
 function newTable() {
   show('sql');
-  sqlEd.set('CREATE TABLE new_table (\n  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,\n  name VARCHAR(255) NOT NULL,\n  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;');
+  sqlEd.set(LITE()
+    ? 'CREATE TABLE new_table (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n);'
+    : 'CREATE TABLE new_table (\n  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,\n  name VARCHAR(255) NOT NULL,\n  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;');
 }
 
 // ---------------- SQL ----------------
@@ -395,6 +483,7 @@ function sqlView() {
   bar.appendChild(btn('Run statement', function () { run(true); }));
   bar.appendChild(btn('Paste', function () { var t = Fm.scratchGet(); if (t) sqlEd.insert(t); }));
   bar.appendChild(btn('Open .sql…', function () { Fm.openFile('sqlFileLoaded'); }));
+  bar.appendChild(btn('Save…', function () { Fm.saveFile('query.sql', sqlEd.get()); }));
   bar.appendChild(btn('Clear', function () { sqlEd.set(''); }));
   v.appendChild(bar);
   v.appendChild(el('div', { id: 'results', className: 'pad', style: 'padding-top:0' }));
@@ -409,14 +498,10 @@ function run(onlyStatement) {
   if (!text) return;
   var risky = /\b(drop|truncate)\b/i.test(text) || /\bdelete\s+from\b(?![\s\S]*\bwhere\b)/i.test(text) || /\bupdate\b(?![\s\S]*\bwhere\b)[\s\S]*\bset\b/i.test(text);
   if (risky && !confirm('This can delete or overwrite a lot of data. Run it?')) return;
-  var last = text.replace(/;\s*$/, '').split(/;\s*\n/).pop();
-  var reads = /^\s*(select|show|desc|describe|explain|with|values|table)\b/i.test(last);
-  var full = text.replace(/;\s*$/, '') + (reads ? '' : '; SELECT ROW_COUNT() AS `rows affected`, LAST_INSERT_ID() AS `last insert id`');
   var res = document.getElementById('results'); res.innerHTML = '';
-  var t0 = Date.now();
   remember(text);
-  sql(full).then(function (sets) {
-    res.appendChild(el('div', { className: 'ok' }, 'OK · ' + (Date.now() - t0) + ' ms' + (sets.length ? ' · ' + sets.length + ' result' + (sets.length > 1 ? 's' : '') : '')));
+  sql(text).then(function (sets) {
+    res.appendChild(el('div', { className: 'ok' }, 'OK · ' + sets.ms + ' ms · ' + sets.length + ' statement' + (sets.length === 1 ? '' : 's') + (state.server ? ' · ' + state.server : '') + (sets.truncated ? ' · results capped at 20,000 rows' : '')));
     renderSets(sets, res);
     if (/\b(create|alter|drop|rename)\b/i.test(text)) loadSchema();
   }).catch(function (e) {
@@ -427,7 +512,7 @@ function run(onlyStatement) {
 function renderSets(sets, res) {
   sets.forEach(function (s) {
     var box = el('div', { className: 'rs' });
-    box.appendChild(el('h4', {}, s.statement.replace(/\s+/g, ' ').slice(0, 120)));
+    if (!s.columns.length) { box.appendChild(el('div', { className: 'muted' }, (s.affected != null ? s.affected + ' row(s) affected' : 'Done') + (s.insertId ? ' · last insert id ' + s.insertId : ''))); res.appendChild(box); return; }
     if (!s.rows.length) box.appendChild(el('div', { className: 'muted' }, 'No rows.'));
     else {
       box.appendChild(grid(s));
@@ -445,7 +530,7 @@ function renderSets(sets, res) {
 function remember(text) {
   var h = JSON.parse(localStorage.getItem('fm.sql.history') || '[]');
   h = h.filter(function (x) { return x.sql !== text; });
-  h.unshift({ sql: text, db: state.db, at: Date.now() });
+  h.unshift({ sql: text, db: state.db, conn: state.conn, at: Date.now() });
   localStorage.setItem('fm.sql.history', JSON.stringify(h.slice(0, 100)));
 }
 function historyView() {
@@ -455,7 +540,7 @@ function historyView() {
     var it = el('div', { className: 'item', style: 'display:block' });
     it.appendChild(el('div', { className: 'muted' }, new Date(x.at).toLocaleString() + (x.db ? ' · ' + x.db : '')));
     it.appendChild(el('div', { className: 'hist' }, x.sql.length > 400 ? x.sql.slice(0, 400) + '…' : x.sql));
-    it.onclick = function () { if (x.db && x.db !== state.db) { state.db = x.db; document.getElementById('db').value = x.db; loadSchema(); } show('sql'); sqlEd.set(x.sql); };
+    it.onclick = function () { show('sql'); sqlEd.set(x.sql); };
     list.appendChild(it);
   });
   v.appendChild(list);

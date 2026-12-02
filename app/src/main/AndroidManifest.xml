@@ -19,6 +19,8 @@
 
     <application
         android:label="Firmament"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.AppCompat.DayNight.NoActionBar"
         android:hardwareAccelerated="true"
         android:largeHeap="true">
@@ -50,6 +52,11 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity android:name=".ProjectsActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".HelpActivity" android:label="Help"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize" />
+        <activity android:name=".ToolboxActivity" android:label="Toolbox"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".SqlEditorActivity"

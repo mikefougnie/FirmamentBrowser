@@ -36,6 +36,7 @@
 <div class="bar">
   <button onclick="Fm.close()">✕</button>
   <b style="flex:1">Projects</b>
+  <button onclick="Fm.help('projects')" title="Help">?</button>
   <span id="status"></span>
 </div>
 <main>
@@ -54,8 +55,10 @@
     <h2>Sites</h2>
     <div id="projects"></div>
     <div class="btns">
-      <button class="go" onclick="newProject()">+ New project</button>
-      <button onclick="importZip()">Import site .zip</button>
+      <button class="go" onclick="newProject()">+ New empty project</button>
+      <button onclick="importZip()">New from .zip…</button>
+      <button onclick="importFolder()">New from folder…</button>
+      <button onclick="importLoose()">New from files…</button>
     </div>
 
     <h2>Databases</h2>
@@ -92,11 +95,46 @@
       <button onclick="upDir()">⬆ Up</button>
       <button onclick="newPath(false)">+ File</button>
       <button onclick="newPath(true)">+ Folder</button>
+      <button onclick="pickInto('importFilesHere')">Import files…</button>
+      <button onclick="pickInto('importFolderHere')">Import folder…</button>
+      <button onclick="pickInto('importZipHere')">Extract .zip here…</button>
       <button onclick="setRoot()">Use this folder as web root</button>
       <button class="go" onclick="openSite(cur.name)">Open site</button>
     </div>
     <div class="s" id="crumb"></div>
     <div id="files"></div>
+  </section>
+
+  <section id="deployView" class="hidden">
+    <h2 id="deployTitle">Deploy</h2>
+    <div class="btns"><button onclick="backToList()">‹ Projects</button><button onclick="Fm.help('deploy')">? Help</button></div>
+    <div class="card" style="margin-top:8px">
+      <select id="dpSel" style="width:100%;margin-bottom:6px" onchange="fillProfile()"></select>
+      <div class="row" style="display:flex;gap:6px">
+        <select id="dpProto" onchange="protoChanged()"><option value="sftp">SFTP</option><option value="ftps">FTPS (FTP + TLS)</option><option value="ftp">FTP (unencrypted)</option></select>
+        <input class="in" id="dpPort" placeholder="22" style="max-width:80px">
+      </div>
+      <input class="in" id="dpName" placeholder="Profile name (e.g. Live site)">
+      <input class="in" id="dpHost" placeholder="Server (e.g. ftp.example.com)">
+      <input class="in" id="dpUser" placeholder="User name">
+      <input class="in" id="dpPass" type="password" placeholder="Password">
+      <input class="in" id="dpRemote" placeholder="Remote folder (e.g. public_html or /var/www/site)">
+      <input class="in" id="dpLocal" placeholder="Local folder in the project (blank = whole project)">
+      <input class="in" id="dpExclude" placeholder="Skip (comma separated)" value=".git, .firmament.json, node_modules, .DS_Store">
+      <div class="btns" style="margin-top:6px">
+        <button class="go" onclick="saveProfile()">Save</button>
+        <button onclick="testProfile()">Test connection</button>
+        <button onclick="delProfile()">Delete</button>
+      </div>
+    </div>
+    <div class="btns" style="margin-top:6px">
+      <button class="go" onclick="deploy(false)">⬆ Upload changed files</button>
+      <button onclick="deploy(true)">Upload everything</button>
+      <button onclick="deployPicked()">Upload files from phone…</button>
+      <button onclick="Fm.deployCancel()">Stop</button>
+    </div>
+    <progress id="dpBar" max="1" value="0" style="width:100%;margin-top:10px"></progress>
+    <pre id="dpLog"></pre>
   </section>
 
   <section id="logsView" class="hidden">
@@ -125,7 +163,7 @@
   };
   function el(tag, attrs, text) { var e = document.createElement(tag); for (var k in attrs || {}) e[k] = attrs[k]; if (text != null) e.textContent = text; return e; }
   function button(label, fn, cls) { return el('button', { onclick: fn, className: cls || '' }, label); }
-  function show(id) { ['listView', 'filesView', 'logsView'].forEach(function (v) { document.getElementById(v).classList.toggle('hidden', v !== id); }); }
+  function show(id) { ['listView', 'filesView', 'logsView', 'deployView'].forEach(function (v) { document.getElementById(v).classList.toggle('hidden', v !== id); }); }
 
   function refresh() {
     var st = JSON.parse(Fm.status());
@@ -144,6 +182,7 @@
       var b = el('div', { className: 'btns' });
       b.appendChild(button('Open site', function () { openSite(p.name); }, 'go'));
       b.appendChild(button('Files', function () { openFiles(p.name, ''); }));
+      b.appendChild(button('Deploy…', function () { openDeploy(p.name); }));
       b.appendChild(button('Export .zip', function () { call('exportZip', [p.name]); }));
       b.appendChild(button('Delete', function () { if (confirm('Delete project ' + p.name + ' and all its files?')) { Fm.remove(p.name); refresh(); } }));
       c.appendChild(b); box.appendChild(c);
@@ -153,6 +192,12 @@
 
   function newProject() { var n = prompt('Project name'); if (n) { Fm.create(n); refresh(); } }
   function importZip() { call('importZip', [], function (name) { Fm.toastMsg('Imported ' + name); }); }
+  function importFolder() { call('importFolder', [], function (m) { Fm.toastMsg('New project: ' + m); }); }
+  function importLoose() {
+    var n = prompt('Project name (blank = use the first file\'s name)', ''); if (n === null) return;
+    Fm.setNextName(n); call('importFiles', [], function (m) { Fm.toastMsg('New project: ' + m); });
+  }
+  function pickInto(fn) { call(fn, [cur.name, cur.dir], function (m) { Fm.toastMsg(m); openFiles(cur.name, cur.dir); }); }
   function openSite(name) { call('openSite', [name]); }
   function tool(t) { call('openTool', [t]); }
   function stopServer() { refresh.dbLoaded = false; call('stop', []); }
@@ -230,6 +275,49 @@
   }
   function setRoot() { Fm.setDocroot(cur.name, cur.dir); Fm.toastMsg('Web root: /' + cur.dir + ' (restart the site to apply)'); }
   function backToList() { show('listView'); refresh(); }
+
+  // ---- deploy ----
+  var dp = { project: '', list: [] };
+  function openDeploy(name) { dp.project = name; show('deployView'); document.getElementById('deployTitle').textContent = 'Deploy ' + name; loadProfiles(); }
+  function loadProfiles(selectId) {
+    dp.list = JSON.parse(Fm.deployProfiles(dp.project));
+    var sel = document.getElementById('dpSel'); sel.innerHTML = '';
+    dp.list.forEach(function (p) { sel.appendChild(el('option', { value: p.id }, p.name || p.host)); });
+    sel.appendChild(el('option', { value: '' }, '+ New server…'));
+    sel.value = selectId || (dp.list[0] ? dp.list[0].id : ''); fillProfile();
+  }
+  function fillProfile() {
+    var id = document.getElementById('dpSel').value, p = dp.list.filter(function (x) { return x.id === id; })[0] || {};
+    function v(k, d) { document.getElementById(k).value = d; }
+    v('dpProto', p.protocol || 'sftp'); v('dpPort', p.port || ''); v('dpName', p.name || ''); v('dpHost', p.host || '');
+    v('dpUser', p.user || ''); v('dpPass', ''); v('dpRemote', p.remotePath || ''); v('dpLocal', p.localPath || '');
+    v('dpExclude', p.exclude || '.git, .firmament.json, node_modules, .DS_Store');
+    document.getElementById('dpPass').placeholder = p.hasPassword ? 'Password (saved)' : 'Password';
+    protoChanged();
+  }
+  function protoChanged() { document.getElementById('dpPort').placeholder = document.getElementById('dpProto').value === 'sftp' ? '22' : '21'; }
+  function saveProfile() {
+    var g = function (k) { return document.getElementById(k).value.trim(); };
+    var proto = g('dpProto');
+    if (!g('dpHost')) return alert('Enter the server address');
+    if (proto === 'ftp' && !confirm('Plain FTP sends your password unencrypted. Use it anyway?')) return;
+    var id = Fm.deploySave(dp.project, JSON.stringify({ id: document.getElementById('dpSel').value, protocol: proto,
+      port: +g('dpPort') || (proto === 'sftp' ? 22 : 21), name: g('dpName') || g('dpHost'), host: g('dpHost'), user: g('dpUser'),
+      password: document.getElementById('dpPass').value, remotePath: g('dpRemote'), localPath: g('dpLocal'), exclude: g('dpExclude') }));
+    loadProfiles(id); Fm.toastMsg('Saved');
+    return id;
+  }
+  function currentProfile() { var id = document.getElementById('dpSel').value; if (!id) { id = saveProfile(); } return id; }
+  function delProfile() { var id = document.getElementById('dpSel').value; if (id && confirm('Delete this server profile?')) { Fm.deployDelete(dp.project, id); loadProfiles(); } }
+  function dlog(t) { document.getElementById('dpLog').textContent = t; }
+  function testProfile() { var id = currentProfile(); if (!id) return; dlog('Connecting…'); call('deployTest', [dp.project, id], dlog); }
+  window.deployProgress = function (d, t, f) { var b = document.getElementById('dpBar'); b.max = t || 1; b.value = d; if (f) dlog('Uploading ' + (d + 1) + ' of ' + t + '\n' + f); };
+  function deploy(all) {
+    var id = currentProfile(); if (!id) return;
+    if (all && !confirm('Upload every file again, overwriting what is on the server?')) return;
+    dlog('Connecting…'); call('deployRun', [dp.project, id, all], dlog);
+  }
+  function deployPicked() { var id = currentProfile(); if (!id) return; call('deployPicked', [dp.project, id], dlog); }
   function showLogs() { show('logsView'); log('php-server.log'); }
   function log(n) { document.getElementById('logText').textContent = Fm.log(n) || '(empty)\n\n' + Fm.diag(); }
 
@@ -238,6 +326,7 @@
     if (!document.getElementById('filesView').classList.contains('hidden') && cur.dir) { upDir(); return 'stay'; }
     backToList(); return 'stay';
   };
+  window.fmDoneError = null;
   refresh();
 </script>
 </body>

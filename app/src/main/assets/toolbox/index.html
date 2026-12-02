@@ -1,0 +1,240 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Toolbox</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<style>
+  body { display: flex; flex-direction: column; }
+  #main { flex: 1; overflow: auto; padding: 10px; }
+  textarea, input.in, select.in { width: 100%; background: #111; color: #ddd; border: 1px solid #333; border-radius: 6px; padding: 8px; font: 13px ui-monospace, monospace; margin: 4px 0; }
+  textarea { min-height: 110px; resize: vertical; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
+  .row input.in, .row select.in { flex: 1; min-width: 90px; width: auto; }
+  .out { white-space: pre-wrap; word-break: break-all; background: #0d0d0f; border: 1px solid #2c2d30; border-radius: 6px; padding: 8px; font: 12px ui-monospace, monospace; min-height: 40px; }
+  .err { color: #ff7b72; } .ok { color: #3fb950; } .muted { color: #8b8f96; font-size: 12px; }
+  h3 { margin: 4px 0 8px; font-size: 16px; }
+  mark { background: #6b4e16; color: #fff; }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 10px; font: 12px ui-monospace, monospace; }
+  .kv b { color: #9ab; font-weight: normal; }
+  .swatch { width: 100%; height: 60px; border-radius: 8px; border: 1px solid #333; }
+  .del { background: #4a1f1f; } .add { background: #1d3a24; }
+  .diff div { white-space: pre-wrap; font: 12px ui-monospace, monospace; padding: 0 6px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button onclick="Fm.close()">✕</button>
+  <select id="tool" class="in" style="flex:1;margin:0" onchange="show(this.value)"></select>
+  <button onclick="Fm.help('toolbox')" title="Help">?</button>
+</div>
+<div id="main"></div>
+
+<script>
+var main = document.getElementById('main');
+function $(id) { return document.getElementById(id); }
+function copy(text) { Fm.scratchSet(text); }
+var cbs = {}, seq = 0;
+function call(fn, args) { return new Promise(function (ok, bad) { var id = 'c' + (++seq); cbs[id] = [ok, bad]; Fm[fn].apply(Fm, args.concat([id])); }); }
+window.fmDone = function (id, r) { var c = cbs[id]; delete cbs[id]; if (c) (r.ok ? c[0](r.value) : c[1](new Error(r.error))); };
+function utf8b64(s) { return btoa(String.fromCharCode.apply(null, new TextEncoder().encode(s))); }
+function b64utf8(b) { var bin = atob(b.replace(/-/g, '+').replace(/_/g, '/').replace(/\s/g, '') + '==='.slice((b.length + 3) % 4)); return new TextDecoder().decode(Uint8Array.from(bin, function (c) { return c.charCodeAt(0); })); }
+
+// ---- MD5 (compact implementation; SHA-* use the browser's crypto) ----
+function md5(str) {
+  var b = new TextEncoder().encode(str), n = b.length, words = new Uint32Array(((n + 8 >> 6) + 1) * 16);
+  for (var i = 0; i < n; i++) words[i >> 2] |= b[i] << (i % 4 * 8);
+  words[n >> 2] |= 0x80 << (n % 4 * 8); words[words.length - 2] = n * 8;
+  var K = [], S = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+  for (i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) >>> 0;
+  var a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+  for (var o = 0; o < words.length; o += 16) {
+    var A = a0, B = b0, C = c0, D = d0;
+    for (i = 0; i < 64; i++) {
+      var F, g, r = i >> 4;
+      if (r === 0) { F = (B & C) | (~B & D); g = i; }
+      else if (r === 1) { F = (D & B) | (~D & C); g = (5 * i + 1) % 16; }
+      else if (r === 2) { F = B ^ C ^ D; g = (3 * i + 5) % 16; }
+      else { F = C ^ (B | ~D); g = (7 * i) % 16; }
+      F = (F + A + K[i] + words[o + g]) >>> 0;
+      A = D; D = C; C = B;
+      var sh = S[r * 4 + i % 4];
+      B = (B + ((F << sh) | (F >>> (32 - sh)))) >>> 0;
+    }
+    a0 = (a0 + A) >>> 0; b0 = (b0 + B) >>> 0; c0 = (c0 + C) >>> 0; d0 = (d0 + D) >>> 0;
+  }
+  return [a0, b0, c0, d0].map(function (v) { var h = ''; for (var j = 0; j < 4; j++) h += ((v >>> (j * 8)) & 255).toString(16).padStart(2, '0'); return h; }).join('');
+}
+
+var TOOLS = {
+  http: { name: 'HTTP client (REST / API tester)', html:
+    '<h3>HTTP client</h3><div class="muted">Send any request from the phone (no browser CORS limits). Redirects are shown, not followed.</div>' +
+    '<div class="row"><select id="hm" class="in" style="max-width:110px"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option><option>OPTIONS</option></select>' +
+    '<input id="hu" class="in" placeholder="https://api.example.com/items"></div>' +
+    '<div class="muted">Headers (one per line, Name: value)</div><textarea id="hh" style="min-height:60px">Accept: application/json</textarea>' +
+    '<div class="muted">Body</div><textarea id="hb" style="min-height:70px"></textarea>' +
+    '<div class="row"><button class="go" onclick="sendHttp()">Send</button><button onclick="copy($(\'hres\').textContent)">Copy response</button></div>' +
+    '<div id="hstat" class="muted"></div><div id="hhdr" class="out" style="margin:6px 0"></div><div id="hres" class="out"></div>' },
+  json: { name: 'JSON format / validate', html:
+    '<h3>JSON</h3><textarea id="ji" placeholder="Paste JSON"></textarea>' +
+    '<div class="row"><button class="go" onclick="jsonDo(2)">Format</button><button onclick="jsonDo(0)">Minify</button><button onclick="$(\'ji\').value=Fm.scratchGet()">Paste</button><button onclick="copy($(\'jo\').textContent)">Copy</button></div><div id="jo" class="out"></div>' },
+  b64: { name: 'Base64 encode / decode', html:
+    '<h3>Base64</h3><textarea id="bi" placeholder="Text or Base64"></textarea>' +
+    '<div class="row"><button class="go" onclick="b64do(1)">Encode</button><button onclick="b64do(0)">Decode</button><button onclick="copy($(\'bo\').textContent)">Copy</button></div><div id="bo" class="out"></div>' },
+  url: { name: 'URL encode / decode / parse', html:
+    '<h3>URL</h3><textarea id="ui" placeholder="Text or URL"></textarea>' +
+    '<div class="row"><button class="go" onclick="urlDo(1)">Encode</button><button onclick="urlDo(0)">Decode</button><button onclick="urlParse()">Parse URL</button></div><div id="uo" class="out"></div>' },
+  jwt: { name: 'JWT decoder', html:
+    '<h3>JWT</h3><div class="muted">Decodes header and payload. It does not verify the signature.</div><textarea id="wi" placeholder="eyJhbGciOi…"></textarea>' +
+    '<div class="row"><button class="go" onclick="jwtDo()">Decode</button></div><div id="wo" class="out"></div>' },
+  hash: { name: 'Hashes (MD5, SHA-1, SHA-256, SHA-512)', html:
+    '<h3>Hashes</h3><textarea id="hi" placeholder="Text"></textarea><div class="row"><button class="go" onclick="hashDo()">Hash</button></div><div id="ho" class="kv"></div>' },
+  regex: { name: 'Regex tester', html:
+    '<h3>Regular expression (JavaScript)</h3><div class="row"><input id="rp" class="in" placeholder="pattern, e.g. (\\w+)@(\\w+)\\.com"><input id="rf" class="in" value="g" style="max-width:70px"></div>' +
+    '<textarea id="rt" placeholder="Test text" oninput="regexDo()"></textarea><div class="row"><button class="go" onclick="regexDo()">Test</button></div>' +
+    '<div id="rm" class="out"></div><div id="rg" class="out" style="margin-top:6px"></div>' },
+  time: { name: 'Timestamps', html:
+    '<h3>Timestamps</h3><input id="ti" class="in" placeholder="Unix seconds / ms, or a date like 2026-12-02 08:00">' +
+    '<div class="row"><button class="go" onclick="timeDo()">Convert</button><button onclick="$(\'ti\').value=Math.floor(Date.now()/1000);timeDo()">Now</button></div><div id="to" class="kv"></div>' },
+  color: { name: 'Colors (HEX / RGB / HSL)', html:
+    '<h3>Colors</h3><div class="row"><input id="ci" class="in" value="#1a5fb4" oninput="colorDo()"><input type="color" id="cp" value="#1a5fb4" oninput="$(\'ci\').value=this.value;colorDo()" style="width:60px;height:40px"></div>' +
+    '<div id="cs" class="swatch"></div><div id="co" class="kv" style="margin-top:8px"></div>' },
+  uuid: { name: 'UUIDs & passwords', html:
+    '<h3>Generate</h3><div class="row"><input id="un" class="in" type="number" value="5" style="max-width:80px"><button class="go" onclick="uuidDo()">UUID v4</button>' +
+    '<input id="pl" class="in" type="number" value="20" style="max-width:80px"><button onclick="pwDo()">Passwords</button></div><div id="uo2" class="out"></div>' },
+  diff: { name: 'Text diff', html:
+    '<h3>Compare two texts</h3><textarea id="da" placeholder="Original"></textarea><textarea id="db" placeholder="Changed"></textarea>' +
+    '<div class="row"><button class="go" onclick="diffDo()">Compare</button></div><div id="do" class="diff out"></div>' },
+  entities: { name: 'HTML entities', html:
+    '<h3>HTML entities</h3><textarea id="ei"></textarea><div class="row"><button class="go" onclick="entDo(1)">Encode</button><button onclick="entDo(0)">Decode</button></div><div id="eo" class="out"></div>' },
+  cases: { name: 'Case converter', html:
+    '<h3>Case converter</h3><input id="ki" class="in" placeholder="hello world example" oninput="caseDo()"><div id="ko" class="kv"></div>' },
+  units: { name: 'CSS units (px / rem / em / %)', html:
+    '<h3>CSS units</h3><div class="row"><input id="xv" class="in" value="24" oninput="unitDo()"><select id="xu" class="in" onchange="unitDo()"><option>px</option><option>rem</option><option>em</option><option>pt</option></select>' +
+    '<input id="xb" class="in" value="16" oninput="unitDo()" title="Base font size (px)"></div><div class="muted">Last box: base font size in px</div><div id="xo" class="kv"></div>' },
+  lorem: { name: 'Lorem ipsum', html:
+    '<h3>Placeholder text</h3><div class="row"><input id="ln" class="in" type="number" value="3" style="max-width:80px"><button class="go" onclick="loremDo()">Paragraphs</button><button onclick="copy($(\'lo\').textContent)">Copy</button></div><div id="lo" class="out"></div>' }
+};
+
+function show(id) { main.innerHTML = TOOLS[id].html; localStorage.setItem('fm.tool', id); $('tool').value = id; if (id === 'color') colorDo(); if (id === 'units') unitDo(); }
+
+// ---- tool logic ----
+function sendHttp() {
+  var h = {}; $('hh').value.split('\n').forEach(function (l) { var i = l.indexOf(':'); if (i > 0) h[l.slice(0, i).trim()] = l.slice(i + 1).trim(); });
+  $('hstat').textContent = 'Sending…'; $('hhdr').textContent = ''; $('hres').textContent = '';
+  call('http', [JSON.stringify({ method: $('hm').value, url: $('hu').value.trim(), headers: h, body: $('hb').value })]).then(function (r) {
+    $('hstat').innerHTML = '<span class="' + (r.status < 400 ? 'ok' : 'err') + '">' + r.status + ' ' + r.statusText + '</span> · ' + r.ms + ' ms · ' + r.size + ' bytes';
+    $('hhdr').textContent = r.headers.map(function (x) { return x[0] + ': ' + x[1]; }).join('\n');
+    var body = r.body; try { body = JSON.stringify(JSON.parse(body), null, 2); } catch (e) {}
+    $('hres').textContent = body;
+  }).catch(function (e) { $('hstat').innerHTML = '<span class="err">' + e.message + '</span>'; });
+}
+function jsonDo(ind) { try { var v = JSON.parse($('ji').value); $('jo').className = 'out'; $('jo').textContent = JSON.stringify(v, null, ind || undefined); } catch (e) { $('jo').className = 'out err'; $('jo').textContent = e.message; } }
+function b64do(enc) { try { $('bo').textContent = enc ? utf8b64($('bi').value) : b64utf8($('bi').value.trim()); $('bo').className = 'out'; } catch (e) { $('bo').className = 'out err'; $('bo').textContent = 'Not valid Base64'; } }
+function urlDo(enc) { try { $('uo').textContent = enc ? encodeURIComponent($('ui').value) : decodeURIComponent($('ui').value.replace(/\+/g, ' ')); } catch (e) { $('uo').textContent = e.message; } }
+function urlParse() {
+  try { var u = new URL($('ui').value.trim()), lines = ['protocol: ' + u.protocol, 'host: ' + u.host, 'path: ' + u.pathname, 'hash: ' + u.hash, '', 'query:'];
+    u.searchParams.forEach(function (v, k) { lines.push('  ' + k + ' = ' + v); }); $('uo').textContent = lines.join('\n'); } catch (e) { $('uo').textContent = 'Not a full URL'; }
+}
+function jwtDo() {
+  var p = $('wi').value.trim().split('.');
+  try {
+    var h = JSON.parse(b64utf8(p[0])), b = JSON.parse(b64utf8(p[1])), notes = [];
+    ['iat', 'nbf', 'exp'].forEach(function (k) { if (b[k]) notes.push(k + ': ' + new Date(b[k] * 1000).toString() + (k === 'exp' && b[k] * 1000 < Date.now() ? '  (EXPIRED)' : '')); });
+    $('wo').textContent = 'HEADER\n' + JSON.stringify(h, null, 2) + '\n\nPAYLOAD\n' + JSON.stringify(b, null, 2) + (notes.length ? '\n\n' + notes.join('\n') : '');
+  } catch (e) { $('wo').textContent = 'Not a valid JWT'; }
+}
+function hashDo() {
+  var t = $('hi').value, enc = new TextEncoder().encode(t), out = $('ho');
+  out.innerHTML = '<b>MD5</b><span>' + md5(t) + '</span>';
+  ['SHA-1', 'SHA-256', 'SHA-384', 'SHA-512'].forEach(function (a) {
+    crypto.subtle.digest(a, enc).then(function (buf) {
+      var hex = Array.prototype.map.call(new Uint8Array(buf), function (x) { return x.toString(16).padStart(2, '0'); }).join('');
+      out.insertAdjacentHTML('beforeend', '<b>' + a + '</b><span style="word-break:break-all">' + hex + '</span>');
+    });
+  });
+}
+function regexDo() {
+  var m = $('rm'), g = $('rg'), text = $('rt').value, re;
+  try { re = new RegExp($('rp').value, $('rf').value); } catch (e) { m.innerHTML = '<span class="err">' + e.message + '</span>'; g.textContent = ''; return; }
+  if (!$('rp').value) { m.textContent = text; g.textContent = ''; return; }
+  var esc = function (s) { return s.replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); };
+  var out = '', last = 0, list = [], all = re.global ? Array.from(text.matchAll(re)) : (text.match(re) ? [Object.assign(text.match(re), {})] : []);
+  all.forEach(function (x) { if (x.index === undefined) return; out += esc(text.slice(last, x.index)) + '<mark>' + esc(x[0]) + '</mark>'; last = x.index + x[0].length;
+    list.push('#' + (list.length + 1) + ' "' + x[0] + '"' + x.slice(1).map(function (v, i) { return '\n   $' + (i + 1) + ' = ' + JSON.stringify(v); }).join('') + (x.groups ? '\n   groups: ' + JSON.stringify(x.groups) : '')); });
+  m.innerHTML = out + esc(text.slice(last)); g.textContent = list.length + ' match(es)\n' + list.join('\n');
+}
+function timeDo() {
+  var v = $('ti').value.trim(), d;
+  if (/^\d{1,11}$/.test(v)) d = new Date(+v * 1000); else if (/^\d{12,}$/.test(v)) d = new Date(+v); else d = new Date(v.replace(' ', 'T'));
+  if (isNaN(d)) { $('to').innerHTML = '<span class="err">Can\'t read that date</span>'; return; }
+  var rows = [['Unix seconds', Math.floor(d / 1000)], ['Unix ms', +d], ['ISO 8601 (UTC)', d.toISOString()], ['Local', d.toString()], ['UTC', d.toUTCString()],
+    ['MySQL DATETIME (local)', d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' + d.toTimeString().slice(0, 8)],
+    ['Relative', rel(d)]];
+  $('to').innerHTML = rows.map(function (r) { return '<b>' + r[0] + '</b><span>' + r[1] + '</span>'; }).join('');
+  function rel(d) { var s = Math.round((d - Date.now()) / 1000), a = Math.abs(s), u = a < 60 ? [a, 's'] : a < 3600 ? [Math.round(a / 60), 'min'] : a < 86400 ? [Math.round(a / 3600), 'h'] : [Math.round(a / 86400), 'days']; return s < 0 ? u.join(' ') + ' ago' : 'in ' + u.join(' '); }
+}
+function colorDo() {
+  var c = $('ci').value.trim(), cv = document.createElement('canvas').getContext('2d');
+  cv.fillStyle = '#000'; cv.fillStyle = c; var hex = cv.fillStyle;
+  if (!/^#/.test(hex)) { var m = hex.match(/[\d.]+/g); hex = '#' + m.slice(0, 3).map(function (x) { return (+x).toString(16).padStart(2, '0'); }).join(''); }
+  var r = parseInt(hex.substr(1, 2), 16), g = parseInt(hex.substr(3, 2), 16), b = parseInt(hex.substr(5, 2), 16);
+  var R = r / 255, G = g / 255, B = b / 255, mx = Math.max(R, G, B), mn = Math.min(R, G, B), l = (mx + mn) / 2, h = 0, s = 0;
+  if (mx !== mn) { var d = mx - mn; s = l > .5 ? d / (2 - mx - mn) : d / (mx + mn); h = mx === R ? (G - B) / d + (G < B ? 6 : 0) : mx === G ? (B - R) / d + 2 : (R - G) / d + 4; h *= 60; }
+  $('cs').style.background = hex; $('cp').value = hex;
+  var lum = function (v) { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }, L = .2126 * lum(r) + .7152 * lum(g) + .0722 * lum(b);
+  $('co').innerHTML = [['HEX', hex], ['RGB', 'rgb(' + r + ', ' + g + ', ' + b + ')'], ['HSL', 'hsl(' + Math.round(h) + ', ' + Math.round(s * 100) + '%, ' + Math.round(l * 100) + '%)'],
+    ['Contrast on white', ((1.05) / (L + .05)).toFixed(2) + ':1'], ['Contrast on black', ((L + .05) / .05).toFixed(2) + ':1']].map(function (x) { return '<b>' + x[0] + '</b><span>' + x[1] + '</span>'; }).join('');
+}
+function uuidDo() { var n = Math.min(100, +$('un').value || 1), a = []; for (var i = 0; i < n; i++) a.push(crypto.randomUUID()); $('uo2').textContent = a.join('\n'); }
+function pwDo() {
+  var len = Math.min(128, +$('pl').value || 20), cs = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_=+', a = [];
+  for (var k = 0; k < 5; k++) { var r = crypto.getRandomValues(new Uint32Array(len)), p = ''; for (var i = 0; i < len; i++) p += cs[r[i] % cs.length]; a.push(p); }
+  $('uo2').textContent = a.join('\n');
+}
+function diffDo() {
+  var A = $('da').value.split('\n'), B = $('db').value.split('\n'), n = A.length, m = B.length;
+  if (n * m > 4e6) { $('do').textContent = 'Texts are too long to compare here.'; return; }
+  var L = []; for (var i = 0; i <= n; i++) L.push(new Uint32Array(m + 1));
+  for (i = n - 1; i >= 0; i--) for (var j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  var out = $('do'); out.innerHTML = ''; i = 0; j = 0; var adds = 0, dels = 0;
+  function line(cls, pre, t) { var d = document.createElement('div'); d.className = cls; d.textContent = pre + t; out.appendChild(d); }
+  while (i < n || j < m) {
+    if (i < n && j < m && A[i] === B[j]) { line('', '  ', A[i]); i++; j++; }
+    else if (j < m && (i === n || L[i][j + 1] >= L[i + 1][j])) { line('add', '+ ', B[j++]); adds++; }
+    else { line('del', '- ', A[i++]); dels++; }
+  }
+  out.insertAdjacentHTML('afterbegin', '<div class="muted">' + adds + ' added, ' + dels + ' removed</div>');
+}
+function entDo(enc) {
+  var t = $('ei').value;
+  if (enc) $('eo').textContent = t.replace(/[ -香<>&"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }).replace(/&#60;/g, '&lt;').replace(/&#62;/g, '&gt;').replace(/&#38;/g, '&amp;').replace(/&#34;/g, '&quot;');
+  else { var d = document.createElement('textarea'); d.innerHTML = t; $('eo').textContent = d.value; }
+}
+function caseDo() {
+  var w = $('ki').value.replace(/([a-z0-9])([A-Z])/g, '$1 $2').split(/[^A-Za-z0-9]+/).filter(Boolean).map(function (x) { return x.toLowerCase(); });
+  var cap = function (x) { return x.charAt(0).toUpperCase() + x.slice(1); };
+  $('ko').innerHTML = [['camelCase', w.map(function (x, i) { return i ? cap(x) : x; }).join('')], ['PascalCase', w.map(cap).join('')], ['snake_case', w.join('_')],
+    ['SCREAMING_SNAKE', w.join('_').toUpperCase()], ['kebab-case', w.join('-')], ['Title Case', w.map(cap).join(' ')], ['dot.case', w.join('.')]]
+    .map(function (x) { return '<b>' + x[0] + '</b><span>' + x[1] + '</span>'; }).join('');
+}
+function unitDo() {
+  var v = parseFloat($('xv').value) || 0, base = parseFloat($('xb').value) || 16, u = $('xu').value;
+  var px = u === 'px' ? v : u === 'pt' ? v * 96 / 72 : v * base;
+  $('xo').innerHTML = [['px', +px.toFixed(3)], ['rem / em', +(px / base).toFixed(4)], ['pt', +(px * 72 / 96).toFixed(3)], ['% of base', +(px / base * 100).toFixed(2) + '%']]
+    .map(function (x) { return '<b>' + x[0] + '</b><span>' + x[1] + '</span>'; }).join('');
+}
+function loremDo() {
+  var w = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua ut enim ad minim veniam quis nostrud exercitation ullamco laboris nisi aliquip ex ea commodo consequat duis aute irure in reprehenderit voluptate velit esse cillum fugiat nulla pariatur excepteur sint occaecat cupidatat non proident sunt culpa qui officia deserunt mollit anim id est laborum'.split(' ');
+  var ps = []; for (var p = 0; p < Math.min(50, +$('ln').value || 1); p++) { var s = [], ns = 4 + Math.floor(Math.random() * 4); for (var k = 0; k < ns; k++) { var len = 8 + Math.floor(Math.random() * 10), t = []; for (var i = 0; i < len; i++) t.push(w[Math.floor(Math.random() * w.length)]); var x = t.join(' '); s.push(x.charAt(0).toUpperCase() + x.slice(1) + '.'); } ps.push(s.join(' ')); }
+  $('lo').textContent = ps.join('\n\n');
+}
+
+var sel = $('tool');
+Object.keys(TOOLS).forEach(function (k) { var o = document.createElement('option'); o.value = k; o.textContent = TOOLS[k].name; sel.appendChild(o); });
+show(TOOLS[localStorage.getItem('fm.tool')] ? localStorage.getItem('fm.tool') : 'http');
+window.onAppBack = function () { return 'close'; };
+</script>
+</body>
+</html>

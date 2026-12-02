@@ -37,6 +37,7 @@ object DevServer {
     private val toolsDir get() = File(base, "tools")
     val projectsDir get() = File(base, "projects")
     val penDir get() = File(base, "pen")
+    val sqliteDir get() = File(base, "sqlite").apply { mkdirs() }
     val socket get() = File(runDir, "mysqld.sock")
 
     @Volatile private var db: Process? = null
@@ -212,10 +213,65 @@ object DevServer {
         val p = client("--max-allowed-packet=256M", database).redirectErrorStream(true).start()
         val err = StringBuilder()
         val reader = Thread { err.append(p.inputStream.bufferedReader().readText()) }.apply { start() }
-        (if (gz) GZIPInputStream(input) else input).use { i -> p.outputStream.use { i.copyTo(it, 1 shl 16) } }
+        (if (gz) GZIPInputStream(input) else input).use { i -> p.outputStream.use { o -> mysqlCompat(i, o) } }
         p.waitFor(); reader.join(5000)
         return if (p.exitValue() == 0) "Imported into $database" else "Import finished with errors:\n${err.takeLast(2000)}"
     }
+
+    /**
+     * Copy a dump, fixing the MySQL-8-only bits MariaDB rejects: utf8mb4_0900_* collations,
+     * /*!80xxx … */ version comments (e.g. DEFAULT ENCRYPTION), and GTID / log-bin SET lines.
+     * Data rows (INSERT lines) pass through untouched. ISO-8859-1 keeps every byte as-is.
+     */
+    private fun mysqlCompat(input: InputStream, out: OutputStream) {
+        val r = input.bufferedReader(Charsets.ISO_8859_1)
+        val w = out.bufferedWriter(Charsets.ISO_8859_1)
+        val coll = Regex("utf8mb4_0900_\\w+")
+        val v8 = Regex("/\\*!80\\d{3}\\s[^*]*\\*/;?")
+        while (true) {
+            val line = r.readLine() ?: break
+            if (line.startsWith("INSERT INTO") || line.startsWith("REPLACE INTO")) { w.write(line); w.write("\n"); continue }
+            if (line.startsWith("SET @@GLOBAL.GTID_PURGED") || line.startsWith("SET @@SESSION.SQL_LOG_BIN") ||
+                line.startsWith("SET @MYSQLDUMP_TEMP_LOG_BIN")) continue
+            w.write(line.replace(coll, "utf8mb4_unicode_ci").replace(v8, "")); w.write("\n")
+        }
+        w.flush()
+    }
+
+    // ---------------- query backend (local MariaDB, SQLite, remote MySQL) ----------------
+
+    /**
+     * Run SQL through dbq.php. [conn] is a saved connection (see Connections);
+     * returns dbq's JSON: {sets:[{columns,rows,affected,insertId}], error, ms, server}.
+     */
+    fun dbq(conn: JSONObject, database: String?, sql: String?, sqlFile: File? = null): String {
+        ensureRuntime()
+        val req = JSONObject()
+        when (conn.optString("driver")) {
+            "sqlite" -> {
+                val name = database?.takeIf { it.isNotBlank() } ?: return """{"sets":[],"error":"Choose or create a SQLite database first"}"""
+                req.put("driver", "sqlite").put("file", File(sqliteDir, safeName(name).removeSuffix(".sqlite") + ".sqlite").absolutePath)
+            }
+            "local" -> {
+                if (!dbRunning) start(null)
+                req.put("driver", "mysql").put("socket", socket.absolutePath).put("host", "localhost").put("user", "root").put("password", "")
+                    .put("database", database ?: "")
+            }
+            else -> req.put("driver", "mysql").put("host", conn.optString("host")).put("port", conn.optInt("port", 3306))
+                .put("user", conn.optString("user")).put("password", conn.optString("password"))
+                .put("database", database?.ifBlank { null } ?: conn.optString("database")).put("ssl", conn.optBoolean("ssl"))
+        }
+        if (sqlFile != null) req.put("sqlFile", sqlFile.absolutePath) else req.put("sql", sql ?: "")
+        val p = env(ProcessBuilder(exe("libphp_exe.so").absolutePath, "-c", phpIni().absolutePath, File(toolsDir, "dbq.php").absolutePath))
+            .redirectError(File(logDir, "dbq.err")).start()
+        p.outputStream.use { it.write(req.toString().toByteArray()) }
+        val out = readUpTo(p.inputStream, 32_000_000)
+        if (!p.waitFor(300, TimeUnit.SECONDS)) { p.destroyForcibly(); return """{"sets":[],"error":"Timed out after 5 minutes"}""" }
+        return out.ifBlank { JSONObject().put("sets", org.json.JSONArray()).put("error", "PHP error: " + log("dbq.err").takeLast(800)).toString() }
+    }
+
+    fun sqliteDatabases(): List<String> = sqliteDir.listFiles { f -> f.name.endsWith(".sqlite") }
+        ?.map { it.name.removeSuffix(".sqlite") }?.sorted() ?: emptyList()
 
     /** Dump [database] to [out] (structure, data, routines, triggers). */
     fun exportSql(database: String, out: OutputStream) {
@@ -331,6 +387,8 @@ object DevServer {
         require(f.path == root.path || f.path.startsWith(root.path + File.separator)) { "Path is outside the project" }
         return f
     }
+
+    fun unzipInto(input: InputStream, dest: File, stripTop: Boolean) { dest.mkdirs(); unzip(input, dest, stripTop) }
 
     private fun unzip(input: InputStream, dest: File, stripTop: Boolean) {
         // Read entries once; decide on stripping by the first entry's top folder.

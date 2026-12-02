@@ -11,8 +11,8 @@ android {
         applicationId = "com.firmament.browser"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         // Modern phones are arm64. Dropping other CPU types cuts GeckoView's size by ~3/4.
         ndk { abiFilters += listOf("arm64-v8a") }
     }
@@ -37,8 +37,11 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.webkit:webkit:1.12.1")   // Profiles, document-start scripts, UA client hints
-    implementation("androidx.browser:browser:1.8.0")  // Custom Tabs hand-off to installed browsers
+    implementation("androidx.browser:browser:1.8.0")
+    implementation("androidx.documentfile:documentfile:1.0.1")  // import whole folders  // Custom Tabs hand-off to installed browsers
     implementation("com.squareup.okhttp3:okhttp:4.12.0") // Claude connector relay WebSocket
+    implementation("commons-net:commons-net:3.11.1")      // FTP / FTPS deploy
+    implementation("com.github.mwiede:jsch:0.2.20")        // SFTP deploy
     // GeckoView (Firefox engine). Bump to the newest release regularly for security fixes.
     implementation("org.mozilla.geckoview:geckoview:161.0.20261118180411")
 }
