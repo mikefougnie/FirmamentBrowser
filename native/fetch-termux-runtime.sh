@@ -50,23 +50,6 @@ while read -r f; do
 done < "$OUT/files.txt"
 
 U="$OUT/root/$PREFIX"
-JL="$OUT/jniLibs/arm64-v8a"
-# Shared libraries: libfoo.so.1.2 -> libfoo.so.1.2 is not allowed in an APK, so flatten names.
-declare -A MAP
-for so in $(find "$U/lib" -maxdepth 2 -name '*.so*' -type f); do
-  base=$(basename "$so"); flat="lib$(echo "${base#lib}" | sed 's/\.so.*$//; s/[^A-Za-z0-9_]/_/g').so"
-  soname=$(patchelf --print-soname "$so" 2>/dev/null || echo "$base")
-  MAP["$soname"]="$flat"; cp "$so" "$JL/$flat"
-done
-for exe in php mariadbd mariadb mariadb-dump mariadb-install-db; do
-  [ -f "$U/bin/$exe" ] && cp "$U/bin/$exe" "$JL/lib${exe//-/_}_exe.so"
-done
-for f in "$JL"/*.so; do
-  for old in "${!MAP[@]}"; do patchelf --replace-needed "$old" "${MAP[$old]}" "$f" 2>/dev/null || true; done
-  patchelf --remove-rpath "$f" 2>/dev/null || true
-done
-for so in "$JL"/lib*.so; do
-  case "$so" in *_exe.so) ;; *) patchelf --set-soname "$(basename "$so")" "$so" 2>/dev/null || true ;; esac
-done
-(cd "$U" && zip -qr "$OLDPWD/$OUT/assets/runtime-share.zip" share/mariadb etc 2>/dev/null || true)
-echo "Staged $(ls "$JL" | wc -l) native files in $JL"
+python3 "$(dirname "$0")/flatten-elf.py" "$U" "$OUT/jniLibs/arm64-v8a" "$OUT/assets"
+(cd "$U" && zip -qry "$OLDPWD/$OUT/assets/runtime-share.zip" share/mariadb etc/php* 2>/dev/null || true)
+ls -la "$OUT/assets"

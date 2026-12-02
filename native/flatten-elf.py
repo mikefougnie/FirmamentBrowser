@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Make Termux binaries loadable from an APK's native library folder.
+
+APKs may only ship files named lib*.so in lib/<abi>/, and Android only executes files
+from there. So: copy each executable and shared library under a flat lib*.so name,
+rewrite DT_NEEDED entries to the new names, drop RUNPATH (we set LD_LIBRARY_PATH),
+and write runtime-manifest.json describing what's where.
+
+usage: flatten-elf.py <termux-usr> <out-jniLibs-dir> <out-assets-dir>
+"""
+import json, os, re, subprocess, sys
+
+usr, out, assets = sys.argv[1:4]
+os.makedirs(out, exist_ok=True); os.makedirs(assets, exist_ok=True)
+
+def is_elf(p):
+    try:
+        with open(p, "rb") as f: return f.read(4) == b"\x7fELF"
+    except OSError: return False
+
+def pe(*args):
+    r = subprocess.run(["patchelf", *args], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+SYSTEM = {"libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so", "libz.so"}  # provided by Android
+used, soname_map, files = set(), {}, []
+
+def flat(stem):
+    base = "lib" + re.sub(r"[^A-Za-z0-9_]", "_", stem) + ".so"
+    n, i = base, 2
+    while n in used: n = base[:-3] + f"_{i}.so"; i += 1
+    used.add(n); return n
+
+# 1) shared libraries (real files only; symlinks just alias sonames)
+libdir = os.path.join(usr, "lib")
+for root, dirs, fs in os.walk(libdir):
+    rel = os.path.relpath(root, libdir)
+    if rel.count(os.sep) > 1: continue
+    for name in fs:
+        p = os.path.join(root, name)
+        if os.path.islink(p) or ".so" not in name or not is_elf(p): continue
+        soname = pe("--print-soname", p) or name
+        stem = re.sub(r"\.so.*$", "", name[3:] if name.startswith("lib") else name)
+        if rel == "php": stem = "phpext_" + stem                      # PHP shared extensions
+        elif rel.startswith("mariadb") or rel.startswith("mysql"): stem = "mdbplugin_" + stem
+        n = flat(stem)
+        soname_map[soname] = n; soname_map[name] = n
+        files.append((p, n, "lib", rel))
+
+# 2) executables
+exes = {}
+for e in ["php", "mariadbd", "mariadb", "mariadb-dump", "mariadb-admin"]:
+    p = os.path.realpath(os.path.join(usr, "bin", e))
+    if os.path.isfile(p) and is_elf(p):
+        n = flat(e.replace("-", "_") + "_exe"); exes[e] = n
+        files.append((p, n, "exe", "bin"))
+
+# 3) copy + patch
+unresolved = {}
+for src, n, kind, rel in files:
+    dst = os.path.join(out, n)
+    with open(src, "rb") as a, open(dst, "wb") as b: b.write(a.read())
+    os.chmod(dst, 0o755)
+    args = []
+    for need in (pe("--print-needed", dst) or "").split():
+        if need in soname_map: args += ["--replace-needed", need, soname_map[need]]
+        elif need not in SYSTEM: unresolved.setdefault(need, []).append(n)
+    if args: pe(*args, dst)
+    pe("--remove-rpath", dst)
+    if kind == "lib": pe("--set-soname", n, dst)
+
+manifest = {
+    "exes": exes,
+    "phpExtensions": sorted(n for _, n, k, rel in files if rel == "php"),
+    "mariadbPlugins": sorted(n for _, n, k, rel in files if rel.startswith(("mariadb", "mysql"))),
+    "unresolved": unresolved,
+}
+json.dump(manifest, open(os.path.join(assets, "runtime-manifest.json"), "w"), indent=1)
+print(json.dumps({k: (v if k != "unresolved" else list(v)) for k, v in manifest.items()}, indent=1))
+print("files:", len(files))
+for d in ["share/mariadb", "etc"]:
+    full = os.path.join(usr, d)
+    if os.path.isdir(full): print(d, "->", sorted(os.listdir(full))[:60])
