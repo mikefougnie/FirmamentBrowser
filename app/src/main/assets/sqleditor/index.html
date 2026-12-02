@@ -5,45 +5,46 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>SQL Editor</title>
 <link rel="stylesheet" href="../shared/tool.css">
+<script src="../shared/theme.js"></script>
 <style>
   body { display: flex; flex-direction: column; }
   #view { flex: 1; min-height: 0; overflow: auto; }
-  .tabs { display: flex; gap: 0; background: #202124; border-bottom: 1px solid #2c2d30; overflow-x: auto; flex-shrink: 0; }
+  .tabs { display: flex; gap: 0; background: var(--panel); border-bottom: 1px solid var(--border); overflow-x: auto; flex-shrink: 0; }
   .tabs button { border: 0; border-radius: 0; background: transparent; padding: 10px 14px; border-bottom: 2px solid transparent; }
-  .tabs button.on { border-bottom-color: #4a9eff; color: #fff; }
+  .tabs button.on { border-bottom-color: var(--accent); color: var(--text); }
   .pad { padding: 10px; }
-  .muted { color: #8b8f96; font-size: 12px; }
-  .list .item { display: flex; align-items: center; gap: 8px; padding: 11px 10px; border-bottom: 1px solid #26272a; }
-  .list .item:active { background: #26272a; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .list .item { display: flex; align-items: center; gap: 8px; padding: 11px 10px; border-bottom: 1px solid var(--panel2); }
+  .list .item:active { background: var(--panel2); }
   .list .item b { flex: 1; font-weight: 500; word-break: break-all; }
-  .grid { overflow: auto; max-height: calc(100vh - 230px); border: 1px solid #2c2d30; border-radius: 6px; }
+  .grid { overflow: auto; max-height: calc(100vh - 230px); border: 1px solid var(--border); border-radius: 6px; }
   table { border-collapse: collapse; font: 12px ui-monospace, monospace; }
-  th, td { border-bottom: 1px solid #2a2b2e; border-right: 1px solid #2a2b2e; padding: 6px 8px; white-space: nowrap; max-width: 240px; overflow: hidden; text-overflow: ellipsis; text-align: left; }
-  th { position: sticky; top: 0; background: #26272a; z-index: 1; cursor: pointer; }
-  tr.r:active td { background: #1d2a3a; }
-  td.null { color: #6e7681; font-style: italic; }
+  th, td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); padding: 6px 8px; white-space: nowrap; max-width: 240px; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+  th { position: sticky; top: 0; background: var(--panel2); z-index: 1; cursor: pointer; }
+  tr.r:active td { background: var(--selected); }
+  td.null { color: var(--muted); font-style: italic; }
   .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
-  input.in, select.in, textarea.in { background: #111; color: #ddd; border: 1px solid #333; border-radius: 6px; padding: 8px; font: 13px ui-monospace, monospace; }
+  input.in, select.in, textarea.in { background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font: 13px ui-monospace, monospace; }
   input.in { flex: 1; min-width: 120px; }
   .field { margin-bottom: 10px; }
-  .field label { display: flex; justify-content: space-between; font-size: 12px; color: #9ab; margin-bottom: 3px; }
+  .field label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
   .field textarea { width: 100%; min-height: 38px; }
-  #sqlWrap { height: 38vh; min-height: 160px; border-bottom: 1px solid #2c2d30; }
+  #sqlWrap { height: 38vh; min-height: 160px; border-bottom: 1px solid var(--border); }
   .cm-editor { height: 100%; font-size: 13px; }
-  .err { background: #3a1d1d; border: 1px solid #6b2a2a; color: #ffb4b4; padding: 8px; border-radius: 6px; white-space: pre-wrap; font: 12px ui-monospace, monospace; }
-  .ok { background: #1d3a24; border: 1px solid #2a6b3a; color: #b4ffc4; padding: 8px; border-radius: 6px; }
+  .err { background: var(--neg-bg); border: 1px solid var(--negative); color: var(--negative); padding: 8px; border-radius: 6px; white-space: pre-wrap; font: 12px ui-monospace, monospace; }
+  .ok { background: var(--pos-bg); border: 1px solid var(--positive); color: var(--positive); padding: 8px; border-radius: 6px; }
   .rs { margin: 10px 0 18px; }
-  .rs h4 { margin: 0 0 4px; font: 12px ui-monospace, monospace; color: #9ab; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #busy { position: fixed; left: 0; right: 0; top: 0; height: 3px; background: #4a9eff; display: none; z-index: 9; }
-  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #555; }
-  .dot.on { background: #3fb950; }
-  .crumb { font-size: 13px; color: #9ab; }
-  .crumb a { color: #4a9eff; text-decoration: none; }
+  .rs h4 { margin: 0 0 4px; font: 12px ui-monospace, monospace; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #busy { position: fixed; left: 0; right: 0; top: 0; height: 3px; background: var(--accent); display: none; z-index: 9; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--border); }
+  .dot.on { background: var(--positive); }
+  .crumb { font-size: 13px; color: var(--muted); }
+  .crumb a { color: var(--accent); text-decoration: none; }
   .hist { font: 12px ui-monospace, monospace; white-space: pre-wrap; word-break: break-all; }
-  .danger { background: #4a1f1f; border-color: #6b2a2a; }
+  .danger { background: var(--neg-bg); border-color: var(--negative); }
   #menu { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; z-index: 8; }
   #menu.on { display: block; }
-  #menu > div { position: absolute; right: 8px; top: 48px; background: #26272a; border: 1px solid #3c3d41; border-radius: 10px; min-width: 220px; overflow: hidden; }
+  #menu > div { position: absolute; right: 8px; top: 48px; background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; min-width: 220px; overflow: hidden; }
   #menu button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: transparent; padding: 12px 14px; }
 </style>
 </head>
@@ -61,7 +62,7 @@
   <select id="db" class="in" style="flex:1;min-width:0" title="Database" onchange="selectDb(this.value)"></select>
 </div>
 <div id="connForm" style="display:none" class="pad">
-  <div class="card" style="background:#202124;border:1px solid #2c2d30;border-radius:10px;padding:10px">
+  <div class="card" style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px">
     <b>Remote MySQL / MariaDB server</b>
     <div class="muted" style="margin:4px 0 8px">For example your web host's database. The server must accept remote connections from your phone's IP (many hosts have a "Remote MySQL" setting).</div>
     <input class="in" id="cfName" placeholder="Name (e.g. My host)" style="width:100%;margin:3px 0">
@@ -446,7 +447,7 @@ function structure(t, body) {
     body.appendChild(grid({ columns: ['Column', 'Type', 'Null', 'Key', 'Default', 'Extra'],
       rows: cols.map(function (c) { return [c.name, c.type, c.nullable ? 'YES' : 'NO', c.key, c.def, c.extra]; }) }));
     if (res[1][0] && res[1][0].rows.length) {
-      body.appendChild(el('h4', { style: 'margin:14px 0 6px;color:#9ab' }, 'Indexes'));
+      body.appendChild(el('h4', { style: 'margin:14px 0 6px;color:var(--muted)' }, 'Indexes'));
       var s = res[1][0], ix = function (n) { return s.columns.indexOf(n); };
       body.appendChild(grid({ columns: ['Name', 'Column', 'Unique'], rows: s.rows.map(function (r) { return [r[ix('Key_name')], r[ix('Column_name')], r[ix('Non_unique')] === '0' ? 'yes' : 'no']; }) }));
     }

@@ -6,6 +6,8 @@ A desktop-class browser and web developer's toolkit for Android.
 
 **Download:** [latest release](https://github.com/mikefougnie/FirmamentBrowser/releases). In the app, **⋮ → Help & guide** explains every feature.
 
+- **Kali-style tools drawer** with numbered categories: 01 Browse, 02 Display, 03 Inspect, 04 Code, 05 Local Server, 06 Database, 07 Deploy, 08 Toolbox, 09 AI Assistant, 10 Settings & Help. It has search, and a **KDE Breeze** theme that follows the system (Breeze Dark / Breeze Light).
+- **Startpage** is the default home page and search engine (changeable).
 - **Fake screens.** Make any site believe it's on a 15″ 2K laptop, a 4K monitor, a MacBook, or a custom size and scaling. View it **scaled** to fit your phone, or **scrolled** at 100% and pan around.
 - **Real tabs, separate logins.** A visible tab strip. Each tab can have its own login session (`+🔒`), so different accounts can sit side by side.
 - **Two engines.** Blink (Chromium) or Gecko (Firefox) per tab, with Chrome, Edge, Brave, Vivaldi and Firefox identities. "Open in installed browser" hands a page to any real browser on the phone.

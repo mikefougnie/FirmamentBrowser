@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Breeze Dark -->
+    <color name="breeze_window">#232629</color>
+    <color name="breeze_view">#31363B</color>
+    <color name="breeze_text">#FCFCFC</color>
+    <color name="breeze_accent">#3DAEE9</color>
+</resources>

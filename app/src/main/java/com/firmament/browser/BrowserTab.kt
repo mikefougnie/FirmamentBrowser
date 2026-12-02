@@ -68,6 +68,14 @@ abstract class BrowserTab(val host: TabHost, val id: String, val session: String
     /** Cookies this tab would send to [url] (null if the engine doesn't expose them). */
     open fun cookieHeader(url: String): String? = null
     open val userAgent: String? get() = null
+    /** Text size in percent (Blink only). */
+    open var textZoom: Int
+        get() = 100
+        set(_) { activity.notice("Text size is only available on Blink tabs") }
+    /** Darken pages that have no dark theme (Blink only, needs the app's dark theme). */
+    open var forceDark: Boolean
+        get() = false
+        set(_) { activity.notice("Force dark is only available on Blink tabs") }
     /** Push personality + fake screen into the engine, then reload. */
     abstract fun applySettings()
     abstract fun print()

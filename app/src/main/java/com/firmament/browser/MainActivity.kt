@@ -39,7 +39,9 @@ class MainActivity : AppCompatActivity(), TabHost {
     var current = -1; private set
     private var nextTabId = 1
     private var nextSession = 1
-    private val home = "https://duckduckgo.com"
+    private val home get() = Settings.home(this)
+    private lateinit var drawer: Drawer
+    private val pal get() = Breeze.pal(this)
 
     private lateinit var tabRow: LinearLayout
     private lateinit var tabScroll: HorizontalScrollView
@@ -57,12 +59,16 @@ class MainActivity : AppCompatActivity(), TabHost {
     // ---------------- lifecycle ----------------
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Breeze.applyNightMode(this)
         super.onCreate(savedInstanceState)
         instance = this
         TextStore.init(this)
+        DevServer.init(this)
         setContentView(buildUi())
+        Breeze.systemBars(this)
         onBackPressedDispatcher.addCallback(this) {
             when {
+                drawer.back() -> {}
                 findBar.visibility == View.VISIBLE -> hideFind()
                 tab()?.goBack() == true -> {}
                 else -> finish()
@@ -84,6 +90,22 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     override fun onPause() { super.onPause(); saveTabs() }
 
+    /** System light/dark changed (or the Theme setting): redraw in the right Breeze palette, keeping tabs. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyTheme()
+    }
+
+    fun applyTheme() {
+        val cur = current; val findOpen = ::findBar.isInitialized && findBar.visibility == View.VISIBLE
+        (frame.getChildAt(0)?.parent as? android.view.ViewGroup)?.removeAllViews()
+        setContentView(buildUi())
+        Breeze.systemBars(this)
+        current = -1
+        if (tabs.isNotEmpty()) switchTo(cur.coerceIn(0, tabs.lastIndex))
+        if (findOpen) showFind()
+    }
+
     override fun onDestroy() {
         if (instance === this) instance = null
         if (EditorBus.handler == ::onEditorAction) EditorBus.handler = null
@@ -94,10 +116,13 @@ class MainActivity : AppCompatActivity(), TabHost {
     // ---------------- UI ----------------
 
     private fun buildUi(): View {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(32, 33, 36)) }
+        val p = pal
+        val outer = FrameLayout(this).apply { setBackgroundColor(p.window) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(p.window) }
+        outer.addView(root, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         // Tab strip: real, always-visible tabs
-        val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(p.alt) }
         tabScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         tabScroll.addView(tabRow)
@@ -107,10 +132,14 @@ class MainActivity : AppCompatActivity(), TabHost {
         root.addView(strip, LinearLayout.LayoutParams(MATCH_PARENT, dp(38)))
 
         // Address bar
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(p.window) }
         urlBar = EditText(this).apply {
             setSingleLine(); inputType = InputType.TYPE_TEXT_VARIATION_URI
-            imeOptions = EditorInfo.IME_ACTION_GO; setTextColor(Color.WHITE); textSize = 14f
+            imeOptions = EditorInfo.IME_ACTION_GO; setTextColor(p.text); setHintTextColor(p.muted); textSize = 14f
+            hint = "Search with ${Settings.searchName(this@MainActivity)} or type an address"
+            typeface = android.graphics.Typeface.MONOSPACE
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(p.view); setStroke(dp(1), p.border); cornerRadius = dp(3).toFloat() }
+            setPadding(dp(10), dp(6), dp(10), dp(6))
             setSelectAllOnFocus(true)
             setOnEditorActionListener { _, a, e ->
                 if (a == EditorInfo.IME_ACTION_GO || e?.keyCode == KeyEvent.KEYCODE_ENTER) { go(text.toString()); true } else false
@@ -122,18 +151,19 @@ class MainActivity : AppCompatActivity(), TabHost {
         bar.addView(urlBar, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         bar.addView(smallButton("</>") { tab()?.let { showSources(it) } }.apply { textSize = 13f })
         bar.addView(smallButton("⟳") { tab()?.reload(hard = false) })
-        val menuBtn = smallButton("⋮") {}
-        menuBtn.setOnClickListener { showMenu(it) }
-        bar.addView(menuBtn)
-        root.addView(bar)
+        bar.addView(smallButton("⋮") { if (tabs.isNotEmpty()) drawer.open() })
+        root.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(46)).apply { topMargin = dp(2) })
 
-        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; visibility = View.INVISIBLE }
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100; visibility = View.INVISIBLE
+            progressTintList = android.content.res.ColorStateList.valueOf(p.accent)
+        }
         root.addView(progressBar, LinearLayout.LayoutParams(MATCH_PARENT, dp(3)))
 
         // Find bar
-        findBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE }
+        findBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE; setBackgroundColor(p.alt) }
         findField = EditText(this).apply {
-            setSingleLine(); hint = "Find in page"; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); textSize = 14f
+            setSingleLine(); hint = "Find in page"; setTextColor(p.text); setHintTextColor(p.muted); textSize = 14f
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun afterTextChanged(s: android.text.Editable?) { tab()?.find(s.toString()) }
@@ -142,7 +172,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             })
             setOnEditorActionListener { _, _, _ -> tab()?.findNext(true); true }
         }
-        findCount = TextView(this).apply { setTextColor(Color.LTGRAY); textSize = 12f; setPadding(dp(6), 0, dp(6), 0) }
+        findCount = TextView(this).apply { setTextColor(p.muted); textSize = 12f; typeface = android.graphics.Typeface.MONOSPACE; setPadding(dp(6), 0, dp(6), 0) }
         findBar.addView(findField, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         findBar.addView(findCount)
         findBar.addView(smallButton("▲") { tab()?.findNext(false) })
@@ -151,13 +181,16 @@ class MainActivity : AppCompatActivity(), TabHost {
         root.addView(findBar, LinearLayout.LayoutParams(MATCH_PARENT, dp(44)))
 
         frame = MonitorFrame(this)
+        frame.setBackgroundColor(p.view)
         root.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        applySystemInsets(root)
-        return root
+        drawer = Drawer(this, versionName()) { menu() }
+        outer.addView(drawer.view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        applySystemInsets(outer)
+        return outer
     }
 
     private fun smallButton(label: String, onClick: () -> Unit) = TextView(this).apply {
-        text = label; setTextColor(Color.WHITE); textSize = 16f; gravity = Gravity.CENTER
+        text = label; setTextColor(pal.text); textSize = 16f; gravity = Gravity.CENTER
         setPadding(dp(10), 0, dp(10), 0); minWidth = dp(38)
         setOnClickListener { onClick() }
         layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT)
@@ -169,18 +202,22 @@ class MainActivity : AppCompatActivity(), TabHost {
             val chip = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), 0, dp(4), 0)
-                setBackgroundColor(if (i == current) Color.rgb(60, 64, 67) else Color.rgb(41, 42, 45))
+                val p = pal
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (i == current) p.window else p.alt)
+                    if (i == current) setStroke(dp(1), p.border)
+                }
                 setOnClickListener { switchTo(i) }
             }
             val badge = (if (t.engine == Engine.GECKO) "🦊 " else "") +
                 (if (t.screen != FakeScreen.OFF) "🖥 " else "") +
                 (if (McpServer.controlledTabId == t.id) "🤖 " else "") + "[${t.session}] "
             chip.addView(TextView(this).apply {
-                text = badge + t.title; setTextColor(Color.WHITE); textSize = 12f
+                text = badge + t.title; setTextColor(if (i == current) pal.text else pal.muted); textSize = 12f
                 maxWidth = dp(150); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
             })
             chip.addView(TextView(this).apply {
-                text = " ✕ "; setTextColor(Color.LTGRAY); textSize = 13f
+                text = " ✕ "; setTextColor(pal.muted); textSize = 13f
                 setOnClickListener { closeTab(t) }
             })
             tabRow.addView(chip, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginEnd = dp(2) })
@@ -236,7 +273,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         current = i
         frame.removeAllViews()
         val t = tabs[i]
-        frame.screen = t.screen; frame.fill = t.scrolled
+        frame.screen = t.screen; frame.fill = t.scrolled || Settings.fillPhone(this)
         (t.view.parent as? android.view.ViewGroup)?.removeView(t.view)
         frame.addView(t.view)
         urlBar.setText(t.url)
@@ -282,7 +319,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private fun setScrolled(on: Boolean) {
         val t = tab() ?: return
-        t.scrolled = on; frame.fill = on
+        t.scrolled = on; frame.fill = on || Settings.fillPhone(this)
         updateFrameWidth(); t.applySettings()
     }
 
@@ -301,7 +338,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             s.matches(Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")) && !s.contains(' ') -> s
             s.contains('.') && !s.contains(' ') -> "https://$s"
             s.startsWith("localhost") -> "http://$s"
-            else -> "https://duckduckgo.com/?q=" + Uri.encode(s)
+            else -> Settings.searchUrl(this, s)
         }
         tab()?.load(url)
         urlBar.clearFocus()
@@ -324,57 +361,180 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     // ---------------- Menu ----------------
 
-    private fun showMenu(anchor: View) {
-        val t = tab() ?: return
-        val pm = PopupMenu(this, anchor)
-        val m = pm.menu
-        m.add("New tab (same login)").setOnMenuItemClickListener { newTab(home, false); true }
-        m.add("New tab (separate login)").setOnMenuItemClickListener { newTab(home, true); true }
-        m.add("New blank page (paste code)").setOnMenuItemClickListener { openBlankEditor(); true }
-        m.add("Hard reload (skip cache, stay logged in)").setOnMenuItemClickListener { t.reload(hard = true); true }
-        m.add("Find in page").setOnMenuItemClickListener { showFind(); true }
+    // ---------------- Drawer menu (Kali-style numbered categories) ----------------
 
-        val eng = m.addSubMenu("Engine / browser: ${t.personality.label}")
-        Personality.entries.forEach { p ->
-            eng.add(p.label + if (p.engine == Engine.GECKO) "  (Gecko)" else "  (Blink)")
-                .setCheckable(true).setChecked(p == t.personality)
-                .setOnMenuItemClickListener { switchEngine(p); true }
+    private fun versionName(): String = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
+
+    private fun start(cls: Class<*>, topic: String? = null) =
+        startActivity(Intent(this, cls).apply { if (topic != null) putExtra("topic", topic) })
+
+    /** Make sure the local server is up (off the UI thread), then run [then] on the UI thread. */
+    private fun withServer(then: () -> Unit) {
+        if (!DevServer.available) { notice("This build doesn't include PHP/MariaDB. Install a release APK from GitHub.", true); return }
+        notice("Starting local server…")
+        kotlin.concurrent.thread {
+            try { DevServer.ensureWeb(); runOnUiThread { DevServerService.ensure(this); then() } }
+            catch (e: Exception) { runOnUiThread { notice("Server didn't start: ${e.message?.take(300)}", true) } }
         }
+    }
+    private fun openLocal(path: String) = withServer { newTab("http://127.0.0.1:${DevServer.WEB_PORT}$path", false, Engine.BLINK) }
 
-        val scr = m.addSubMenu("Fake screen: ${if (t.screen == FakeScreen.OFF) "off" else t.screen.name}")
-        FakeScreen.PRESETS.forEach { s ->
-            scr.add(s.toString()).setCheckable(true).setChecked(s == t.screen)
-                .setOnMenuItemClickListener { setScreen(s); true }
-        }
-        scr.add("Custom…").setOnMenuItemClickListener { customScreenDialog(); true }
-        scr.add("Scaled (fit whole screen)").setCheckable(true).setChecked(!t.scrolled)
-            .setOnMenuItemClickListener { setScrolled(false); true }
-        scr.add("Scrolled (100%, pan around)").setCheckable(true).setChecked(t.scrolled)
-            .setOnMenuItemClickListener { setScrolled(true); true }
+    private fun menu(): List<MenuCategory> {
+        val t = tab()
+        fun blinkOnly(f: (BlinkTab) -> Unit) { val b = tab() as? BlinkTab; if (b == null) notice("Switch this tab to the Blink engine first") else f(b) }
+        fun tool(id: String) = { start(ToolboxActivity::class.java, id) }
+        return listOf(
+            MenuCategory("01", "Browse", listOf(
+                MenuEntry("New tab", hint = "Ctrl+T") { newTab(home, false) },
+                MenuEntry("New tab · separate login", hint = "⇧Ctrl+T") { newTab(home, true) },
+                MenuEntry("New blank page") { openBlankEditor() },
+                MenuEntry("Find in page", hint = "Ctrl+F") { showFind() },
+                MenuEntry("Hard reload (keep login)", hint = "⇧Ctrl+R") { t?.reload(hard = true) },
+                MenuEntry("Print", hint = "Ctrl+P") { t?.print() },
+                MenuEntry("Save page", hint = "Ctrl+S") { t?.save() },
+                MenuEntry("Downloads") { runCatching { startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) }.onFailure { notice("No downloads app found") } },
+                MenuEntry("Open in installed browser", choices = {
+                    installedBrowsers().map { (label, pkg) -> MenuChoice(label) { openIn(pkg, t?.url.orEmpty()) } }
+                }),
+            )),
+            MenuCategory("02", "Display", listOf(
+                MenuEntry("Rendering engine", value = { if (t?.engine == Engine.GECKO) "Gecko" else "Blink" }, choices = {
+                    listOf(
+                        MenuChoice("Blink (Chromium)", t?.engine == Engine.BLINK) {
+                            if (t?.engine != Engine.BLINK) switchEngine(if (t?.personality?.isDesktop == true) Personality.CHROME else Personality.PHONE)
+                        },
+                        MenuChoice("Gecko (Firefox)", t?.engine == Engine.GECKO) {
+                            if (t?.engine != Engine.GECKO) switchEngine(if (t?.personality?.isDesktop == true) Personality.FIREFOX else Personality.FIREFOX_PHONE)
+                        },
+                    )
+                }),
+                MenuEntry("Browser identity", value = { t?.personality?.label?.substringBefore(" (") }, choices = {
+                    Personality.entries.filter { it.engine == (t?.engine ?: Engine.BLINK) }
+                        .map { p -> MenuChoice(p.label, p == t?.personality) { switchEngine(p) } }
+                }),
+                MenuEntry("Fake screen", value = { if (t == null || t.screen == FakeScreen.OFF) "off" else t.screen.name }, choices = {
+                    FakeScreen.PRESETS.map { sc -> MenuChoice(sc.toString(), sc == t?.screen) { setScreen(sc) } } +
+                        MenuChoice("Custom size & scaling…") { customScreenDialog() }
+                }),
+                MenuEntry("View mode", value = { if (t?.scrolled == true) "Scrolled" else "Scaled" }, choices = {
+                    listOf(
+                        MenuChoice("Scaled · fit the whole screen", t?.scrolled != true) { setScrolled(false) },
+                        MenuChoice("Scrolled · 100%, pan around", t?.scrolled == true) { setScrolled(true) },
+                    )
+                }),
+                MenuEntry("Frame", value = { if (Settings.fillPhone(this)) "Fill phone" else "Monitor" }, choices = {
+                    listOf(
+                        MenuChoice("Monitor shape (exact height)", !Settings.fillPhone(this)) { Settings.setFillPhone(this, false); tab()?.let { setScrolled(it.scrolled) } },
+                        MenuChoice("Fill the phone", Settings.fillPhone(this)) { Settings.setFillPhone(this, true); tab()?.let { setScrolled(it.scrolled) } },
+                    )
+                }),
+                MenuEntry("Precise mode", toggle = { (tab() as? BlinkTab)?.precise == true }) {
+                    blinkOnly { b -> b.precise = !b.precise; b.applySettings() }
+                },
+                MenuEntry("Text size", value = { "${t?.textZoom ?: 100}%" }, choices = {
+                    listOf(75, 90, 100, 110, 125, 150, 175, 200).map { z -> MenuChoice("$z%", t?.textZoom == z) { tab()?.textZoom = z } }
+                }),
+                MenuEntry("Force dark pages", toggle = { tab()?.forceDark == true }) {
+                    tab()?.let { it.forceDark = !it.forceDark; if (it.forceDark && !Breeze.isDark(this)) notice("Pages darken only while the app theme is dark") }
+                },
+            )),
+            MenuCategory("03", "Inspect", listOf(
+                MenuEntry("View source", hint = "</>") { t?.let { showSources(it) } },
+                MenuEntry("Inspector (Eruda)", hint = "F12") { t?.toggleInspector((frame.width / density).roundToInt()) },
+                MenuEntry("Pick element → Playground") { t?.startPicker() },
+                MenuEntry("Requests log") {
+                    val b = tab() as? BlinkTab
+                    if (b?.cdp?.connected == true) showSources(b)
+                    else notice("Turn on 02 Display › Precise mode, reload, then open this again", true)
+                },
+            )),
+            MenuCategory("04", "Code", listOf(
+                MenuEntry("Playground", hint = "HTML·PHP·SQL") { openPlayground(null) },
+                MenuEntry("Code editor") { openBlankEditor() },
+                MenuEntry("Scratchpad") { openScratchpad() },
+            )),
+            MenuCategory("05", "Local Server", listOf(
+                MenuEntry("Projects") { start(ProjectsActivity::class.java) },
+                MenuEntry("Server", value = {
+                    if (DevServer.webRunning || DevServer.dbRunning) "● running" + (DevServer.activeProject?.let { " · $it" } ?: "") else "○ stopped"
+                }, toggle = { DevServer.webRunning || DevServer.dbRunning }) {
+                    if (DevServer.webRunning || DevServer.dbRunning) { DevServerService.stop(this); notice("Stopping server") } else withServer { notice("Server running") }
+                },
+                MenuEntry("Open localhost:${DevServer.WEB_PORT}") { openLocal("/") },
+                MenuEntry("Server logs") { start(ProjectsActivity::class.java, "logs") },
+            )),
+            MenuCategory("06", "Database", listOf(
+                MenuEntry("SQL Editor") { start(SqlEditorActivity::class.java) },
+                MenuEntry("Adminer") { openLocal("/__firmament/adminer") },
+                MenuEntry("Connections", hint = "MariaDB·SQLite·remote") { start(SqlEditorActivity::class.java) },
+                MenuEntry("Search & replace URLs") { openLocal("/__firmament/replace") },
+            )),
+            MenuCategory("07", "Deploy", listOf(
+                MenuEntry("Deploy a project…", hint = "SFTP·FTPS·FTP") { start(ProjectsActivity::class.java, "deploy") },
+                MenuEntry("Upload files to a server…") { start(ProjectsActivity::class.java, "deploy") },
+            )),
+            MenuCategory("08", "Toolbox", listOf(
+                MenuEntry("Network", choices = { listOf(MenuChoice("HTTP client", action = tool("http")), MenuChoice("URL encode · decode · parse", action = tool("url"))) }),
+                MenuEntry("Encode / Decode", choices = { listOf(MenuChoice("Base64", action = tool("b64")), MenuChoice("URL", action = tool("url")),
+                    MenuChoice("HTML entities", action = tool("entities")), MenuChoice("JWT decoder", action = tool("jwt"))) }),
+                MenuEntry("Crypto", choices = { listOf(MenuChoice("Hashes (MD5 · SHA)", action = tool("hash")), MenuChoice("UUIDs & passwords", action = tool("uuid"))) }),
+                MenuEntry("Data", choices = { listOf(MenuChoice("JSON", action = tool("json")), MenuChoice("Regex tester", action = tool("regex")),
+                    MenuChoice("Text diff", action = tool("diff")), MenuChoice("Timestamps", action = tool("time"))) }),
+                MenuEntry("Design", choices = { listOf(MenuChoice("Colors", action = tool("color")), MenuChoice("CSS units", action = tool("units")),
+                    MenuChoice("Lorem ipsum", action = tool("lorem")), MenuChoice("Case converter", action = tool("cases"))) }),
+            )),
+            MenuCategory("09", "AI Assistant", listOf(
+                MenuEntry("Claude connector", value = { if (McpService.active) "● on" else "○ off" }) { McpSettings.show(this) },
+                MenuEntry("Copy connector URL") {
+                    val r = McpSettings.relayUrl(this).trimEnd('/')
+                    if (r.isBlank()) notice("Set up the connector first (09 › Claude connector)")
+                    else { (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("connector", "$r/mcp/${McpSettings.token(this)}")); notice("Connector URL copied") }
+                },
+                MenuEntry("Stop Claude now") { startService(Intent(this, McpService::class.java).setAction(McpService.ACTION_STOP)); McpServer.stop(); notice("Claude connector stopped") },
+            )),
+            MenuCategory("10", "Settings & Help", listOf(
+                MenuEntry("Help & guide") { start(HelpActivity::class.java) },
+                MenuEntry("Theme", value = { mapOf("system" to "System", "dark" to "Breeze Dark", "light" to "Breeze Light")[Settings.theme(this)] }, choices = {
+                    listOf("system" to "System default", "dark" to "Breeze Dark", "light" to "Breeze Light").map { (k, l) ->
+                        MenuChoice(l, Settings.theme(this) == k) { Settings.setTheme(this, k); applyTheme() }
+                    }
+                }),
+                MenuEntry("Home page", value = { Settings.homeName(this) }, choices = {
+                    Settings.HOMES.map { (n, u) -> MenuChoice(n, Settings.home(this) == u) { Settings.setHome(this, u) } } +
+                        MenuChoice("Custom address…") { textDialog("Home page", Settings.home(this), "https://…") { Settings.setHome(this, if (it.contains("://") || it.startsWith("about:")) it else "https://$it") } } +
+                        MenuChoice("Use this tab's page") { tab()?.url?.takeIf { it.startsWith("http") }?.let { Settings.setHome(this, it); notice("Home page set") } }
+                }),
+                MenuEntry("Search engine", value = { Settings.searchName(this) }, choices = {
+                    Settings.ENGINES.map { (n, tpl) -> MenuChoice(n, Settings.searchName(this) == n) { Settings.setSearch(this, n, tpl); applyTheme() } } +
+                        MenuChoice("Custom…", Settings.searchName(this) == "Custom") {
+                            textDialog("Search address (%s = your search)", Settings.searchTemplate(this), "https://example.com/search?q=%s") {
+                                if (!it.contains("%s")) notice("Include %s where the search words go", true) else { Settings.setSearch(this, "Custom", it); applyTheme() }
+                            }
+                        }
+                }),
+                MenuEntry("About Firmament") { about() },
+            )),
+        )
+    }
 
-        if (t is BlinkTab) m.add("Precise mode (experimental)").setCheckable(true).setChecked(t.precise)
-            .setOnMenuItemClickListener { t.precise = !t.precise; t.applySettings(); true }
+    private fun textDialog(title: String, value: String, hintText: String, ok: (String) -> Unit) {
+        val e = EditText(this).apply { setText(value); hint = hintText; setSingleLine(); inputType = InputType.TYPE_TEXT_VARIATION_URI }
+        val box = FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(e) }
+        AlertDialog.Builder(this).setTitle(title).setView(box)
+            .setPositiveButton("Save") { _, _ -> e.text.toString().trim().takeIf { it.isNotEmpty() }?.let(ok) }
+            .setNegativeButton("Cancel", null).show()
+    }
 
-        val dev = m.addSubMenu("Developer")
-        dev.add("View / edit source").setOnMenuItemClickListener { showSources(t); true }
-        dev.add("Inspect element (Eruda)").setOnMenuItemClickListener { t.toggleInspector((frame.width / density).roundToInt()); true }
-        dev.add("Pick element → playground").setOnMenuItemClickListener { t.startPicker(); true }
-        dev.add("Playground").setOnMenuItemClickListener { openPlayground(null); true }
-        dev.add("Toolbox (JSON, Base64, JWT, regex, HTTP…)").setOnMenuItemClickListener { startActivity(Intent(this, ToolboxActivity::class.java)); true }
-        dev.add("SQL Editor").setOnMenuItemClickListener { startActivity(Intent(this, SqlEditorActivity::class.java)); true }
-        dev.add("Projects (local PHP + MySQL)").setOnMenuItemClickListener { startActivity(Intent(this, ProjectsActivity::class.java)); true }
-        dev.add("Scratchpad").setOnMenuItemClickListener { openScratchpad(); true }
-
-        m.add("Print").setOnMenuItemClickListener { t.print(); true }
-        m.add("Save page").setOnMenuItemClickListener { t.save(); true }
-
-        val open = m.addSubMenu("Open in installed browser")
-        installedBrowsers().forEach { (label, pkg) ->
-            open.add(label).setOnMenuItemClickListener { openIn(pkg, t.url); true }
-        }
-        m.add("Claude connector…").setOnMenuItemClickListener { McpSettings.show(this); true }
-        m.add("Help & guide").setOnMenuItemClickListener { startActivity(Intent(this, HelpActivity::class.java)); true }
-        pm.show()
+    private fun about() {
+        AlertDialog.Builder(this).setTitle("Firmament ${versionName()}")
+            .setMessage("A web developer's toolkit in a browser.\n\n" +
+                "Engines: Android System WebView (Blink) and GeckoView (Gecko).\n" +
+                "Local server: PHP and MariaDB from Termux packages.\n" +
+                "Includes Eruda, CodeMirror, Adminer, Apache Commons Net and JSch.\n\n" +
+                "Theme: KDE Breeze colours.\n\nSource: github.com/mikefougnie/FirmamentBrowser")
+            .setPositiveButton("OK", null)
+            .setNeutralButton("Help & guide") { _, _ -> start(HelpActivity::class.java) }
+            .show()
     }
 
     private fun customScreenDialog() {

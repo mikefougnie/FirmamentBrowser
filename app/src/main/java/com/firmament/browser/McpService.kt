@@ -50,12 +50,12 @@ class McpService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
         startForegroundCompat(notification("Connecting to relay…"))
-        if (!running) { running = true; connect() }
+        if (!running) { running = true; active = true; connect() }
         return START_STICKY
     }
 
     override fun onDestroy() {
-        running = false; ws?.close(1000, "stopped"); McpServer.stop()
+        running = false; active = false; ws?.close(1000, "stopped"); McpServer.stop()
         MainActivity.instance?.let { a -> a.runOnUiThread { a.tab()?.let { a.onTabChanged(it) } } }
         pool.shutdownNow(); super.onDestroy()
     }
@@ -119,6 +119,8 @@ class McpService : Service() {
     }
 
     companion object {
+        /** True while the connector service is running. */
+        @Volatile var active = false
         const val ACTION_STOP = "stop"
         private const val CHANNEL = "mcp"
         private const val NOTE_ID = 7

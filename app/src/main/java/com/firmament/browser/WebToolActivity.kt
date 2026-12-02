@@ -80,6 +80,7 @@ abstract class WebToolActivity : AppCompatActivity() {
     @Volatile private var incoming: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Breeze.applyNightMode(this)
         super.onCreate(savedInstanceState)
         TextStore.init(this)
         val loader = WebViewAssetLoader.Builder()
@@ -96,7 +97,9 @@ abstract class WebToolActivity : AppCompatActivity() {
         web.webChromeClient = android.webkit.WebChromeClient() // enables prompt()/confirm() dialogs
         web.addJavascriptInterface(bridge(), "Fm")
         // A WebView ignores its own padding, so inset a container around it instead.
-        val root = android.widget.FrameLayout(this).apply { setBackgroundColor(0xFF16171A.toInt()) }
+        val root = android.widget.FrameLayout(this).apply { setBackgroundColor(Breeze.pal(this@WebToolActivity).window) }
+        web.setBackgroundColor(Breeze.pal(this).window)
+        Breeze.systemBars(this)
         root.addView(web, android.widget.FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
         applySystemInsets(root)
@@ -125,6 +128,8 @@ abstract class WebToolActivity : AppCompatActivity() {
         @JavascriptInterface fun incoming(): String = incoming.also { incoming = "" }
         @JavascriptInterface fun toastMsg(s: String) = toast(s)
         @JavascriptInterface fun close() = runOnUiThread { finish() }
+        /** "dark" or "light", for the page's Breeze colours. */
+        @JavascriptInterface fun theme(): String = if (Breeze.isDark(this@WebToolActivity)) "dark" else "light"
         /** Open the Help guide at a topic (an anchor id in help/index.html). */
         @JavascriptInterface fun help(topic: String) = runOnUiThread {
             startActivity(Intent(this@WebToolActivity, HelpActivity::class.java).putExtra("topic", topic))

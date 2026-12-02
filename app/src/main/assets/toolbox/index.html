@@ -5,21 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>Toolbox</title>
 <link rel="stylesheet" href="../shared/tool.css">
+<script src="../shared/theme.js"></script>
 <style>
   body { display: flex; flex-direction: column; }
   #main { flex: 1; overflow: auto; padding: 10px; }
-  textarea, input.in, select.in { width: 100%; background: #111; color: #ddd; border: 1px solid #333; border-radius: 6px; padding: 8px; font: 13px ui-monospace, monospace; margin: 4px 0; }
+  textarea, input.in, select.in { width: 100%; background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font: 13px ui-monospace, monospace; margin: 4px 0; }
   textarea { min-height: 110px; resize: vertical; }
   .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
   .row input.in, .row select.in { flex: 1; min-width: 90px; width: auto; }
-  .out { white-space: pre-wrap; word-break: break-all; background: #0d0d0f; border: 1px solid #2c2d30; border-radius: 6px; padding: 8px; font: 12px ui-monospace, monospace; min-height: 40px; }
-  .err { color: #ff7b72; } .ok { color: #3fb950; } .muted { color: #8b8f96; font-size: 12px; }
+  .out { white-space: pre-wrap; word-break: break-all; background: var(--input); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font: 12px ui-monospace, monospace; min-height: 40px; }
+  .err { color: var(--negative); } .ok { color: var(--positive); } .muted { color: var(--muted); font-size: 12px; }
   h3 { margin: 4px 0 8px; font-size: 16px; }
-  mark { background: #6b4e16; color: #fff; }
+  mark { background: var(--warn-bg); color: var(--text); }
   .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 10px; font: 12px ui-monospace, monospace; }
-  .kv b { color: #9ab; font-weight: normal; }
-  .swatch { width: 100%; height: 60px; border-radius: 8px; border: 1px solid #333; }
-  .del { background: #4a1f1f; } .add { background: #1d3a24; }
+  .kv b { color: var(--muted); font-weight: normal; }
+  .swatch { width: 100%; height: 60px; border-radius: 8px; border: 1px solid var(--border); }
+  .del { background: var(--neg-bg); } .add { background: var(--pos-bg); }
   .diff div { white-space: pre-wrap; font: 12px ui-monospace, monospace; padding: 0 6px; }
 </style>
 </head>
@@ -98,7 +99,7 @@ var TOOLS = {
     '<h3>Timestamps</h3><input id="ti" class="in" placeholder="Unix seconds / ms, or a date like 2026-12-02 08:00">' +
     '<div class="row"><button class="go" onclick="timeDo()">Convert</button><button onclick="$(\'ti\').value=Math.floor(Date.now()/1000);timeDo()">Now</button></div><div id="to" class="kv"></div>' },
   color: { name: 'Colors (HEX / RGB / HSL)', html:
-    '<h3>Colors</h3><div class="row"><input id="ci" class="in" value="#1a5fb4" oninput="colorDo()"><input type="color" id="cp" value="#1a5fb4" oninput="$(\'ci\').value=this.value;colorDo()" style="width:60px;height:40px"></div>' +
+    '<h3>Colors</h3><div class="row"><input id="ci" class="in" value="#3daee9" oninput="colorDo()"><input type="color" id="cp" value="#3daee9" oninput="$(\'ci\').value=this.value;colorDo()" style="width:60px;height:40px"></div>' +
     '<div id="cs" class="swatch"></div><div id="co" class="kv" style="margin-top:8px"></div>' },
   uuid: { name: 'UUIDs & passwords', html:
     '<h3>Generate</h3><div class="row"><input id="un" class="in" type="number" value="5" style="max-width:80px"><button class="go" onclick="uuidDo()">UUID v4</button>' +
@@ -233,7 +234,8 @@ function loremDo() {
 
 var sel = $('tool');
 Object.keys(TOOLS).forEach(function (k) { var o = document.createElement('option'); o.value = k; o.textContent = TOOLS[k].name; sel.appendChild(o); });
-show(TOOLS[localStorage.getItem('fm.tool')] ? localStorage.getItem('fm.tool') : 'http');
+var start = location.hash.slice(1);
+show(TOOLS[start] ? start : TOOLS[localStorage.getItem('fm.tool')] ? localStorage.getItem('fm.tool') : 'http');
 window.onAppBack = function () { return 'close'; };
 </script>
 </body>

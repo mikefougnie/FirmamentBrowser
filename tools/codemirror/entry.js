@@ -25,7 +25,8 @@ function create(parent, doc, lang, onChange, onRun) {
     parent,
     state: EditorState.create({
       doc: doc || "",
-      extensions: [basicSetup, keymap.of([indentWithTab]), oneDark,
+      extensions: [basicSetup, keymap.of([indentWithTab]),
+        document.documentElement.dataset.theme === "light" ? [] : oneDark,
         Prec.highest(keymap.of([{ key: "Mod-Enter", run: () => { if (onRun) onRun(); return !!onRun; } }])),
         language.of((langs[lang] || langs.text)()), wrap.of([]),
         EditorView.updateListener.of(u => { if (u.docChanged && onChange) onChange(); })],

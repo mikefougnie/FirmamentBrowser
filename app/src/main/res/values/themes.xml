@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- KDE Breeze look: follows the system light/dark setting unless overridden in Settings. -->
+    <style name="Theme.Firmament" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/breeze_accent</item>
+        <item name="colorPrimaryDark">@color/breeze_window</item>
+        <item name="colorAccent">@color/breeze_accent</item>
+        <item name="android:windowBackground">@color/breeze_window</item>
+        <item name="alertDialogTheme">@style/Theme.Firmament.Dialog</item>
+    </style>
+    <style name="Theme.Firmament.Dialog" parent="Theme.AppCompat.DayNight.Dialog.Alert">
+        <item name="colorAccent">@color/breeze_accent</item>
+        <item name="android:colorBackground">@color/breeze_view</item>
+        <item name="android:textColorPrimary">@color/breeze_text</item>
+    </style>
+</resources>

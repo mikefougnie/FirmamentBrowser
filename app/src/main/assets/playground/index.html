@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>Firmament playground</title>
 <link rel="stylesheet" href="../shared/tool.css">
+<script src="../shared/theme.js"></script>
 <style>
-  .tabs button.on { background: #1a5fb4; border-color: #1a5fb4; }
+  .tabs button.on { background: var(--accent); border-color: var(--accent); }
   #panes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .pane { flex: 1; min-height: 0; display: none; }
   .pane.on { display: block; }
@@ -15,17 +16,17 @@
   #previewWrap.on { display: block; }
   #preview { width: 100%; height: 100%; border: 0; background: #fff; }
   body.split #panes { flex: 1; }
-  body.split #previewWrap { display: block; flex: 1; border-top: 3px solid #1a5fb4; }
-  #console { max-height: 30vh; overflow: auto; font: 12px ui-monospace, monospace; background: #0d0d0f; display: none; }
+  body.split #previewWrap { display: block; flex: 1; border-top: 3px solid var(--accent); }
+  #console { max-height: 30vh; overflow: auto; font: 12px ui-monospace, monospace; background: var(--input); display: none; }
   #console.on { display: block; }
-  #console div { padding: 3px 8px; border-bottom: 1px solid #1d1d20; white-space: pre-wrap; word-break: break-all; }
-  #console .error { color: #ff7b72; } #console .warn { color: #e3b341; } #console .info { color: #79c0ff; }
-  #console table { border-collapse: collapse; margin: 4px 0; } #console td, #console th { border: 1px solid #333; padding: 2px 6px; white-space: nowrap; }
-  #console th { background: #222; } #console .null { color: #6e7681; font-style: italic; }
+  #console div { padding: 3px 8px; border-bottom: 1px solid var(--line); white-space: pre-wrap; word-break: break-all; }
+  #console .error { color: var(--negative); } #console .warn { color: var(--neutral); } #console .info { color: var(--accent); }
+  #console table { border-collapse: collapse; margin: 4px 0; } #console td, #console th { border: 1px solid var(--border); padding: 2px 6px; white-space: nowrap; }
+  #console th { background: var(--panel2); } #console .null { color: var(--muted); font-style: italic; }
   #pens { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; }
   #pens.on { display: flex; align-items: flex-end; }
-  #pens > div { background: #202124; width: 100%; max-height: 70vh; overflow: auto; padding: 10px; border-radius: 12px 12px 0 0; }
-  #pens .row { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid #2c2d30; }
+  #pens > div { background: var(--panel); width: 100%; max-height: 70vh; overflow: auto; padding: 10px; border-radius: 12px 12px 0 0; }
+  #pens .row { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
   #pens .row span { flex: 1; }
 </style>
 </head>

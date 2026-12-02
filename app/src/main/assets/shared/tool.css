@@ -1,9 +1,30 @@
-/* Shared look for Firmament's built-in tools (editor, playground). */
+/* Firmament tools — KDE Breeze palette. Dark by default; light when the app theme is light. */
+:root {
+  --bg: #232629; --panel: #2a2e32; --panel2: #31363b; --line: #2f3338; --border: #4d5257; --btn: #31363b;
+  --input: #1b1e20; --text: #fcfcfc; --muted: #a1a9b1; --accent: #3daee9; --on-accent: #fcfcfc;
+  --positive: #27ae60; --neutral: #f67400; --negative: #da4453;
+  --pos-bg: #1d3b2a; --neg-bg: #3d1f24; --warn-bg: #3d2a12; --info-bg: #1b3a4d; --selected: #1e5774;
+  color-scheme: dark;
+}
+html[data-theme="light"] {
+  --bg: #eff0f1; --panel: #fcfcfc; --panel2: #e3e5e7; --line: #e0e2e4; --border: #bdc3c7; --btn: #fcfcfc;
+  --input: #fcfcfc; --text: #232629; --muted: #707d8a; --accent: #2980b9; --on-accent: #fcfcfc;
+  --pos-bg: #dff3e7; --neg-bg: #f8dfe3; --warn-bg: #fdebd6; --info-bg: #dcecf7; --selected: #c2e3f5;
+  color-scheme: light;
+}
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: #16171a; color: #e6e6e6; font: 14px system-ui, sans-serif; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px "Noto Sans", system-ui, sans-serif; }
 body { display: flex; flex-direction: column; }
-.bar { display: flex; gap: 6px; align-items: center; padding: 6px 8px; background: #202124; border-bottom: 1px solid #2c2d30; overflow-x: auto; flex-shrink: 0; }
-button, select { background: #2f3034; color: #e6e6e6; border: 1px solid #3c3d41; border-radius: 6px; padding: 6px 10px; font: inherit; white-space: nowrap; }
-button:active { background: #3c3d41; }
-button.go { background: #1a5fb4; border-color: #1a5fb4; }
-.field { width: 100%; padding: 8px 10px; background: #111; color: #ddd; border: 0; border-bottom: 1px solid #2c2d30; font: 13px ui-monospace, monospace; }
+.bar { display: flex; gap: 6px; align-items: center; padding: 6px 8px; background: var(--panel); border-bottom: 1px solid var(--border); overflow-x: auto; flex-shrink: 0; }
+button, select { background: var(--btn); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 6px 10px; font: inherit; white-space: nowrap; }
+button:active { background: var(--selected); }
+button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.go { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.danger { background: var(--neg-bg); border-color: var(--negative); }
+input, textarea { color: var(--text); }
+.field { width: 100%; padding: 8px 10px; background: var(--input); color: var(--text); border: 0; border-bottom: 1px solid var(--border); font: 13px "Hack", ui-monospace, monospace; }
+code, kbd, pre, .mono { font-family: "Hack", ui-monospace, monospace; }
+/* CodeMirror sits on the Breeze view colour */
+.cm-editor { background: var(--input); }
+.cm-gutters { background: var(--panel) !important; border-right: 1px solid var(--border) !important; }
+::selection { background: var(--selected); }

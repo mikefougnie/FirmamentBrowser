@@ -165,6 +165,18 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     override fun canGoForward() = web.canGoForward()
     override fun cookieHeader(url: String): String? = cookieManager().getCookie(url)
     override val userAgent: String? get() = web.settings.userAgentString
+    override var textZoom: Int
+        get() = web.settings.textZoom
+        set(v) { web.settings.textZoom = v }
+    private var dark = false
+    override var forceDark: Boolean
+        get() = dark
+        set(v) {
+            dark = v
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING))
+                WebSettingsCompat.setAlgorithmicDarkeningAllowed(web.settings, v)
+            else activity.notice("This WebView version can't darken pages")
+        }
 
     override fun applySettings() {
         val chrome = chromeMajor(activity)
