@@ -143,16 +143,21 @@ object McpSettings {
         val pad = (16 * a.resources.displayMetrics.density).toInt()
         val relay = EditText(a).apply { hint = "Relay URL, e.g. https://firmament-relay.you.workers.dev"; setText(relayUrl(a)); inputType = InputType.TYPE_TEXT_VARIATION_URI }
         val tok = TextView(a).apply { text = "Secret: ${token(a)}"; setTextIsSelectable(true) }
+        val connUrl = TextView(a).apply {
+            val r = relayUrl(a).trimEnd('/')
+            text = if (r.isBlank()) "Connector URL for claude.ai appears here once you enter the relay URL."
+                   else "Connector URL for claude.ai:\n$r/mcp/${token(a)}"
+            setTextIsSelectable(true); setPadding(0, pad / 2, 0, pad / 2)
+        }
         val trusted = EditText(a).apply { hint = "Sites Claude may use without asking (comma separated)"; setText(trustedSites(a).joinToString(", ")) }
         val js = CheckBox(a).apply { text = "Allow the JavaScript tool (asks each time)"; isChecked = allowJs(a) }
         val help = TextView(a).apply {
-            text = "1. Deploy the relay in relay/ (see README) with this secret.\n" +
-                "2. On claude.ai (web or desktop): Settings → Connectors → Add custom connector. " +
-                "URL: <relay URL>/mcp, and add the request header Authorization: Bearer <secret>.\n" +
+            text = "1. Copy the secret into the RELAY_SECRET repository secret on GitHub, then run Actions → “Deploy Claude connector relay” (the guide has the details). Paste the relay URL it prints above.\n" +
+                "2. On claude.ai in a browser: Settings → Connectors → Add custom connector, and paste the Connector URL (use Copy connector URL).\n" +
                 "3. Turn the connector on here, then chat with Claude in the Claude app. Use split screen to watch."
         }
         val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0)
-            addView(relay); addView(tok); addView(trusted); addView(js); addView(help) }
+            addView(relay); addView(tok); addView(connUrl); addView(trusted); addView(js); addView(help) }
         fun save() = prefs(a).edit().putString("relay", relay.text.toString().trim())
             .putString("trusted", trusted.text.toString()).putBoolean("allowJs", js.isChecked).apply()
 
@@ -163,10 +168,15 @@ object McpSettings {
                 if (Build.VERSION.SDK_INT >= 33) a.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
                 a.startForegroundService(Intent(a, McpService::class.java))
             }
-            .setNeutralButton("Copy secret") { _, _ ->
+            .setNeutralButton("Copy…") { _, _ ->
                 save()
-                (a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("secret", token(a)))
-                a.notice("Secret copied")
+                val r = relayUrl(a).trimEnd('/')
+                AlertDialog.Builder(a).setTitle("Copy")
+                    .setItems(arrayOf("Connector URL (paste into claude.ai)", "Secret (paste into GitHub secret RELAY_SECRET)")) { _, i ->
+                        val v = if (i == 0) { if (r.isBlank()) { a.notice("Enter the relay URL first"); return@setItems }; "$r/mcp/${token(a)}" } else token(a)
+                        (a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("firmament", v))
+                        a.notice(if (i == 0) "Connector URL copied" else "Secret copied")
+                    }.show()
             }
             .setNegativeButton("Turn off") { _, _ ->
                 save(); a.startService(Intent(a, McpService::class.java).setAction(McpService.ACTION_STOP))

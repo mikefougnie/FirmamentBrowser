@@ -5,7 +5,8 @@
  * a phone directly. The phone opens an outgoing WebSocket to this Worker (/phone), and
  * Claude talks MCP over Streamable HTTP to /mcp. The Durable Object pairs the two.
  *
- * Both sides must send:  Authorization: Bearer <SECRET>
+ * Auth: either the header  Authorization: Bearer <SECRET>  (the phone uses this), or the
+ * secret in the address:  https://…/mcp/<SECRET>  (simplest for Claude's connector form).
  */
 
 export interface Env {
@@ -19,9 +20,11 @@ export default {
     // No OAuth: Claude uses the fixed header you configure on the connector.
     if (url.pathname.startsWith("/.well-known/")) return new Response("Not found", { status: 404 });
     if (url.pathname === "/") return new Response("Firmament relay is running.", { status: 200 });
-    if (!env.SECRET || req.headers.get("Authorization") !== `Bearer ${env.SECRET}`)
-      return new Response("Unauthorized", { status: 401 });
+    const m = url.pathname.match(/^\/mcp\/([^/]+)\/?$/);
+    const ok = !!env.SECRET && (req.headers.get("Authorization") === `Bearer ${env.SECRET}` || (m !== null && m[1] === env.SECRET));
+    if (!ok) return new Response("Unauthorized", { status: 401 });
     const stub = env.RELAY.get(env.RELAY.idFromName("default"));
+    if (m) { url.pathname = "/mcp"; return stub.fetch(new Request(url.toString(), req)); }
     return stub.fetch(req);
   },
 };

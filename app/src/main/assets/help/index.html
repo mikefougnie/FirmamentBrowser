@@ -310,13 +310,35 @@
   <li>switch tabs</li>
   <li>build and edit your local projects, run SQL and PHP, and open the site to test it</li>
 </ul>
-<h3>Setup (once)</h3>
+<h3>Setup (once, all from your phone)</h3>
 <ol>
-  <li>Deploy the small relay from the project's <code>relay/</code> folder to Cloudflare (free). The README has the three commands.</li>
-  <li>In Firmament: <b>⋮ → Claude connector…</b>. Enter the relay address, then <b>Turn on</b>.</li>
-  <li>On claude.ai (web or desktop), add a custom connector. The address is <code>&lt;relay&gt;/mcp</code>, with the request header <code>Authorization: Bearer &lt;secret&gt;</code>.</li>
-  <li>Chat with Claude in the Claude app. Split screen lets you watch it work.</li>
+  <li><b>Cloudflare (free):</b> sign up at dash.cloudflare.com. Then:
+    <ul>
+      <li>Copy your <b>Account ID</b> (Workers &amp; Pages page, right side).</li>
+      <li>Create an <b>API token</b>: My Profile → API Tokens → Create token → template <em>Edit Cloudflare Workers</em>.</li>
+    </ul>
+  </li>
+  <li><b>Firmament:</b> ⋮ → <b>Claude connector…</b> → <b>Copy…</b> → <em>Secret</em>.</li>
+  <li><b>GitHub:</b> in your FirmamentBrowser repo, go to Settings → Secrets and variables → Actions → <b>New repository secret</b>. Add three secrets: <code>CLOUDFLARE_API_TOKEN</code>, <code>CLOUDFLARE_ACCOUNT_ID</code>, and <code>RELAY_SECRET</code> (the secret you copied).</li>
+  <li><b>GitHub:</b> Actions → <b>Deploy Claude connector relay</b> → <b>Run workflow</b>. When it finishes, the run's summary shows your <b>relay URL</b>, something like <code>https://firmament-relay.yourname.workers.dev</code>.</li>
+  <li><b>Firmament:</b> ⋮ → Claude connector. Paste the relay URL, tap <b>Turn on</b>, then <b>Copy…</b> → <em>Connector URL</em>.</li>
+  <li><b>claude.ai</b> (in your phone's browser; adding connectors isn't possible in the Claude app itself): Settings → Connectors → <b>Add custom connector</b>. Give it a name like <em>Firmament</em> and paste the connector URL.</li>
+  <li><b>Claude app:</b> in a chat, turn on the Firmament connector (the tools/connectors menu). Split screen lets you watch Firmament while you chat.</li>
 </ol>
+<div class="tip warn">The connector URL contains your secret. Don't share it. If it leaks, change the <code>RELAY_SECRET</code> secret and rerun the relay workflow.</div>
+<h3>Building and shipping a site with Claude</h3>
+<p>First, save your server once in <b>Projects → Deploy…</b>, so Claude never needs your FTP password. Then ask, for example:</p>
+<p class="tip">"Using Firmament, build a PHP + MySQL site called <b>bakery</b>: a menu page from a <code>products</code> table, an admin page to add and edit products, and a contact form saving to the database. Create the tables with sample data, open it and test every page, then export the database into the project and upload it to my <b>Live</b> server."</p>
+<p>Claude will:</p>
+<ol>
+  <li>create the project</li>
+  <li>write the PHP, CSS and SQL files</li>
+  <li>build the database</li>
+  <li>open the site and click through it to check it works</li>
+  <li>save the database as <code>database/bakery.sql</code> in the project</li>
+  <li>ask you to approve the upload</li>
+</ol>
+<p>On your server, import that <code>.sql</code> file with your host's phpMyAdmin, and put the live database login in the site's config file.</p>
 <h3>Safety</h3>
 <p>Claude must be allowed on each new site. These always pop up an <b>Allow / Deny</b> on the phone:</p>
 <ul>
@@ -325,6 +347,7 @@
   <li>typing into password or card fields</li>
   <li>SQL that changes data, and running PHP</li>
   <li>writing to a project (asked once per project)</li>
+  <li>uploading to your server (every time)</li>
 </ul>
 <p>Password and card values are never shown to Claude. Text on web pages is marked as untrusted, so instructions hidden in a page aren't obeyed.</p>
 </section>

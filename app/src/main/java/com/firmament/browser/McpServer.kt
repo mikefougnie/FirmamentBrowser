@@ -46,6 +46,9 @@ object McpServer {
                     .put("instructions", "Controls the Firmament browser on the user's Android phone. Start with tabs_list or read_page. " +
                         "Refer to elements by the ref_N ids that read_page returns. It also hosts local PHP + MariaDB projects " +
                         "(projects_list, file_write, sql_query, open_site): build or edit a site, then open_site and read_page/screenshot to check it. " +
+                        "To ship it: db_export_to_project, then deploy_upload to a server profile the user saved. " +
+                        "Sites run locally at http://127.0.0.1:8080 with MySQL at 127.0.0.1:3307 user root (no password); " +
+                        "keep DB settings in one config file so the user can change them for the live server. " +
                         "Some actions need the user's approval on the phone; " +
                         "if one is denied, stop and ask the user.")
                 "ping" -> JSONObject()
@@ -269,6 +272,34 @@ object McpServer {
                 val url = "http://127.0.0.1:${DevServer.WEB_PORT}/" + a.optString("path").trimStart('/')
                 main { DevServerService.ensure(act); val t = act.newTab(url, false, Engine.BLINK); controlledTabId = t.id; text("Opened $url in ${t.id}") }
             }
+            "db_export_to_project" -> {
+                DevServer.init(act)
+                val proj = a.getString("project"); val db = a.getString("database")
+                val rel = a.optString("path").ifBlank { "database/$db.sql" }
+                requireProject(act, proj)
+                val f = DevServer.projectFile(proj, rel); f.parentFile?.mkdirs()
+                f.outputStream().use { DevServer.exportSql(db, it) }
+                text("Exported $db to $rel (${f.length()} bytes). Import it on the server with phpMyAdmin or the hosting panel, " +
+                    "or add it to the deploy excludes if it shouldn't be uploaded to a public folder.")
+            }
+            "deploy_list" -> {
+                val arr = JSONArray(Deploy.profiles(act, a.getString("project")))
+                if (arr.length() == 0) text("No servers saved for this project. Ask the user to add one in Firmament → Projects → Deploy… (Claude never sees passwords).")
+                else text(arr.toString(2))
+            }
+            "deploy_upload" -> {
+                val proj = a.getString("project")
+                val profiles = JSONArray(Deploy.profiles(act, proj))
+                val wanted = a.optString("server")
+                var prof: JSONObject? = null
+                for (i in 0 until profiles.length()) { val p = profiles.getJSONObject(i); if (wanted.isBlank() || p.optString("id") == wanted || p.optString("name").equals(wanted, true)) { prof = p; break } }
+                if (prof == null) return toolError("No matching server profile. Call deploy_list.")
+                val all = a.optBoolean("all")
+                if (!approve(act, "Claude wants to upload project “$proj” to ${prof.optString("name")} " +
+                        "(${prof.optString("protocol").uppercase()} ${prof.optString("host")}:${prof.optString("remotePath").ifBlank { "." }})" +
+                        if (all) ", replacing every file." else ", changed files only.")) return denied()
+                text(Deploy.sync(act, proj, prof.getString("id"), all) { _, _, _ -> })
+            }
             "server_log" -> text(DevServer.log(when (a.optString("which")) { "mariadb" -> "mariadb.err"; "php_errors" -> "php-errors.log"; else -> "php-server.log" }).ifBlank { "(empty)" })
             else -> toolError("Unknown tool $name")
         }
@@ -415,6 +446,13 @@ object McpServer {
             schema(JSONObject().put("code", str("PHP code without <?php")).put("project", str("Project (optional)")), listOf("code"))))
         .put(tool("open_site", "Serve a project and open it in a new browser tab.",
             schema(JSONObject().put("project", str("Project")).put("path", str("Path under the site, e.g. /admin")), listOf("project"))))
+        .put(tool("db_export_to_project", "Export a local database as a .sql file inside a project (default database/<name>.sql), e.g. to ship with the site.",
+            schema(JSONObject().put("project", str("Project")).put("database", str("Database")).put("path", str("Path in the project (optional)")), listOf("project", "database"))))
+        .put(tool("deploy_list", "Server profiles (FTP/FTPS/SFTP) saved for a project. Passwords are never shown.",
+            schema(JSONObject().put("project", str("Project")), listOf("project")), true))
+        .put(tool("deploy_upload", "Upload a project to a saved server profile (changed files only unless all=true). The user approves on the phone.",
+            schema(JSONObject().put("project", str("Project")).put("server", str("Profile name or id (optional if only one)"))
+                .put("all", JSONObject().put("type", "boolean")), listOf("project"))))
         .put(tool("server_log", "Recent log output: which = php_server (default), php_errors, or mariadb.",
             schema(JSONObject().put("which", str("php_server | php_errors | mariadb"))), true))
         .put(tool("javascript", "Run JavaScript in the page and return the result. Needs the user's approval; may be disabled.",

@@ -93,19 +93,18 @@ So you can ask things like "build me a PHP guestbook with a MySQL table, then op
 
 Claude's custom connectors are called from Anthropic's cloud, so the phone needs a public meeting point. That's the **relay** in `relay/`, a small Cloudflare Worker (the free plan works).
 
-1. **Deploy the relay** from any computer with Node:
-   ```sh
-   cd relay
-   npm install
-   npx wrangler login
-   npx wrangler deploy                  # prints https://firmament-relay.<you>.workers.dev
-   npx wrangler secret put SECRET       # paste the secret from Firmament → ⋮ → Claude connector
-   ```
-2. **In Firmament:** ⋮ → **Claude connector**. Enter the relay URL, then tap **Turn on**. A notification stays up while it's on, with a **Stop** button.
-3. **On claude.ai** (web or desktop; this can't be done from the mobile app): add a custom connector.
-   - URL: `https://firmament-relay.<you>.workers.dev/mcp`
-   - Authentication: no sign-in, with the request header `Authorization: Bearer <secret>`.
-4. **Use it.** In the Claude Android app, enable the connector in a chat and ask Claude to work in your browser. Split screen lets you watch.
+Setup can be done entirely from a phone:
+1. **Cloudflare (free):** copy your Account ID, and create an API token from the *Edit Cloudflare Workers* template.
+2. **Firmament:** ⋮ → **Claude connector** → **Copy… → Secret**.
+3. **GitHub repo secrets:** add `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `RELAY_SECRET`.
+4. **Actions → Deploy Claude connector relay → Run workflow.** The run summary shows the relay URL.
+5. **Firmament:** paste the relay URL, tap **Turn on**, then **Copy… → Connector URL** (`https://…workers.dev/mcp/<secret>`).
+6. **claude.ai** (browser): Settings → Connectors → Add custom connector, and paste that URL.
+7. **Claude app:** enable the connector in a chat.
+
+Claude can then build a site, test it, and ship it: `db_export_to_project`, then `deploy_upload` to a server profile you saved in Projects → Deploy (you approve each upload; Claude never sees FTP passwords).
+
+To deploy the relay from a computer instead: `cd relay && npm install && npx wrangler deploy && npx wrangler secret put SECRET`.
 
 Safety:
 - Claude must be allowed on each new site. You can add trusted sites in settings.
@@ -116,6 +115,7 @@ Safety:
 - Project files: Claude asks once per project before writing to it, and asks before every delete.
 - SQL that changes data asks every time. `SELECT`, `SHOW`, `DESCRIBE` and `EXPLAIN` don't need approval.
 - Running PHP asks every time.
+- Uploading to a server asks every time.
 - Tabs Claude is using show 🤖.
 
 ## Roadmap

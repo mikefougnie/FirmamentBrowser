@@ -1,0 +1,44 @@
+name: Deploy Claude connector relay
+
+# Run by hand: Actions → "Deploy Claude connector relay" → Run workflow.
+# Needs three repository secrets (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN   – Cloudflare API token from the "Edit Cloudflare Workers" template
+#   CLOUDFLARE_ACCOUNT_ID  – shown on the Cloudflare dashboard (Workers & Pages → right side)
+#   RELAY_SECRET           – Firmament → ⋮ → Claude connector → Copy secret
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check secrets
+        env:
+          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          A: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          S: ${{ secrets.RELAY_SECRET }}
+        run: |
+          missing=""
+          [ -z "$T" ] && missing="$missing CLOUDFLARE_API_TOKEN"
+          [ -z "$A" ] && missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          [ -z "$S" ] && missing="$missing RELAY_SECRET"
+          if [ -n "$missing" ]; then echo "::error::Add these repository secrets first:$missing"; exit 1; fi
+      - name: Deploy
+        id: deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: relay
+          command: deploy
+          secrets: |
+            SECRET
+        env:
+          SECRET: ${{ secrets.RELAY_SECRET }}
+      - name: Your relay address
+        run: |
+          echo "## Relay deployed" >> "$GITHUB_STEP_SUMMARY"
+          echo "Relay URL (enter in Firmament → ⋮ → Claude connector): **${{ steps.deploy.outputs.deployment-url }}**" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Connector URL for claude.ai: the relay URL followed by /mcp/ and your secret (Firmament shows it ready to copy)." >> "$GITHUB_STEP_SUMMARY"
