@@ -16,6 +16,21 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      # Local PHP + MariaDB (Phase 2): Termux packages, flattened into jniLibs. Cached by script version.
+      - name: Cache native runtime
+        uses: actions/cache@v4
+        with:
+          path: build/native
+          key: native-runtime-${{ hashFiles('native/**') }}
+      - name: Stage PHP + MariaDB and Adminer
+        run: |
+          sudo apt-get install -y patchelf zip >/dev/null
+          [ -f build/native/assets/runtime-manifest.json ] || native/fetch-termux-runtime.sh build/native
+          mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/assets/devserver
+          cp build/native/jniLibs/arm64-v8a/* app/src/main/jniLibs/arm64-v8a/
+          cp build/native/assets/* app/src/main/assets/devserver/
+          curl -fsSL https://www.adminer.org/latest-mysql-en.php -o app/src/main/assets/devserver/adminer.php
+          ls -la app/src/main/assets/devserver
       - name: Build
         run: ./gradlew --no-daemon assembleDebug
       - name: Show resolved GeckoView version

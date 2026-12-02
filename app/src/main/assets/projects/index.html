@@ -1,0 +1,243 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Projects</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<style>
+  body { display: block; overflow-y: auto; }
+  main { padding: 10px; }
+  h2 { font-size: 15px; margin: 18px 0 8px; color: #9ab; text-transform: uppercase; letter-spacing: .04em; }
+  .card { background: #202124; border: 1px solid #2c2d30; border-radius: 10px; padding: 10px; margin-bottom: 8px; }
+  .card .t { font-weight: 600; font-size: 15px; }
+  .card .s { color: #9aa; font-size: 12px; margin: 2px 0 8px; word-break: break-all; }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #555; margin-right: 4px; }
+  .dot.on { background: #3fb950; }
+  #status { font-size: 13px; }
+  .file { display: flex; align-items: center; gap: 8px; padding: 9px 6px; border-bottom: 1px solid #26272a; }
+  .file span { flex: 1; word-break: break-all; }
+  .file small { color: #889; }
+  textarea { width: 100%; min-height: 90px; background: #111; color: #ddd; border: 1px solid #333; border-radius: 6px; padding: 8px; font: 13px ui-monospace, monospace; }
+  input.in { width: 100%; padding: 8px; background: #111; color: #ddd; border: 1px solid #333; border-radius: 6px; margin: 3px 0; font: inherit; }
+  table { border-collapse: collapse; font: 12px ui-monospace, monospace; }
+  td, th { border: 1px solid #333; padding: 3px 6px; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+  th { background: #26272a; }
+  .scroll { overflow: auto; max-height: 50vh; margin-top: 8px; }
+  pre { white-space: pre-wrap; word-break: break-all; font: 12px ui-monospace, monospace; background: #111; padding: 8px; border-radius: 6px; }
+  .hidden { display: none; }
+  #busy { position: fixed; left: 0; right: 0; top: 0; height: 3px; background: #1a5fb4; display: none; }
+  .warn { background: #3a2a10; border-color: #6b4e16; }
+</style>
+</head>
+<body>
+<div id="busy"></div>
+<div class="bar">
+  <button onclick="Fm.close()">✕</button>
+  <b style="flex:1">Projects</b>
+  <span id="status"></span>
+</div>
+<main>
+  <div id="noRuntime" class="card warn hidden">This build doesn't include the PHP/MariaDB runtime. Install an APK built by GitHub Actions (it adds the runtime automatically).</div>
+
+  <div class="btns">
+    <button class="go" onclick="stopServer()" id="stopBtn">Stop server</button>
+    <button onclick="tool('adminer')">Database admin</button>
+    <button onclick="tool('replace')">Search &amp; replace URLs</button>
+    <button onclick="showLogs()">Logs</button>
+  </div>
+
+  <!-- Project list -->
+  <section id="listView">
+    <h2>Sites</h2>
+    <div id="projects"></div>
+    <div class="btns">
+      <button class="go" onclick="newProject()">+ New project</button>
+      <button onclick="importZip()">Import site .zip</button>
+    </div>
+
+    <h2>Databases</h2>
+    <div id="dbs"><small>Start the server to see databases.</small></div>
+    <div class="btns">
+      <button onclick="importSql('')">Import .sql into new database</button>
+      <button onclick="loadDbs()">Refresh</button>
+    </div>
+
+    <h2>SQL console</h2>
+    <div class="card">
+      <select id="qdb" style="width:100%;margin-bottom:6px"></select>
+      <textarea id="sql" placeholder="SELECT * FROM wp_options LIMIT 20;"></textarea>
+      <div class="btns" style="margin-top:6px"><button class="go" onclick="runSql()">Run</button></div>
+      <div id="result" class="scroll"></div>
+    </div>
+
+    <h2>Database user</h2>
+    <div class="card">
+      <div class="s">An imported site's config usually names its own database user. Create it here so the site can connect.</div>
+      <input class="in" id="uName" placeholder="User (e.g. wp_user)">
+      <input class="in" id="uPass" placeholder="Password">
+      <input class="in" id="uDb" placeholder="Database">
+      <div class="btns" style="margin-top:6px"><button onclick="createUser()">Create / update user</button></div>
+    </div>
+    <p class="s">Connect from PHP with host <code>127.0.0.1</code> (or <code>localhost</code>), port <code id="port"></code>, user <code>root</code>, no password.</p>
+  </section>
+
+  <!-- File browser -->
+  <section id="filesView" class="hidden">
+    <h2 id="filesTitle"></h2>
+    <div class="btns">
+      <button onclick="backToList()">‹ Projects</button>
+      <button onclick="upDir()">⬆ Up</button>
+      <button onclick="newPath(false)">+ File</button>
+      <button onclick="newPath(true)">+ Folder</button>
+      <button onclick="setRoot()">Use this folder as web root</button>
+      <button class="go" onclick="openSite(cur.name)">Open site</button>
+    </div>
+    <div class="s" id="crumb"></div>
+    <div id="files"></div>
+  </section>
+
+  <section id="logsView" class="hidden">
+    <h2>Logs</h2>
+    <div class="btns"><button onclick="backToList()">‹ Back</button>
+      <button onclick="log('php-server.log')">PHP server</button><button onclick="log('php-errors.log')">PHP errors</button>
+      <button onclick="log('mariadb.err')">MariaDB</button><button onclick="log('mariadb-init.log')">DB setup</button></div>
+    <pre id="logText"></pre>
+  </section>
+</main>
+
+<script>
+  var cbs = {}, seq = 0, cur = { name: '', dir: '' };
+  function call(fn, args, done) {
+    var id = 'c' + (++seq);
+    cbs[id] = done || function () {};
+    document.getElementById('busy').style.display = 'block';
+    Fm[fn].apply(Fm, args.concat([id]));
+  }
+  window.fmDone = function (id, res) {
+    document.getElementById('busy').style.display = 'none';
+    var f = cbs[id]; delete cbs[id];
+    if (!res.ok) { alert(res.error); return; }
+    if (f) f(res.value);
+    refresh();
+  };
+  function el(tag, attrs, text) { var e = document.createElement(tag); for (var k in attrs || {}) e[k] = attrs[k]; if (text != null) e.textContent = text; return e; }
+  function button(label, fn, cls) { return el('button', { onclick: fn, className: cls || '' }, label); }
+  function show(id) { ['listView', 'filesView', 'logsView'].forEach(function (v) { document.getElementById(v).classList.toggle('hidden', v !== id); }); }
+
+  function refresh() {
+    var st = JSON.parse(Fm.status());
+    document.getElementById('noRuntime').classList.toggle('hidden', st.available);
+    document.getElementById('status').innerHTML =
+      '<span class="dot ' + (st.db ? 'on' : '') + '"></span>DB  <span class="dot ' + (st.web ? 'on' : '') + '"></span>' + (st.project || 'Web');
+    document.getElementById('stopBtn').style.display = (st.db || st.web) ? '' : 'none';
+    document.getElementById('port').textContent = st.dbPort;
+    var box = document.getElementById('projects'); box.innerHTML = '';
+    var list = JSON.parse(Fm.list());
+    if (!list.length) box.appendChild(el('div', { className: 's' }, 'No projects yet. Create one or import a site .zip.'));
+    list.forEach(function (p) {
+      var c = el('div', { className: 'card' });
+      c.appendChild(el('div', { className: 't' }, (st.project === p.name && st.web ? '● ' : '') + p.name));
+      c.appendChild(el('div', { className: 's' }, 'Web root: /' + (p.docroot === '.' ? '' : p.docroot) + (p.database ? '  ·  DB: ' + p.database : '')));
+      var b = el('div', { className: 'btns' });
+      b.appendChild(button('Open site', function () { openSite(p.name); }, 'go'));
+      b.appendChild(button('Files', function () { openFiles(p.name, ''); }));
+      b.appendChild(button('Export .zip', function () { call('exportZip', [p.name]); }));
+      b.appendChild(button('Delete', function () { if (confirm('Delete project ' + p.name + ' and all its files?')) { Fm.remove(p.name); refresh(); } }));
+      c.appendChild(b); box.appendChild(c);
+    });
+    if (st.db && !refresh.dbLoaded) { refresh.dbLoaded = true; loadDbs(); }
+  }
+
+  function newProject() { var n = prompt('Project name'); if (n) { Fm.create(n); refresh(); } }
+  function importZip() { call('importZip', [], function (name) { Fm.toastMsg('Imported ' + name); }); }
+  function openSite(name) { call('openSite', [name]); }
+  function tool(t) { call('openTool', [t]); }
+  function stopServer() { refresh.dbLoaded = false; call('stop', []); }
+
+  // ---- databases ----
+  function loadDbs() {
+    call('databases', [], function (list) {
+      var box = document.getElementById('dbs'), sel = document.getElementById('qdb');
+      box.innerHTML = ''; sel.innerHTML = '<option value="">(no database)</option>';
+      if (!list.length) box.appendChild(el('div', { className: 's' }, 'No databases yet. Import a .sql dump.'));
+      list.forEach(function (d) {
+        sel.appendChild(el('option', { value: d }, d));
+        var c = el('div', { className: 'card' }); c.appendChild(el('div', { className: 't' }, d));
+        var b = el('div', { className: 'btns' });
+        b.appendChild(button('Import .sql', function () { importSql(d); }));
+        b.appendChild(button('Export .sql', function () { call('exportSql', [d]); }));
+        b.appendChild(button('Query', function () { sel.value = d; document.getElementById('sql').focus(); }));
+        c.appendChild(b); box.appendChild(c);
+      });
+    });
+  }
+  function importSql(db) {
+    if (!db) { db = prompt('New database name (blank = use the file name)', ''); if (db === null) return; }
+    call('importSql', [db], function (msg) { alert(msg); loadDbs(); });
+  }
+  function runSql() {
+    var db = document.getElementById('qdb').value, sql = document.getElementById('sql').value;
+    if (!sql.trim()) return;
+    if (/^\s*(drop|truncate|delete|update|alter)\b/i.test(sql) && !confirm('This changes data. Run it?')) return;
+    call('query', [db, sql], function (out) {
+      var r = document.getElementById('result'); r.innerHTML = '';
+      var lines = (out || '').replace(/\n$/, '').split('\n');
+      if (!out || lines.length < 2 || /^ERROR/.test(out)) { r.appendChild(el('pre', {}, out || 'Done (no rows).')); return; }
+      var t = el('table'), head = el('tr');
+      lines[0].split('\t').forEach(function (h) { head.appendChild(el('th', {}, h)); }); t.appendChild(head);
+      lines.slice(1, 1001).forEach(function (l) { var tr = el('tr'); l.split('\t').forEach(function (v) { tr.appendChild(el('td', { title: v }, v)); }); t.appendChild(tr); });
+      r.appendChild(t);
+      r.appendChild(el('div', { className: 's' }, (lines.length - 1) + ' row(s)' + (lines.length > 1001 ? ', first 1000 shown' : '')));
+    });
+  }
+  function createUser() {
+    var u = document.getElementById('uName').value, p = document.getElementById('uPass').value, d = document.getElementById('uDb').value;
+    if (!u || !d) { alert('User and database are required'); return; }
+    call('createUser', [u, p, d], function (m) { Fm.toastMsg(m); loadDbs(); });
+  }
+
+  // ---- files ----
+  function openFiles(name, dir) {
+    cur = { name: name, dir: dir }; show('filesView');
+    document.getElementById('filesTitle').textContent = name;
+    document.getElementById('crumb').textContent = '/' + dir;
+    var box = document.getElementById('files'); box.innerHTML = '';
+    JSON.parse(Fm.listDir(name, dir)).forEach(function (f) {
+      var rel = (dir ? dir + '/' : '') + f.name;
+      var row = el('div', { className: 'file' });
+      row.appendChild(el('span', {}, (f.dir ? '📁 ' : '📄 ') + f.name));
+      if (!f.dir) row.appendChild(el('small', {}, f.size > 1024 ? Math.round(f.size / 1024) + ' KB' : f.size + ' B'));
+      row.appendChild(button('⋯', function (e) { e.stopPropagation(); fileMenu(rel, f); }));
+      row.onclick = function () { if (f.dir) openFiles(name, rel); else Fm.openFile(name, rel); };
+      box.appendChild(row);
+    });
+  }
+  function fileMenu(rel, f) {
+    var c = prompt('Rename / move to (or type DELETE to delete):', rel);
+    if (c === null || c === rel) return;
+    if (c === 'DELETE') { if (confirm('Delete ' + rel + '?')) Fm.deletePath(cur.name, rel); }
+    else Fm.rename(cur.name, rel, c);
+    openFiles(cur.name, cur.dir);
+  }
+  function upDir() { if (!cur.dir) return backToList(); openFiles(cur.name, cur.dir.split('/').slice(0, -1).join('/')); }
+  function newPath(dir) {
+    var n = prompt(dir ? 'Folder name' : 'File name (e.g. about.php)'); if (!n) return;
+    Fm.newFile(cur.name, (cur.dir ? cur.dir + '/' : '') + n, dir);
+    if (dir) openFiles(cur.name, cur.dir); else Fm.openFile(cur.name, (cur.dir ? cur.dir + '/' : '') + n);
+  }
+  function setRoot() { Fm.setDocroot(cur.name, cur.dir); Fm.toastMsg('Web root: /' + cur.dir + ' (restart the site to apply)'); }
+  function backToList() { show('listView'); refresh(); }
+  function showLogs() { show('logsView'); log('php-server.log'); }
+  function log(n) { document.getElementById('logText').textContent = Fm.log(n) || '(empty)\n\n' + Fm.diag(); }
+
+  window.onAppBack = function () {
+    if (!document.getElementById('listView').classList.contains('hidden')) return 'close';
+    if (!document.getElementById('filesView').classList.contains('hidden') && cur.dir) { upDir(); return 'stay'; }
+    backToList(); return 'stay';
+  };
+  refresh();
+</script>
+</body>
+</html>

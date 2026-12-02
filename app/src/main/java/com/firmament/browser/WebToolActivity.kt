@@ -26,6 +26,7 @@ import java.io.File
 @SuppressLint("SetJavaScriptEnabled")
 abstract class WebToolActivity : AppCompatActivity() {
     protected lateinit var web: WebView
+    protected val hasWeb get() = ::web.isInitialized
     protected abstract val page: String
 
     private var pendingSaveText: String? = null
@@ -115,10 +116,18 @@ class EditorActivity : WebToolActivity() {
         @JavascriptInterface fun meta(): String {
             val d = doc ?: return "{}"
             return JSONObject().put("title", d.title).put("url", d.url).put("mime", d.mime)
-                .put("raw", d.raw).put("mode", d.mode.name).put("hasTab", d.tabId != null).toString()
+                .put("raw", d.raw).put("mode", d.mode.name).put("hasTab", d.tabId != null)
+                .put("path", d.path ?: "").toString()
         }
         @JavascriptInterface fun text(): String = doc?.text ?: ""
         @JavascriptInterface fun update(text: String) { doc?.text = text }
+
+        /** Project files: write back to disk. */
+        @JavascriptInterface fun saveToDisk(text: String): Boolean {
+            val p = doc?.path ?: return false
+            return try { java.io.File(p).writeText(text); doc?.text = text; toast("Saved"); true }
+                   catch (e: Exception) { toast("Save failed: ${e.message}"); false }
+        }
 
         /** Act on the source tab. Editor stays open for live actions; closes for preview/newtab. */
         @JavascriptInterface fun action(name: String, text: String) {

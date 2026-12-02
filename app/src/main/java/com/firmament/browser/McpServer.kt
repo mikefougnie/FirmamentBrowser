@@ -44,7 +44,9 @@ object McpServer {
                     .put("capabilities", JSONObject().put("tools", JSONObject()))
                     .put("serverInfo", JSONObject().put("name", "firmament-browser").put("version", "0.1"))
                     .put("instructions", "Controls the Firmament browser on the user's Android phone. Start with tabs_list or read_page. " +
-                        "Refer to elements by the ref_N ids that read_page returns. Some actions need the user's approval on the phone; " +
+                        "Refer to elements by the ref_N ids that read_page returns. It also hosts local PHP + MariaDB projects " +
+                        "(projects_list, file_write, sql_query, open_site): build or edit a site, then open_site and read_page/screenshot to check it. " +
+                        "Some actions need the user's approval on the phone; " +
                         "if one is denied, stop and ask the user.")
                 "ping" -> JSONObject()
                 "tools/list" -> JSONObject().put("tools", TOOLS)
@@ -187,8 +189,97 @@ object McpServer {
                 if (!approve(act, "Claude wants to run JavaScript on ${Uri.parse(t.url).host}:\n\n${a.getString("code").take(400)}")) return denied()
                 text(UNTRUSTED + js(t, a.getString("code"), raw = true))
             }
+            // ---------------- local projects (PHP + MariaDB) ----------------
+            "projects_list" -> {
+                DevServer.init(act)
+                val o = JSONObject().put("server_available", DevServer.available).put("database_running", DevServer.dbRunning)
+                    .put("web_running", DevServer.webRunning).put("serving", DevServer.activeProject ?: JSONObject.NULL)
+                    .put("site_url", "http://127.0.0.1:${DevServer.WEB_PORT}/")
+                    .put("db_connection", "host 127.0.0.1 port ${DevServer.DB_PORT} user root, no password (or localhost via socket)")
+                val arr = JSONArray()
+                DevServer.projects().forEach { p -> arr.put(JSONObject().put("name", p)
+                    .put("web_root", DevServer.docRoot(p).relativeTo(DevServer.projectDir(p)).path)
+                    .put("database", DevServer.settings(p).optString("database"))) }
+                o.put("projects", arr)
+                if (DevServer.dbRunning) o.put("databases", JSONArray(DevServer.databases()))
+                text(o.toString(2))
+            }
+            "project_create" -> {
+                DevServer.init(act)
+                val n = a.getString("project")
+                if (!approve(act, "Claude wants to create a project “$n”.")) return denied()
+                DevServer.createProject(n); allowedProjects += safeName(n)
+                text("Created project ${safeName(n)} with a starter index.php")
+            }
+            "server_start" -> {
+                DevServer.init(act)
+                val p = a.getString("project")
+                DevServer.start(p); act.runOnUiThread { DevServerService.ensure(act) }
+                text("Serving $p at http://127.0.0.1:${DevServer.WEB_PORT}/ (MariaDB on port ${DevServer.DB_PORT})")
+            }
+            "server_stop" -> { DevServer.stop(); act.runOnUiThread { DevServerService.stop(act) }; text("Stopped") }
+            "files_list" -> {
+                DevServer.init(act)
+                val dir = DevServer.projectFile(a.getString("project"), a.optString("path"))
+                if (!dir.isDirectory) return toolError("Not a folder")
+                text(dir.listFiles().orEmpty().sortedWith(compareBy({ !it.isDirectory }, { it.name }))
+                    .joinToString("\n") { if (it.isDirectory) "${it.name}/" else "${it.name}  (${it.length()} bytes)" }.ifEmpty { "(empty)" })
+            }
+            "file_read" -> {
+                DevServer.init(act)
+                val f = DevServer.projectFile(a.getString("project"), a.getString("path"))
+                if (!f.isFile) return toolError("No such file")
+                val t = f.readText()
+                val off = a.optInt("offset", 0).coerceIn(0, t.length)
+                val chunk = t.substring(off, minOf(t.length, off + 150_000))
+                text(chunk + if (off + chunk.length < t.length) "\n\n[… ${t.length - off - chunk.length} more characters; call again with offset=${off + chunk.length}]" else "")
+            }
+            "file_write" -> {
+                DevServer.init(act)
+                val proj = a.getString("project")
+                requireProject(act, proj)
+                val f = DevServer.projectFile(proj, a.getString("path"))
+                f.parentFile?.mkdirs()
+                if (a.optBoolean("append")) f.appendText(a.getString("content")) else f.writeText(a.getString("content"))
+                text("Wrote ${f.relativeTo(DevServer.projectDir(proj)).path} (${f.length()} bytes)")
+            }
+            "file_delete" -> {
+                DevServer.init(act)
+                val proj = a.getString("project"); val rel = a.getString("path")
+                if (!approve(act, "Claude wants to delete $rel in project $proj.")) return denied()
+                DevServer.projectFile(proj, rel).deleteRecursively(); text("Deleted $rel")
+            }
+            "sql_query" -> {
+                DevServer.init(act)
+                val sql = a.getString("sql"); val db = a.optString("database")
+                val readOnly = Regex("^\\s*(select|show|describe|desc|explain)\\b", RegexOption.IGNORE_CASE).containsMatchIn(sql) && !sql.trim().trimEnd(';').contains(';')
+                if (!readOnly && !approve(act, "Claude wants to run SQL${if (db.isNotBlank()) " on $db" else ""}:\n\n${sql.take(600)}")) return denied()
+                text(DevServer.query(sql, db.ifBlank { null }, 300_000).ifBlank { "OK (no rows)" })
+            }
+            "php_run" -> {
+                DevServer.init(act)
+                val code = a.getString("code")
+                if (!approve(act, "Claude wants to run PHP:\n\n${code.take(600)}")) return denied()
+                text(DevServer.runPhp(code, a.optString("project").ifBlank { null }))
+            }
+            "open_site" -> {
+                DevServer.init(act)
+                val p = a.getString("project")
+                DevServer.start(p)
+                val url = "http://127.0.0.1:${DevServer.WEB_PORT}/" + a.optString("path").trimStart('/')
+                main { DevServerService.ensure(act); val t = act.newTab(url, false, Engine.BLINK); controlledTabId = t.id; text("Opened $url in ${t.id}") }
+            }
+            "server_log" -> text(DevServer.log(when (a.optString("which")) { "mariadb" -> "mariadb.err"; "php_errors" -> "php-errors.log"; else -> "php-server.log" }).ifBlank { "(empty)" })
             else -> toolError("Unknown tool $name")
         }
+    }
+
+    private val allowedProjects = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    private fun requireProject(act: MainActivity, p: String) {
+        val key = safeName(p)
+        if (key in allowedProjects) return
+        if (!approve(act, "Let Claude create and edit files in project “$p” for the rest of this session?")) throw SecurityException("The user didn't allow editing $p")
+        allowedProjects += key
     }
 
     // ---------------- helpers ----------------
@@ -258,7 +349,7 @@ object McpServer {
         return try { f.get(120, TimeUnit.SECONDS) } catch (e: Exception) { false }
     }
 
-    fun stop() { controlledTabId = null; allowedHosts.clear() }
+    fun stop() { controlledTabId = null; allowedHosts.clear(); allowedProjects.clear() }
 
     private fun text(s: String) = JSONObject().put("content", JSONArray().put(JSONObject().put("type", "text").put("text", s)))
     private fun toolError(s: String) = text(s).put("isError", true)
@@ -307,6 +398,25 @@ object McpServer {
                 .put("ref", str("Element ref")).put("tab_id", TAB))))
         .put(tool("set_screen", "Set the tab's fake screen preset by name, e.g. \"15″ 2K laptop, 125%\" or \"Off (real phone screen)\".",
             schema(JSONObject().put("preset", str("Preset name")).put("tab_id", TAB), listOf("preset"))))
+        .put(tool("projects_list", "Local PHP/MariaDB projects on the phone, server status, databases and connection details.", schema(), true))
+        .put(tool("project_create", "Create a new local project folder with a starter index.php.", schema(JSONObject().put("project", str("Project name")), listOf("project"))))
+        .put(tool("server_start", "Start MariaDB and serve a project at http://127.0.0.1:8080/.", schema(JSONObject().put("project", str("Project name")), listOf("project"))))
+        .put(tool("server_stop", "Stop the local PHP and MariaDB servers.", schema()))
+        .put(tool("files_list", "List a folder in a project.", schema(JSONObject().put("project", str("Project")).put("path", str("Folder path, '' for the root"))), listOf("project")), true))
+        .put(tool("file_read", "Read a project file (150k characters at a time; use offset for more).",
+            schema(JSONObject().put("project", str("Project")).put("path", str("File path")).put("offset", JSONObject().put("type", "integer")), listOf("project", "path")), true))
+        .put(tool("file_write", "Create or overwrite a project file (append=true to add to the end). Folders are created as needed.",
+            schema(JSONObject().put("project", str("Project")).put("path", str("File path")).put("content", str("Full file content"))
+                .put("append", JSONObject().put("type", "boolean")), listOf("project", "path", "content"))))
+        .put(tool("file_delete", "Delete a project file or folder.", schema(JSONObject().put("project", str("Project")).put("path", str("Path")), listOf("project", "path"))))
+        .put(tool("sql_query", "Run SQL on the local MariaDB. Returns tab-separated rows. Statements that change data need the user's approval.",
+            schema(JSONObject().put("sql", str("SQL")).put("database", str("Database name (optional)")), listOf("sql"))))
+        .put(tool("php_run", "Run PHP code (php -r) with the dev server's settings; cwd is the project. Needs approval.",
+            schema(JSONObject().put("code", str("PHP code without <?php")).put("project", str("Project (optional)")), listOf("code"))))
+        .put(tool("open_site", "Serve a project and open it in a new browser tab.",
+            schema(JSONObject().put("project", str("Project")).put("path", str("Path under the site, e.g. /admin")), listOf("project"))))
+        .put(tool("server_log", "Recent log output: which = php_server (default), php_errors, or mariadb.",
+            schema(JSONObject().put("which", str("php_server | php_errors | mariadb"))), true))
         .put(tool("javascript", "Run JavaScript in the page and return the result. Needs the user's approval; may be disabled.",
             schema(JSONObject().put("code", str("JavaScript expression")).put("tab_id", TAB), listOf("code"))))
 }

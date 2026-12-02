@@ -81,11 +81,21 @@
     }
     btn('Preview in tab', function () { act('preview'); });
   }
-  if (meta.mode === 'BLANK' || meta.mode === 'FILE') btn('▶ Preview', function () { act('newtab'); }, 'go');
+  if (meta.path) {
+    btn('💾 Save', function () { if (Fm.saveToDisk(ed.get())) dirty = false; }, 'go');
+    btn('Save + reload site', function () { if (Fm.saveToDisk(ed.get())) { dirty = false; Fm.action('reloadsite', ''); } });
+  } else if (meta.mode === 'BLANK' || meta.mode === 'FILE') btn('▶ Preview', function () { act('newtab'); }, 'go');
   if (lang === 'html' || lang === 'text') btn('→ Playground', function () { act('playground'); });
   if (!a.children.length) a.style.display = 'none';
 
-  window.onAppBack = function () { Fm.update(ed.get()); return 'close'; };
+  window.onAppBack = function () {
+    Fm.update(ed.get());
+    if (meta.path && dirty && !confirm('Discard unsaved changes?')) return 'stay';
+    return 'close';
+  };
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 's' && meta.path) { e.preventDefault(); if (Fm.saveToDisk(ed.get())) dirty = false; }
+  });
 </script>
 </body>
 </html>

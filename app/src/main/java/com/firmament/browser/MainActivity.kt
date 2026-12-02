@@ -350,6 +350,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         dev.add("Inspect element (Eruda)").setOnMenuItemClickListener { t.toggleInspector((frame.width / density).roundToInt()); true }
         dev.add("Pick element → playground").setOnMenuItemClickListener { t.startPicker(); true }
         dev.add("Playground").setOnMenuItemClickListener { openPlayground(null); true }
+        dev.add("Projects (local PHP + MySQL)").setOnMenuItemClickListener { startActivity(Intent(this, ProjectsActivity::class.java)); true }
         dev.add("Scratchpad").setOnMenuItemClickListener { openScratchpad(); true }
 
         m.add("Print").setOnMenuItemClickListener { t.print(); true }
@@ -533,6 +534,10 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
             "preview" -> { t?.preview(body, baseUrl); t?.let { switchTo(tabs.indexOf(it)) } }
             "newtab" -> { val nt = newTab(null, newSession = false, engine = Engine.BLINK); nt.preview(body, baseUrl) }
+            "reloadsite" -> {
+                val site = tabs.firstOrNull { it.url.startsWith("http://127.0.0.1:${DevServer.WEB_PORT}") }
+                if (site != null) { site.reload(hard = true); cb("Reloaded") } else cb("Saved (no site tab open)")
+            }
             "playground" -> openPlayground(TextStore.put(TextStore.Doc("From editor", body, baseUrl, mode = TextStore.Mode.PICKED)))
         }
     }

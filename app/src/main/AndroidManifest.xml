@@ -49,6 +49,16 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity android:name=".ProjectsActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize" />
+        <service android:name=".DevServerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs a local PHP and MariaDB development server that the user starts and stops" />
+        </service>
+
         <service android:name=".McpService"
             android:exported="false"
             android:foregroundServiceType="specialUse">

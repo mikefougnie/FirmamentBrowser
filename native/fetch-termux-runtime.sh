@@ -52,5 +52,5 @@ done < "$OUT/files.txt"
 
 U="$OUT/root/$PREFIX"
 python3 "$(dirname "$0")/flatten-elf.py" "$U" "$OUT/jniLibs/arm64-v8a" "$OUT/assets"
-(cd "$U" && zip -qry "$OLDPWD/$OUT/assets/runtime-share.zip" share/mariadb etc/php* 2>/dev/null || true)
+(cd "$U" && zip -qry "$OLDPWD/$OUT/assets/runtime-share.zip" share/mariadb etc/tls 2>/dev/null || true)
 ls -la "$OUT/assets"

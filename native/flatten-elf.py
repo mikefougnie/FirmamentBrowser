@@ -43,8 +43,7 @@ for root, dirs, fs in os.walk(libdir):
         stem = re.sub(r"\.so.*$", "", name[3:] if name.startswith("lib") else name)
         if rel == "php": stem = "phpext_" + stem                      # PHP shared extensions
         elif rel.startswith("mariadb") or rel.startswith("mysql"):
-            if re.search(r"test|example|qa_|mypluglib|mroonga|spider|sphinx|handlersocket|debug|plugin_name|mini|adt_null|auth_0x0100", name): continue
-            stem = "mdbplugin_" + stem
+            continue  # server plugins load by original file name; the built-in ones are enough locally
         n = flat(stem)
         soname_map[soname] = n; soname_map[name] = n
         files.append((p, n, "lib", rel))

@@ -26,6 +26,7 @@ object TextStore {
         val raw: Boolean = false,
         val mode: Mode = Mode.SOURCE,
         @Volatile var css: String = "",   // for PICKED (element + its CSS)
+        val path: String? = null,          // file on disk (project files): editor gets a Save button
     )
 
     private val docs = ConcurrentHashMap<String, Doc>()

@@ -1,0 +1,332 @@
+package com.firmament.browser
+
+import android.content.Context
+import android.util.Log
+import org.json.JSONObject
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.TimeZone
+import java.util.concurrent.TimeUnit
+import java.util.zip.GZIPInputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+/**
+ * Local PHP + MariaDB, like XAMPP on the phone.
+ *
+ * Binaries ship in the APK's native library folder as lib*_exe.so (Android only lets apps
+ * execute files from there). MariaDB keeps its data in files/dev/mysql; projects live in
+ * files/dev/projects/<name>. PHP's built-in server serves the active project on
+ * http://127.0.0.1:8080 through router.php; MariaDB listens on 127.0.0.1:3307 and a socket.
+ */
+object DevServer {
+    const val WEB_PORT = 8080
+    const val DB_PORT = 3307
+    private const val TAG = "DevServer"
+
+    private lateinit var app: Context
+    private val nativeDir get() = File(app.applicationInfo.nativeLibraryDir)
+    private val base get() = File(app.filesDir, "dev")
+    private val runtime get() = File(base, "runtime")
+    private val dataDir get() = File(base, "mysql")
+    private val runDir get() = File(base, "run")
+    private val tmpDir get() = File(base, "tmp")
+    private val logDir get() = File(base, "logs")
+    private val toolsDir get() = File(base, "tools")
+    val projectsDir get() = File(base, "projects")
+    val socket get() = File(runDir, "mysqld.sock")
+
+    @Volatile private var db: Process? = null
+    @Volatile private var web: Process? = null
+    @Volatile var activeProject: String? = null; private set
+    @Volatile var lastError: String = ""
+
+    fun init(ctx: Context) {
+        if (!::app.isInitialized) app = ctx.applicationContext
+        listOf(base, runDir, tmpDir, logDir, toolsDir, projectsDir).forEach { it.mkdirs() }
+    }
+
+    private fun exe(name: String) = File(nativeDir, name)
+    val available get() = exe("libphp_exe.so").exists() && exe("libmariadbd_exe.so").exists()
+    val dbRunning get() = db?.isAlive == true
+    val webRunning get() = web?.isAlive == true
+
+    // ---------------- setup ----------------
+
+    /** Unpack MariaDB's share files and Firmament's PHP tools when the app version changes. */
+    @Synchronized private fun ensureRuntime() {
+        val stamp = File(runtime, ".version")
+        val version = app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime.toString()
+        if (stamp.exists() && stamp.readText() == version) return
+        runtime.deleteRecursively(); runtime.mkdirs()
+        app.assets.open("devserver/runtime-share.zip").use { unzip(it, runtime, stripTop = false) }
+        for (f in app.assets.list("devserver") ?: emptyArray())
+            if (f.endsWith(".php")) app.assets.open("devserver/$f").use { i -> File(toolsDir, f).outputStream().use { i.copyTo(it) } }
+        stamp.writeText(version)
+    }
+
+    private fun env(pb: ProcessBuilder): ProcessBuilder {
+        val e = pb.environment()
+        e["LD_LIBRARY_PATH"] = nativeDir.absolutePath
+        e["TMPDIR"] = tmpDir.absolutePath
+        e["HOME"] = base.absolutePath
+        e["FM_TOOLS"] = toolsDir.absolutePath
+        e["FM_DB_PORT"] = DB_PORT.toString()
+        e["TZ"] = TimeZone.getDefault().id
+        e["PHP_INI_SCAN_DIR"] = ""             // don't look in Termux's config folder
+        e["SSL_CERT_FILE"] = File(runtime, "etc/tls/cert.pem").absolutePath
+        return pb
+    }
+
+    private fun mariadbArgs(vararg extra: String) = listOf(
+        exe("libmariadbd_exe.so").absolutePath, "--no-defaults",
+        "--basedir=${runtime.absolutePath}", "--datadir=${dataDir.absolutePath}",
+        "--lc-messages-dir=${File(runtime, "share/mariadb").absolutePath}",
+        "--character-sets-dir=${File(runtime, "share/mariadb/charsets").absolutePath}",
+        "--plugin-dir=${nativeDir.absolutePath}", "--tmpdir=${tmpDir.absolutePath}",
+        "--socket=${socket.absolutePath}", "--port=$DB_PORT", "--bind-address=127.0.0.1",
+        "--pid-file=${File(runDir, "mysqld.pid").absolutePath}",
+        "--skip-name-resolve", "--innodb-use-native-aio=0", "--innodb-buffer-pool-size=64M",
+        "--max-allowed-packet=256M", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci",
+    ) + extra
+
+    /** First run: create the system tables. Root gets no password (local-only server). */
+    private fun initDb() {
+        if (File(dataDir, "mysql").exists()) return
+        dataDir.mkdirs()
+        val share = File(runtime, "share/mariadb")
+        val sql = buildString {
+            append("CREATE DATABASE IF NOT EXISTS mysql;\nUSE mysql;\n")
+            append(File(share, "mariadb_system_tables.sql").readText())
+            append("\nSET @auth_root_authentication_method='normal';\nSET @skip_auth_root_nopasswd=NULL;\nSET @auth_root_socket=NULL;\n")
+            append(File(share, "mariadb_system_tables_data.sql").readText())
+        }
+        val p = env(ProcessBuilder(mariadbArgs("--bootstrap", "--log-warnings=0"))).redirectErrorStream(true)
+            .redirectOutput(File(logDir, "mariadb-init.log")).start()
+        p.outputStream.use { it.write(sql.toByteArray()) }
+        if (!p.waitFor(120, TimeUnit.SECONDS) || p.exitValue() != 0) {
+            dataDir.deleteRecursively()
+            throw IllegalStateException("Database setup failed:\n" + File(logDir, "mariadb-init.log").readText().takeLast(1500))
+        }
+    }
+
+    private fun phpIni(): File {
+        val ini = File(base, "php.ini")
+        ini.writeText("""
+            memory_limit=512M
+            upload_max_filesize=1024M
+            post_max_size=1024M
+            max_execution_time=300
+            display_errors=On
+            error_reporting=E_ALL
+            log_errors=On
+            error_log=${File(logDir, "php-errors.log").absolutePath}
+            date.timezone=${TimeZone.getDefault().id}
+            sys_temp_dir=${tmpDir.absolutePath}
+            upload_tmp_dir=${tmpDir.absolutePath}
+            session.save_path=${tmpDir.absolutePath}
+            mysqli.default_host=127.0.0.1
+            mysqli.default_port=$DB_PORT
+            mysqli.default_user=root
+            mysqli.default_socket=${socket.absolutePath}
+            pdo_mysql.default_socket=${socket.absolutePath}
+            mysql.default_socket=${socket.absolutePath}
+            openssl.cafile=${File(runtime, "etc/tls/cert.pem").absolutePath}
+            curl.cainfo=${File(runtime, "etc/tls/cert.pem").absolutePath}
+        """.trimIndent())
+        return ini
+    }
+
+    // ---------------- start / stop ----------------
+
+    /** Start MariaDB (if needed) and serve [project] on port 8080. Blocking; call off the UI thread. */
+    @Synchronized fun start(project: String?) {
+        check(available) { "This build doesn't include the PHP/MariaDB runtime." }
+        ensureRuntime()
+        if (!dbRunning) {
+            initDb()
+            socket.delete()
+            db = env(ProcessBuilder(mariadbArgs("--log-error=${File(logDir, "mariadb.err").absolutePath}")))
+                .redirectErrorStream(true).redirectOutput(File(logDir, "mariadb.out")).start()
+            val end = System.currentTimeMillis() + 30_000
+            while (!socket.exists() && db?.isAlive == true && System.currentTimeMillis() < end) Thread.sleep(200)
+            if (!socket.exists()) {
+                val log = File(logDir, "mariadb.err").takeIf { it.exists() }?.readText()?.takeLast(1500) ?: ""
+                db?.destroy(); db = null
+                throw IllegalStateException("MariaDB didn't start.\n$log")
+            }
+            // PHP apps often connect over TCP (127.0.0.1); make sure root can, too.
+            runCatching { query("CREATE USER IF NOT EXISTS 'root'@'127.0.0.1' IDENTIFIED BY ''; " +
+                "GRANT ALL PRIVILEGES ON *.* TO 'root'@'127.0.0.1' WITH GRANT OPTION;") }
+        }
+        if (project != null && (project != activeProject || !webRunning)) {
+            web?.destroy(); web?.waitFor(3, TimeUnit.SECONDS)
+            val root = docRoot(project)
+            val pb = env(ProcessBuilder(exe("libphp_exe.so").absolutePath, "-c", phpIni().absolutePath,
+                "-S", "127.0.0.1:$WEB_PORT", "-t", root.absolutePath, File(toolsDir, "router.php").absolutePath))
+            pb.environment()["PHP_CLI_SERVER_WORKERS"] = "4"   // serve several requests at once
+            web = pb.directory(root).redirectErrorStream(true).redirectOutput(File(logDir, "php-server.log")).start()
+            activeProject = project
+            Thread.sleep(400)
+            if (web?.isAlive != true) throw IllegalStateException("PHP server didn't start:\n" + File(logDir, "php-server.log").readText().takeLast(1500))
+        }
+        lastError = ""
+    }
+
+    @Synchronized fun stop() {
+        web?.destroy(); web = null; activeProject = null
+        db?.let { p -> p.destroy(); if (!p.waitFor(15, TimeUnit.SECONDS)) p.destroyForcibly() } // SIGTERM = clean MariaDB shutdown
+        db = null
+    }
+
+    // ---------------- database tools ----------------
+
+    private fun client(vararg args: String) = env(ProcessBuilder(
+        listOf(exe("libmariadb_exe.so").absolutePath, "--no-defaults", "-S", socket.absolutePath, "-uroot",
+            "--default-character-set=utf8mb4") + args))
+
+    /** Run SQL and return tab-separated results (first line = column names). */
+    fun query(sql: String, database: String? = null, maxBytes: Int = 1_000_000): String {
+        if (!dbRunning) start(null)
+        val args = mutableListOf("--batch", "--raw", "-e", sql)
+        if (!database.isNullOrBlank()) args += database
+        val p = client(*args.toTypedArray()).redirectErrorStream(true).start()
+        val out = readUpTo(p.inputStream, maxBytes)
+        p.inputStream.close()
+        p.waitFor(120, TimeUnit.SECONDS)
+        return if (out.length >= maxBytes) "$out\n… (truncated)" else out
+    }
+
+    fun databases(): List<String> = query("SHOW DATABASES").lines().drop(1).filter {
+        it.isNotBlank() && it !in setOf("information_schema", "performance_schema", "mysql", "sys")
+    }
+
+    /** Stream a .sql (or .sql.gz) dump into [database], creating it if needed. No size limit. */
+    fun importSql(database: String, input: InputStream, gz: Boolean): String {
+        start(null)
+        query("CREATE DATABASE IF NOT EXISTS `${database.replace("`", "")}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
+        val p = client("--max-allowed-packet=256M", database).redirectErrorStream(true).start()
+        val err = StringBuilder()
+        val reader = Thread { err.append(p.inputStream.bufferedReader().readText()) }.apply { start() }
+        (if (gz) GZIPInputStream(input) else input).use { i -> p.outputStream.use { i.copyTo(it, 1 shl 16) } }
+        p.waitFor(); reader.join(5000)
+        return if (p.exitValue() == 0) "Imported into $database" else "Import finished with errors:\n${err.takeLast(2000)}"
+    }
+
+    /** Dump [database] to [out] (structure, data, routines, triggers). */
+    fun exportSql(database: String, out: OutputStream) {
+        start(null)
+        val p = env(ProcessBuilder(exe("libmariadb_dump_exe.so").absolutePath, "--no-defaults", "-S", socket.absolutePath,
+            "-uroot", "--single-transaction", "--routines", "--triggers", "--default-character-set=utf8mb4", database))
+            .redirectError(File(logDir, "dump.err")).start()
+        p.inputStream.use { i -> out.use { i.copyTo(it, 1 shl 16) } }
+        p.waitFor()
+        check(p.exitValue() == 0) { File(logDir, "dump.err").readText().takeLast(1500) }
+    }
+
+    /** Run PHP code with the server's settings (cwd = project root). */
+    fun runPhp(code: String, project: String?): String {
+        ensureRuntime()
+        val dir = project?.let { projectDir(it) } ?: base
+        val p = env(ProcessBuilder(exe("libphp_exe.so").absolutePath, "-c", phpIni().absolutePath, "-r", code))
+            .directory(dir).redirectErrorStream(true).start()
+        val out = readUpTo(p.inputStream, 500_000)
+        if (!p.waitFor(60, TimeUnit.SECONDS)) { p.destroyForcibly(); return "$out\n(timed out after 60 s)" }
+        return out
+    }
+
+    private fun readUpTo(i: InputStream, max: Int): String {
+        val buf = java.io.ByteArrayOutputStream(); val chunk = ByteArray(8192)
+        while (buf.size() < max) { val n = i.read(chunk, 0, minOf(chunk.size, max - buf.size())); if (n < 0) break; buf.write(chunk, 0, n) }
+        return buf.toString("UTF-8")
+    }
+
+    fun log(name: String): String = File(logDir, name).takeIf { it.exists() }?.readText()?.takeLast(20_000) ?: ""
+
+    // ---------------- projects ----------------
+
+    fun projectDir(name: String): File {
+        val d = File(projectsDir, safeName(name))
+        require(d.canonicalPath.startsWith(projectsDir.canonicalPath)) { "Bad project name" }
+        return d
+    }
+
+    fun projects(): List<String> = projectsDir.listFiles { f -> f.isDirectory }?.map { it.name }?.sorted() ?: emptyList()
+
+    fun settings(name: String): JSONObject =
+        File(projectDir(name), ".firmament.json").takeIf { it.exists() }?.let { JSONObject(it.readText()) } ?: JSONObject()
+
+    fun saveSettings(name: String, s: JSONObject) = File(projectDir(name), ".firmament.json").writeText(s.toString(2))
+
+    /** Web root: the setting, else public/ if it has index.php (Laravel etc.), else the project folder. */
+    fun docRoot(name: String): File {
+        val dir = projectDir(name)
+        settings(name).optString("docroot").takeIf { it.isNotBlank() }?.let { return File(dir, it) }
+        return if (File(dir, "public/index.php").exists()) File(dir, "public") else dir
+    }
+
+    fun createProject(name: String): File {
+        val d = projectDir(name)
+        if (!d.exists()) {
+            d.mkdirs()
+            File(d, "index.php").writeText("""<?php
+                |${'$'}db = new mysqli('127.0.0.1', 'root', '', '', ${DB_PORT});
+                |?><!doctype html>
+                |<meta name="viewport" content="width=device-width, initial-scale=1">
+                |<h1>${name.replace("<", "&lt;")}</h1>
+                |<p>PHP <?= PHP_VERSION ?> · MariaDB <?= ${'$'}db->server_info ?></p>
+                |<p>Edit this file in Firmament → Projects.</p>
+                |""".trimMargin())
+        }
+        return d
+    }
+
+    /** Unzip a site into a new project. A single top-level folder in the zip is stripped. */
+    fun importZip(name: String, input: InputStream) {
+        val d = projectDir(name); d.mkdirs()
+        unzip(input, d, stripTop = true)
+    }
+
+    fun exportZip(name: String, out: OutputStream) {
+        val root = projectDir(name)
+        ZipOutputStream(out.buffered()).use { z ->
+            root.walkTopDown().filter { it.isFile }.forEach { f ->
+                z.putNextEntry(ZipEntry(f.relativeTo(root).path))
+                f.inputStream().use { it.copyTo(z) }
+                z.closeEntry()
+            }
+        }
+    }
+
+    /** Resolve a path inside a project, refusing anything that escapes it. */
+    fun projectFile(name: String, rel: String): File {
+        val root = projectDir(name).canonicalFile
+        val f = File(root, rel.trimStart('/')).canonicalFile
+        require(f.path == root.path || f.path.startsWith(root.path + File.separator)) { "Path is outside the project" }
+        return f
+    }
+
+    private fun unzip(input: InputStream, dest: File, stripTop: Boolean) {
+        // Read entries once; decide on stripping by the first entry's top folder.
+        val tmp = File(tmpDir, "unzip-${System.nanoTime()}"); tmp.mkdirs()
+        val canon = tmp.canonicalPath + File.separator
+        ZipInputStream(input.buffered()).use { z ->
+            var e = z.nextEntry
+            while (e != null) {
+                val f = File(tmp, e.name)
+                if (!f.canonicalPath.startsWith(canon)) throw SecurityException("Bad zip entry ${e.name}")
+                if (e.isDirectory) f.mkdirs() else { f.parentFile?.mkdirs(); f.outputStream().use { z.copyTo(it) } }
+                e = z.nextEntry
+            }
+        }
+        val top = tmp.listFiles().orEmpty().filter { it.name != "__MACOSX" }
+        val src = if (stripTop && top.size == 1 && top[0].isDirectory) top[0] else tmp
+        src.copyRecursively(dest, overwrite = true)
+        tmp.deleteRecursively()
+    }
+
+    fun diag(): String = "native=${nativeDir}\nphp=${exe("libphp_exe.so").exists()} mariadbd=${exe("libmariadbd_exe.so").exists()}\n" +
+        "db=${dbRunning} web=${webRunning} project=$activeProject".also { Log.i(TAG, it) }
+}
