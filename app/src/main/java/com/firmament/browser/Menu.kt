@@ -39,6 +39,8 @@ class MenuEntry(
     val choices: (() -> List<MenuChoice>)? = null,
     val hint: String? = null,
     val icon: String? = null,
+    /** − and + buttons on the right, around [value]; the menu stays open while you step. */
+    val stepper: Pair<() -> Unit, () -> Unit>? = null,
     val action: (() -> Unit)? = null,
 )
 
@@ -51,7 +53,8 @@ class MenuCategory(val icon: String, val title: String, val entries: List<MenuEn
  */
 object DropdownMenu {
     private class Row(val icon: String?, val label: String, val value: String? = null, val trailing: String? = null,
-                      val checked: Boolean = false, val enabled: Boolean = true, val onTap: () -> Unit)
+                      val checked: Boolean = false, val enabled: Boolean = true,
+                      val step: Pair<() -> Unit, () -> Unit>? = null, val onTap: () -> Unit)
     private class Level(val title: String?, val icon: String?, val rows: () -> List<Row>)
 
     fun show(a: Activity, anchor: View, cats: List<MenuCategory>) {
@@ -83,7 +86,20 @@ object DropdownMenu {
                 if (header) typeface = Typeface.DEFAULT_BOLD
                 setPadding(dp(8), 0, dp(6), 0); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            r.value?.takeIf { it.isNotBlank() }?.let { v -> addView(TextView(a).apply {
+            if (r.step != null) {
+                // [−]  value  [+]
+                fun stepBtn(glyph: String, desc: String, act: () -> Unit) = TextView(a).apply {
+                    text = glyph; typeface = Fa.font(a); textSize = 13f; gravity = Gravity.CENTER; setTextColor(pal.accent)
+                    contentDescription = desc
+                    background = GradientDrawable().apply { setColor(pal.alt); setStroke(dp(1), pal.border); cornerRadius = dp(16).toFloat() }
+                    setOnClickListener { act(); render() }
+                }
+                addView(stepBtn("\uf068", "Smaller") { r.step.first() }, LinearLayout.LayoutParams(dp(34), dp(32)))
+                addView(TextView(a).apply {
+                    text = r.value ?: ""; textSize = 13f; setTextColor(pal.text); gravity = Gravity.CENTER; setSingleLine()
+                }, LinearLayout.LayoutParams(dp(52), WRAP_CONTENT))
+                addView(stepBtn("\uf067", "Larger") { r.step.second() }, LinearLayout.LayoutParams(dp(34), dp(32)))
+            } else r.value?.takeIf { it.isNotBlank() }?.let { v -> addView(TextView(a).apply {
                 text = v; textSize = 12f; setTextColor(pal.muted); maxWidth = dp(120); setSingleLine(); ellipsize = TextUtils.TruncateAt.END
             }) }
             r.trailing?.let { t -> addView(TextView(a).apply {
@@ -109,8 +125,9 @@ object DropdownMenu {
         fun entryRows(c: MenuCategory): List<Row> = c.entries.map { e ->
             val on = e.toggle?.invoke() == true
             Row(e.icon, e.label, e.value?.invoke() ?: e.hint,
-                trailing = when { e.choices != null -> Fa.MORE; e.toggle != null && on -> Fa.CHECK; else -> null }, checked = on) {
+                trailing = when { e.choices != null -> Fa.MORE; e.toggle != null && on -> Fa.CHECK; else -> null }, checked = on, step = e.stepper) {
                 when {
+                    e.stepper != null -> { e.action?.invoke(); render() }     // tapping the label: reset
                     e.choices != null -> open(Level("${c.title} › ${e.label}", e.icon ?: c.icon) { choiceRows("${c.title} › ${e.label}", e.choices!!()) })
                     e.toggle != null -> { e.action?.invoke(); render() }
                     else -> { popup.dismiss(); e.action?.invoke() }

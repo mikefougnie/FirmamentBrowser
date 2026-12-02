@@ -137,6 +137,14 @@ class MonitorFrame(context: Context) : FrameLayout(context) {
 
     init { setBackgroundColor(Color.rgb(24, 24, 28)) }
 
+    /** Called on every finger-down on the page, before the page sees it (used to give it keyboard focus). */
+    var onTouchDown: (() -> Unit)? = null
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) onTouchDown?.invoke()
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val availW = MeasureSpec.getSize(widthMeasureSpec)
         val availH = MeasureSpec.getSize(heightMeasureSpec)

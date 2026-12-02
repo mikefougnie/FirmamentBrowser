@@ -220,7 +220,24 @@ class MainActivity : AppCompatActivity(), TabHost {
         frame = MonitorFrame(this)
         frame.setBackgroundColor(p.view)
         root.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        applySystemInsets(outer)
+        // Status-bar strip in the tab bar's colour (tabs + status bar read as one band; the open
+        // tab and the address bar as another). The rest stays the page/toolbar colour.
+        val bg = android.graphics.drawable.LayerDrawable(arrayOf(
+            android.graphics.drawable.ColorDrawable(p.alt), android.graphics.drawable.ColorDrawable(p.window)))
+        outer.background = bg
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(outer) { v, insets ->
+            val b = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.ime() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(b.left, b.top, b.right, b.bottom)
+            bg.setLayerInset(1, 0, b.top, 0, 0)
+            androidx.core.view.WindowInsetsCompat.CONSUMED
+        }
+        androidx.core.view.ViewCompat.requestApplyInsets(outer)
+        // Tapping the page always gives it the keyboard focus (fixes typing into page fields
+        // going nowhere after the address bar or find bar had focus).
+        frame.onTouchDown = {
+            if (urlBar.hasFocus()) urlBar.clearFocus()
+            tab()?.view?.let { v -> if (!v.hasFocus()) { v.isFocusableInTouchMode = true; v.requestFocus() } }
+        }
         return outer
     }
 
@@ -361,6 +378,14 @@ class MainActivity : AppCompatActivity(), TabHost {
             else -> lockIcon.visibility = View.GONE
         }
         urlBar.setPadding(if (lockIcon.visibility == View.VISIBLE) dp(30) else dp(10), dp(6), dp(34), dp(6))
+    }
+
+    private val ZOOMS = listOf(50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300)
+    /** Next text size up or down from the tab's current one. */
+    private fun stepTextZoom(dir: Int) {
+        val t = tab() ?: return
+        val z = t.textZoom
+        t.textZoom = if (dir > 0) ZOOMS.firstOrNull { it > z } ?: ZOOMS.last() else ZOOMS.lastOrNull { it < z } ?: ZOOMS.first()
     }
 
     private fun showStar(u: String) {
@@ -659,9 +684,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Precise mode", icon = "\uf05b", toggle = { (tab() as? BlinkTab)?.precise == true }) {
                     blinkOnly { b -> b.precise = !b.precise; b.applySettings() }
                 },
-                MenuEntry("Text size", icon = "\uf034", value = { "${t?.textZoom ?: 100}%" }, choices = {
-                    listOf(75, 90, 100, 110, 125, 150, 175, 200).map { z -> MenuChoice("$z%", t?.textZoom == z) { tab()?.textZoom = z } }
-                }),
+                MenuEntry("Text size", icon = "\uf034", value = { "${tab()?.textZoom ?: 100}%" },
+                    stepper = Pair({ stepTextZoom(-1) }, { stepTextZoom(1) })) { tab()?.textZoom = 100 },
                 MenuEntry("Force dark pages", icon = "\uf186", toggle = { tab()?.forceDark == true }) {
                     tab()?.let { it.forceDark = !it.forceDark; if (it.forceDark && !Breeze.isDark(this)) notice("Pages darken only while the app theme is dark") }
                 },
