@@ -11,8 +11,8 @@ android {
         applicationId = "com.firmament.browser"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.5.1"
+        versionCode = 10
+        versionName = "0.6.0"
         // Modern phones are arm64. Dropping other CPU types cuts GeckoView's size by ~3/4.
         ndk { abiFilters += listOf("arm64-v8a") }
     }

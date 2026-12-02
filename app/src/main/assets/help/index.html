@@ -172,14 +172,22 @@
 
 <section id="playground" data-title="Playground (HTML, CSS, JS, PHP, SQL)">
 <h2>Playground (HTML, CSS, JS, PHP, SQL)</h2>
-<p>A CodePen-style scratch area: <b>⋮ › Code › Playground</b>.</p>
+<p>Open it with the <b>flask button</b> in the toolbar (between ⟳ and ⋮), or <b>⋮ › Code › Playground</b>. The selector at the top left switches between three modes:</p>
 <ul>
-  <li><b>HTML mode:</b> HTML, CSS and JS panes with a live preview. The preview updates as you type when <em>auto</em> is ticked.</li>
-  <li><b>PHP mode</b> (selector at top left): the main pane becomes PHP and runs on the phone's local server, with your CSS and JS still added. Forms, redirects and sessions work. It connects to MySQL at <code>127.0.0.1</code>, port <code>3307</code>, user <code>root</code>, no password, database <code>playground</code>.</li>
-  <li><b>SQL tab:</b> press <b>▶ Run SQL</b> (or <kbd>Ctrl+Enter</kbd>) to run against the <code>playground</code> database. Results appear in the console (⌨).</li>
+  <li><b>HTML:</b> HTML, CSS and JS panes with a live preview, CodePen-style. The preview updates as you type while <em>auto</em> is ticked.</li>
+  <li><b>PHP + SQL:</b> the main pane is PHP, run by the phone's local server, with your CSS and JS added. The <b>SQL</b> tab runs against the <code>playground</code> database (<b>▶ Run SQL</b> or <kbd>Ctrl+Enter</kbd>), and results appear in the console (⌨). The first time you open the playground it loads a <b>working form</b> (PHP + SQL + JS + CSS) and creates its table, so you can use it right away.</li>
+  <li><b>Project:</b> works on a whole multi-file site.
+    <ul>
+      <li>Pick a project, or <b>＋ New: Simple form</b> / <b>＋ New: Learning forum</b>. The site runs in the preview.</li>
+      <li>Choose any file to edit. <b>Save</b> (or <kbd>Ctrl+Enter</kbd>) writes it and reloads the site; <b>Save ●</b> means there are unsaved changes.</li>
+      <li>Type a path such as <code>/login.php</code> to open another page, or tap <b>Open in tab</b> to see it full size.</li>
+    </ul>
+  </li>
+</ul>
+<ul>
   <li><b>⇅</b> splits the editor and preview; <b>👁</b> shows the preview full screen; <b>⌨</b> shows the console.</li>
   <li><b>Import files…</b> picks <code>.html .php .css .js .sql</code> files, or a <code>.zip</code> of them, and puts each in the right pane.</li>
-  <li><b>Pens…</b> saves and opens your experiments. <b>Open in tab</b> loads the result in a full browser tab, so fake screens and the inspector work on it. <b>Export…</b> saves it as one file.</li>
+  <li><b>Pens…</b> holds your saved experiments, plus the form sample and a link to Projects. Your current work is remembered automatically when you leave.</li>
 </ul>
 </section>
 

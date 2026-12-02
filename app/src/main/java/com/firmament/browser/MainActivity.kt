@@ -150,6 +150,9 @@ class MainActivity : AppCompatActivity(), TabHost {
         bar.addView(urlBar, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         bar.addView(smallButton("</>") { tab()?.let { showSources(it) } }.apply { textSize = 13f })
         bar.addView(smallButton("⟳") { tab()?.reload(hard = false) })
+        bar.addView(smallButton("\uf0c3") { openPlayground(null) }.apply {
+            typeface = Fa.font(this@MainActivity); textSize = 15f; setTextColor(pal.accent); contentDescription = "Playground"
+        })
         menuBtn = smallButton("⋮") { if (tabs.isNotEmpty()) DropdownMenu.show(this, menuBtn, menu()) }
         bar.addView(menuBtn)
         root.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(46)).apply { topMargin = dp(2) })
@@ -681,21 +684,43 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     private fun sourcesDialog(t: BrowserTab, captured: List<SourceEntry>) {
-        val served = SourceEntry(t.url, "text/html (page as served: downloaded again with this tab's cookies)", 0, "", raw = false, fetchUrl = t.url)
+        val p = pal
+        val served = SourceEntry(t.url, "text/html", 0, "", raw = false, fetchUrl = t.url)
         val list = listOf(served) + captured
-        run {
-            val labels = list.map { e ->
-                when {
-                    e.fetchUrl != null -> "📄 Page as served (HTML from the server, with your login)\n${e.url.take(120)}"
-                    e.raw -> "[RAW ${e.status}] ${e.mime}\n${e.url.take(120)}  (${e.body.length / 1024} KB)"
-                    else -> "🌳 Live page now (after scripts ran)\n${e.url.take(120)}  (${e.body.length / 1024} KB)"
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(6), dp(14), dp(6)) }
+        val dialog = AlertDialog.Builder(this).setTitle("View source")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setNegativeButton("Close", null).create()
+        list.forEach { e ->
+            val (icon, title, sub) = when {
+                e.fetchUrl != null -> Triple("\uf15c", "Page as served", "The HTML straight from the server, downloaded with this tab's login")
+                e.raw -> Triple(if ("css" in e.mime) "\uf53f" else if ("javascript" in e.mime) "\uf121" else "\uf0ac",
+                    e.url.substringAfterLast('/').substringBefore('?').ifBlank { e.url }, "${e.mime} · ${e.status} · ${e.body.length / 1024} KB · as received")
+                else -> Triple("\uf1bb", "Live page now", "The page as it is now, after scripts changed it · ${e.body.length / 1024} KB")
+            }
+            box.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(12), dp(10), dp(12))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(p.alt); setStroke(dp(1), p.border); cornerRadius = dp(6).toFloat()
                 }
-            }.toTypedArray()
-            AlertDialog.Builder(this)
-                .setTitle(if (list.any { it.raw }) "Page source · everything loaded this session" else "Page source")
-                .setItems(labels) { _, i -> openEditor(list[i], t) }
-                .setNegativeButton("Close", null).show()
+                foreground = android.util.TypedValue().let { tv -> theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true); getDrawable(tv.resourceId) }
+                addView(TextView(this@MainActivity).apply { text = icon; typeface = Fa.font(this@MainActivity); textSize = 18f; setTextColor(p.accent); gravity = Gravity.CENTER },
+                    LinearLayout.LayoutParams(dp(34), WRAP_CONTENT))
+                addView(LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, dp(6), 0)
+                    addView(TextView(this@MainActivity).apply { text = title; textSize = 15.5f; setTextColor(p.text); typeface = android.graphics.Typeface.DEFAULT_BOLD; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE })
+                    addView(TextView(this@MainActivity).apply { text = sub; textSize = 12.5f; setTextColor(p.muted); maxLines = 2 })
+                }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(TextView(this@MainActivity).apply { text = Fa.MORE; typeface = Fa.font(this@MainActivity); textSize = 13f; setTextColor(p.muted) })
+                setOnClickListener { dialog.dismiss(); openEditor(e, t) }
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(8) })
         }
+        if (captured.none { it.raw }) box.addView(TextView(this).apply {
+            text = "Tip: turn on Display › Precise mode to also list every file the page loaded, exactly as received."
+            textSize = 12.5f; setTextColor(p.muted); setPadding(dp(2), dp(4), dp(2), dp(4))
+        })
+        dialog.show()
     }
 
     private val http by lazy { okhttp3.OkHttpClient.Builder().followRedirects(true).build() }
@@ -703,11 +728,14 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** Download [url] the way the tab would (its user agent and cookies) and open the response in the editor. */
     private fun fetchSource(url: String, t: BrowserTab, then: (SourceEntry) -> Unit) {
         notice("Downloading source…")
+        // WebView may only be touched on the UI thread, so read these first.
+        val ua = try { t.userAgent } catch (e: Exception) { null }
+        val cookies = try { t.cookieHeader(url) } catch (e: Exception) { null }
         kotlin.concurrent.thread {
             val entry = try {
                 val req = okhttp3.Request.Builder().url(url)
-                t.userAgent?.let { req.header("User-Agent", it) }
-                t.cookieHeader(url)?.takeIf { it.isNotBlank() }?.let { req.header("Cookie", it) }
+                ua?.let { req.header("User-Agent", it) }
+                cookies?.takeIf { it.isNotBlank() }?.let { req.header("Cookie", it) }
                 http.newCall(req.build()).execute().use { r ->
                     SourceEntry(r.request.url.toString(), r.header("Content-Type") ?: "text/html", r.code,
                         r.body?.string() ?: "", raw = true)

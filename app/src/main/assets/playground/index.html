@@ -33,8 +33,8 @@
 <body class="split">
 <div class="bar">
   <button onclick="Fm.close()">✕</button>
-  <select id="mode" title="Page type" onchange="setMode(this.value)"><option value="html">HTML</option><option value="php">PHP</option></select>
-  <div class="tabs" style="display:flex;gap:6px">
+  <select id="mode" title="What you're working on" onchange="setMode(this.value)"><option value="html">HTML</option><option value="php">PHP + SQL</option><option value="project">Project</option></select>
+  <div class="tabs" id="tabs" style="display:flex;gap:6px">
     <button data-p="html" class="on" id="tabMain">HTML</button><button data-p="css">CSS</button><button data-p="js">JS</button><button data-p="sql">SQL</button>
   </div>
   <button onclick="showPreview()">👁</button>
@@ -42,7 +42,16 @@
   <button onclick="toggleConsole()" title="Console">⌨</button>
   <button onclick="Fm.help('playground')" title="Help">?</button>
 </div>
-<div class="bar">
+<div class="bar" id="projBar" style="display:none">
+  <select id="proj" onchange="selectProject(this.value)" title="Project"></select>
+  <select id="file" onchange="openFile(this.value)" title="File" style="max-width:40vw"></select>
+  <button class="go" onclick="saveFile()" id="saveBtn">Save</button>
+  <button onclick="reloadPreview()" title="Reload the site">⟳</button>
+  <input id="path" class="field" style="width:9em;border:1px solid var(--border);border-radius:4px;padding:6px" placeholder="/page.php" onkeydown="if(event.key==='Enter')reloadPreview(this.value)">
+  <button onclick="Fm.openUrlInTab(projBase + document.getElementById('path').value.replace(/^\//,''))">Open in tab</button>
+  <button onclick="Fm.openProjects()">Projects…</button>
+</div>
+<div class="bar" id="penBar">
   <button class="go" onclick="runButton()" id="runBtn">▶ Run</button>
   <label style="white-space:nowrap"><input type="checkbox" id="auto" checked> auto</label>
   <button onclick="openPens()">Pens…</button>
@@ -58,6 +67,7 @@
   <div class="pane" id="p-css"></div>
   <div class="pane" id="p-js"></div>
   <div class="pane" id="p-sql"></div>
+  <div class="pane" id="p-file"></div>
 </div>
 <div id="previewWrap"><iframe id="preview" sandbox="allow-scripts allow-forms allow-modals allow-popups"></iframe></div>
 <div id="console"></div>
@@ -71,15 +81,11 @@
     css: 'body { font-family: system-ui, sans-serif; padding: 2rem; }\nh1 { color: #1a5fb4; }',
     js: 'document.getElementById("b").onclick = () => console.log("clicked at", new Date().toLocaleTimeString());'
   };
-  var phpStarter = {
-    mode: 'php',
-    html: "<?php\n// MariaDB on this phone. Run the SQL tab once to create the table.\n$db = new mysqli('127.0.0.1', 'root', '', 'playground', 3307);\n\nif (!empty($_POST['text'])) {\n  $s = $db->prepare('INSERT INTO notes (text) VALUES (?)');\n  $s->bind_param('s', $_POST['text']);\n  $s->execute();\n  header('Location: ?');  // redirects work\n  exit;\n}\n$notes = $db->query('SELECT * FROM notes ORDER BY id DESC');\n?>\n<!doctype html>\n<html>\n<head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"></head>\n<body>\n  <h1>Notes <small>PHP <?= PHP_VERSION ?></small></h1>\n  <form method=\"post\">\n    <input name=\"text\" placeholder=\"Write a note\">\n    <button>Add</button>\n  </form>\n  <ul>\n  <?php foreach ($notes as $n): ?>\n    <li><?= htmlspecialchars($n['text']) ?> <small><?= $n['created_at'] ?></small></li>\n  <?php endforeach ?>\n  </ul>\n</body>\n</html>\n",
-    css: 'body { font-family: system-ui, sans-serif; padding: 1.5rem; }\nsmall { color: #888; font-weight: normal; }\ninput { padding: .5rem; }',
-    js: 'console.log("Page loaded with", document.querySelectorAll("li").length, "notes");',
-    sql: "CREATE TABLE IF NOT EXISTS notes (\n  id INT AUTO_INCREMENT PRIMARY KEY,\n  text VARCHAR(500) NOT NULL,\n  created_at DATETIME DEFAULT CURRENT_TIMESTAMP\n);\nINSERT INTO notes (text) SELECT 'Hello from MariaDB' FROM DUAL\n  WHERE NOT EXISTS (SELECT 1 FROM notes);\nSELECT * FROM notes;"
-  };
+  // The PHP + SQL + JS + CSS sample (same as Projects › New sample), from the app.
+  function formSample() { try { return JSON.parse(Fm.formPen()); } catch (e) { return null; } }
   var mode = 'html', activePane = 'html', lastPenUrl = '';
   function changed() {
+    saveState();
     if (activePane === 'sql') return;           // SQL runs only when you press Run
     if (document.getElementById('auto').checked) { clearTimeout(timer); timer = setTimeout(run, mode === 'php' ? 1200 : 600); }
   }
@@ -87,7 +93,8 @@
     html: CM.create(document.getElementById('p-html'), '', 'html', changed, function () { run(); }),
     css: CM.create(document.getElementById('p-css'), '', 'css', changed, function () { run(); }),
     js: CM.create(document.getElementById('p-js'), '', 'js', changed, function () { run(); }),
-    sql: CM.create(document.getElementById('p-sql'), '', 'sql', changed, function () { runSql(); })
+    sql: CM.create(document.getElementById('p-sql'), '', 'sql', changed, function () { runSql(); }),
+    file: CM.create(document.getElementById('p-file'), '', 'php', function () { if (!fileDirty) { fileDirty = true; markSaved(); } }, function () { saveFile(); })
   };
   function setAll(o) {
     setMode(o.mode || 'html', true);
@@ -95,12 +102,20 @@
     run();
   }
   function setMode(m, quiet) {
-    if (m === 'php' && !Fm.phpAvailable()) { alert('PHP needs the local server, which is only in builds from GitHub.'); document.getElementById('mode').value = 'html'; return; }
+    if ((m === 'php' || m === 'project') && !Fm.phpAvailable()) { alert('PHP needs the local server, which is only in builds from GitHub.'); document.getElementById('mode').value = mode; return; }
     var from = mode; mode = m;
+    var proj = m === 'project';
+    document.getElementById('projBar').style.display = proj ? '' : 'none';
+    document.getElementById('penBar').style.display = proj ? 'none' : '';
+    document.getElementById('tabs').style.display = proj ? 'none' : 'flex';
+    document.querySelectorAll('.pane').forEach(function (x) { x.classList.remove('on'); });
+    document.getElementById(proj ? 'p-file' : 'p-' + (activePane === 'file' ? 'html' : activePane)).classList.add('on');
+    document.getElementById('mode').value = m;
+    if (proj) { if (from !== 'project') loadProjects(); saveState(); return; }
     document.getElementById('mode').value = m;
     document.getElementById('tabMain').textContent = m === 'php' ? 'PHP' : 'HTML';
     eds.html.setLang(m === 'php' ? 'php' : 'html');
-    if (!quiet && m === 'php' && from !== 'php' && (!eds.html.get().trim() || eds.html.get() === starter.html) && confirm('Load the PHP + MySQL example?')) setAll(phpStarter);
+    if (!quiet && m === 'php' && from !== 'php' && (!eds.html.get().trim() || eds.html.get() === starter.html) && confirm('Load the working form sample (PHP + SQL + JS + CSS)?')) loadFormSample();
     else if (!quiet) run();
   }
   function runButton() { if (activePane === 'sql') runSql(); else run(); }
@@ -164,6 +179,73 @@
       run();
     }).catch(function (e) { if (e.message !== 'Cancelled') alert(e.message); });
   }
+  // ---------------- Project mode ----------------
+  var curProject = '', curFile = '', projBase = '', fileDirty = false;
+  function loadProjects(select) {
+    var d = JSON.parse(Fm.projects()), sel = document.getElementById('proj');
+    sel.innerHTML = '';
+    d.projects.forEach(function (p) { var o = document.createElement('option'); o.value = p.name; o.textContent = p.name; sel.appendChild(o); });
+    Object.keys(d.templates).forEach(function (k) {
+      var o = document.createElement('option'); o.value = 'new:' + k;
+      o.textContent = '＋ New: ' + d.templates[k].split(' · ')[0]; sel.appendChild(o);
+    });
+    var want = select || localStorage.getItem('fm.pg.project');
+    if (!d.projects.some(function (p) { return p.name === want; })) want = d.projects.length ? d.projects[0].name : 'new:form';
+    sel.value = want; selectProject(want);
+  }
+  function selectProject(name) {
+    if (fileDirty && !confirm('Discard unsaved changes to ' + curFile + '?')) { document.getElementById('proj').value = curProject; return; }
+    if (name.indexOf('new:') === 0) {
+      log('info', 'Creating project from template…');
+      return call('createProject', [name.slice(4)]).then(function (n) { log('info', 'Created ' + n); loadProjects(n); })
+        .catch(function (e) { log('error', e.message); });
+    }
+    curProject = name; localStorage.setItem('fm.pg.project', name);
+    var files = JSON.parse(Fm.projectFiles(name)), fs = document.getElementById('file');
+    fs.innerHTML = '';
+    files.forEach(function (f) { var o = document.createElement('option'); o.value = f; o.textContent = f; fs.appendChild(o); });
+    var first = files.indexOf('index.php') >= 0 ? 'index.php' : files.indexOf('index.html') >= 0 ? 'index.html' : files[0];
+    if (first) { fs.value = first; openFile(first, true); }
+    log('info', 'Starting the local server for ' + name + '…');
+    call('serveProject', [name]).then(function (url) { projBase = url; log('info', 'Running at ' + url); reloadPreview('/'); })
+      .catch(function (e) { log('error', 'Server: ' + e.message); });
+  }
+  function openFile(rel, force) {
+    if (!force && fileDirty && !confirm('Discard unsaved changes to ' + curFile + '?')) { document.getElementById('file').value = curFile; return; }
+    curFile = rel;
+    eds.file.set(Fm.readProjectFile(curProject, rel));
+    eds.file.setLang(CM.guessLang(rel, ''));
+    fileDirty = false; markSaved();
+  }
+  function markSaved() { document.getElementById('saveBtn').textContent = fileDirty ? 'Save ●' : 'Save'; }
+  function saveFile() {
+    if (!curFile) return;
+    if (Fm.writeProjectFile(curProject, curFile, eds.file.get())) { fileDirty = false; markSaved(); Fm.toastMsg('Saved ' + curFile); reloadPreview(); }
+  }
+  function reloadPreview(path) {
+    if (!projBase) return;
+    var f = document.getElementById('preview'), box = document.getElementById('path');
+    if (typeof path === 'string') box.value = path;
+    f.removeAttribute('srcdoc');
+    f.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-popups allow-same-origin');
+    f.src = projBase + (box.value || '/').replace(/^\//, '');
+  }
+
+  // ---------------- remember work between visits ----------------
+  var stateTimer = null;
+  function saveState() {
+    clearTimeout(stateTimer);
+    stateTimer = setTimeout(function () {
+      try { localStorage.setItem('fm.pg.state', JSON.stringify({ mode: mode, penName: penName, html: eds.html.get(), css: eds.css.get(), js: eds.js.get(), sql: eds.sql.get() })); } catch (e) {}
+    }, 500);
+  }
+  function loadFormSample() {
+    var f = formSample(); if (!f) return setAll(starter);
+    setAll(f);
+    // Create the table first so the form works straight away.
+    call('runSql', [f.sql]).then(function () { run(); }).catch(function (e) { log('error', 'SQL: ' + e.message); });
+  }
+
   function openInTab() {
     if (mode !== 'php') return Fm.openInTab(combined());
     run(function (url) { Fm.openUrlInTab(url); });
@@ -207,6 +289,7 @@
       (withHook ? consoleHook : '') + css + '\n</head>\n<body>\n' + h + '\n' + js + '\n</body>\n</html>';
   }
   function run(then) {
+    if (mode === 'project') { reloadPreview(); return; }
     var f = document.getElementById('preview');
     document.getElementById('console').innerHTML = '';
     if (mode !== 'php') {
@@ -233,7 +316,13 @@
     var list = JSON.parse(Fm.listPens()), box = document.getElementById('pensList');
     box.innerHTML = '<b>Saved pens</b>';
     var nw = document.createElement('div'); nw.className = 'row';
-    nw.innerHTML = '<span>+ New pen</span>'; nw.onclick = function () { penName = ''; setAll(starter); close(); }; box.appendChild(nw);
+    nw.innerHTML = '<span>+ New pen (HTML, CSS, JS)</span>'; nw.onclick = function () { penName = ''; setAll(starter); close(); }; box.appendChild(nw);
+    if (Fm.phpAvailable()) {
+      var fs2 = document.createElement('div'); fs2.className = 'row';
+      fs2.innerHTML = '<span>＋ Sample: working form (PHP + SQL + JS + CSS)</span>'; fs2.onclick = function () { penName = ''; loadFormSample(); close(); }; box.appendChild(fs2);
+      var pj = document.createElement('div'); pj.className = 'row';
+      pj.innerHTML = '<span>▸ Projects (forum, form, your sites)</span>'; pj.onclick = function () { close(); setMode('project'); }; box.appendChild(pj);
+    }
     list.forEach(function (p) {
       var r = document.createElement('div'); r.className = 'row';
       var s = document.createElement('span'); s.textContent = p.name; s.onclick = function () { penName = p.name; setAll(JSON.parse(Fm.loadPen(p.name))); close(); };
@@ -256,12 +345,22 @@
   }
 
   // Start: an element sent from the browser's picker, else the starter pen.
-  var picked = Fm.takePicked();
+  var picked = Fm.takePicked(), saved = null;
+  try { saved = JSON.parse(localStorage.getItem('fm.pg.state') || 'null'); } catch (e) {}
   if (picked) {
     var p = JSON.parse(picked);
     setAll({ html: '<!-- From ' + p.url + ' -->\n' + p.html, css: p.css, js: '' });
+  } else if (saved && saved.mode === 'project' && Fm.phpAvailable()) {
+    setMode('project', true);
+  } else if (saved && (saved.html || saved.css || saved.js)) {
+    penName = saved.penName || ''; setAll(saved);
+  } else if (Fm.phpAvailable()) {
+    loadFormSample();          // first visit: a working PHP + SQL + JS + CSS form
   } else setAll(starter);
-  window.onAppBack = function () { return 'close'; };
+  window.onAppBack = function () {
+    if (mode === 'project' && fileDirty && !confirm('Leave without saving ' + curFile + '?')) return 'stay';
+    return 'close';
+  };
 </script>
 </body>
 </html>

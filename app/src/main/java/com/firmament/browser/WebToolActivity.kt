@@ -262,6 +262,60 @@ class PlaygroundActivity : WebToolActivity() {
                 }
             }
         }
+        // ---- Projects mode: run a real multi-file project inside the playground ----
+        @JavascriptInterface fun projects(): String {
+            DevServer.init(this@PlaygroundActivity)
+            val a = org.json.JSONArray()
+            DevServer.projects().forEach { n -> a.put(JSONObject().put("name", n).put("template", DevServer.settings(n).optString("template"))) }
+            return JSONObject().put("projects", a).put("templates", JSONObject(DevServer.TEMPLATES as Map<*, *>)).toString()
+        }
+        @JavascriptInterface fun createProject(template: String, cb: String) = async(cb) {
+            DevServer.init(this@PlaygroundActivity)
+            val n = DevServer.freeName(if (template == "form") "sample-form" else template)
+            DevServer.createFromTemplate(n, template); n
+        }
+        /** Serve [name] on the local server; value = its URL. */
+        @JavascriptInterface fun serveProject(name: String, cb: String) = async(cb) {
+            DevServer.init(this@PlaygroundActivity)
+            DevServer.start(name)
+            runOnUiThread { DevServerService.ensure(this@PlaygroundActivity) }
+            "http://127.0.0.1:${DevServer.WEB_PORT}/"
+        }
+        /** Editable files in a project (relative paths), skipping big and binary ones. */
+        @JavascriptInterface fun projectFiles(name: String): String {
+            val root = DevServer.projectDir(name)
+            val ok = Regex("(?i)\\.(php|phtml|html?|css|js|mjs|json|sql|md|txt|xml|svg|htaccess|ini|env)$")
+            val a = org.json.JSONArray()
+            root.walkTopDown().onEnter { it.name != ".git" && it.name != "node_modules" && it.name != "vendor" }
+                .filter { it.isFile && it.length() < 2_000_000 && (ok.containsMatchIn(it.name) || it.name == ".htaccess") && it.name != ".firmament.json" }
+                .map { it.relativeTo(root).invariantSeparatorsPath }.sorted().take(800).forEach { a.put(it) }
+            return a.toString()
+        }
+        @JavascriptInterface fun readProjectFile(name: String, rel: String): String = DevServer.projectFile(name, rel).readText()
+        @JavascriptInterface fun writeProjectFile(name: String, rel: String, text: String): Boolean =
+            try { DevServer.projectFile(name, rel).apply { parentFile?.mkdirs() }.writeText(text); true } catch (e: Exception) { toast("Save failed: ${e.message}"); false }
+        @JavascriptInterface fun openProjects() = runOnUiThread { startActivity(Intent(this@PlaygroundActivity, ProjectsActivity::class.java)) }
+
+        /**
+         * The simple-form sample as a playground pen: PHP / CSS / JS / SQL panes, built from
+         * assets/templates/form so the playground and Projects share one sample.
+         */
+        @JavascriptInterface fun formPen(): String {
+            fun t(f: String) = assets.open("templates/form/$f").bufferedReader().readText()
+            val php = t("index.php")
+                .replace("require __DIR__ . '/config.php';",
+                    "// Playground database (MariaDB on this phone). In a project these live in config.php.\n" +
+                    "\$DB_HOST = '127.0.0.1'; \$DB_PORT = 3307; \$DB_NAME = 'playground'; \$DB_USER = 'root'; \$DB_PASS = '';")
+                .replace(Regex("\\s*<link rel=\"stylesheet\" href=\"style.css\">"), "")
+                .replace(Regex("\\s*<script src=\"script.js\"></script>"), "")
+                .replace("style.css → how it looks     script.js → live checks in the browser",
+                    "CSS tab → how it looks     JS tab → live checks     SQL tab → the table")
+            val sql = t("setup.sql").replace(
+                Regex("INSERT INTO messages \\(name, email, message\\) VALUES\\s*\\(([^;]*)\\);"),
+                "INSERT INTO messages (name, email, message)\n    SELECT \$1 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM messages);\n\nSELECT * FROM messages ORDER BY id DESC;")
+            return JSONObject().put("mode", "php").put("html", php).put("css", t("style.css")).put("js", t("script.js")).put("sql", sql).toString()
+        }
+
         @JavascriptInterface fun phpAvailable(): Boolean { DevServer.init(this@PlaygroundActivity); return DevServer.available }
         @JavascriptInterface fun openUrlInTab(url: String) = runOnUiThread {
             val m = MainActivity.instance ?: return@runOnUiThread toast("Open the browser first")
