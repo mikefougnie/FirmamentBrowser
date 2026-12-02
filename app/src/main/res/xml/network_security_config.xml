@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A browser must open plain http:// pages, including the local PHP server at 127.0.0.1. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <!-- user-installed CAs, so local HTTPS proxies and test certificates work -->
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
