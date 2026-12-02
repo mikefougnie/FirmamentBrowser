@@ -44,13 +44,16 @@ jobs:
         with:
           name: firmament-debug-apk
           path: app/build/outputs/apk/debug/*.apk
-      # Tag a commit (e.g. v0.1.1) to publish a Release with a direct APK download link.
+      # Publish a Release with a direct APK download link: push a v* tag, or run this
+      # workflow by hand (Actions → Build APK → Run workflow), which tags v<versionName>.
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk "Firmament-${GITHUB_REF_NAME}.apk"
-          gh release create "$GITHUB_REF_NAME" "Firmament-${GITHUB_REF_NAME}.apk" \
-            --title "Firmament $GITHUB_REF_NAME" --prerelease \
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then TAG="$GITHUB_REF_NAME"; else
+            TAG="v$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)"; fi
+          cp app/build/outputs/apk/debug/app-debug.apk "Firmament-$TAG.apk"
+          gh release create "$TAG" "Firmament-$TAG.apk" --target "$GITHUB_SHA" \
+            --title "Firmament $TAG" --prerelease \
             --notes "Test build for arm64 Android phones. Download the APK on your phone and open it (allow installs from your browser). Not yet tested on a device; please report problems."
