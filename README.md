@@ -14,7 +14,10 @@ A desktop-class browser and web workbench for Android.
 - **Blank page.** Paste or open code, give it a pretend URL, and preview it in a real tab.
 - **Playground.** CodePen-style HTML, CSS and JS panes with live preview, a console, saved pens, and import and export.
 - **Browser basics.** Uploads, downloads, pop-up and OAuth logins, tab restore, find in page, long-press menu, hard reload that keeps you logged in, print and save, and keyboard shortcuts.
-- **Claude connector.** Claude, on your normal Claude plan, can drive the browser like Claude in Chrome. See below.
+- **Local PHP + MySQL (MariaDB).** Like XAMPP on the phone:
+  - Import a site's `.zip` and your server's `.sql` dump, run it at `http://127.0.0.1:8080`, edit and test it, then export both again.
+  - Includes Adminer (a database manager), an SQL console, and a URL search-and-replace that's safe for WordPress data.
+- **Claude connector.** Claude, on your normal Claude plan, can drive the browser like Claude in Chrome. It can also build and edit your local projects. See below.
 
 ## Install
 Each push to `main` builds an APK in **Actions → Build APK → Artifacts → firmament-debug-apk**. Download it on your phone and install it. You'll need to allow installs from your browser or file manager.
@@ -53,8 +56,28 @@ What the page is told about the screen:
 
 Keyboard shortcuts: Ctrl+T (Shift = new login), Ctrl+W, Ctrl+L, Ctrl+R (Shift = hard), Ctrl+F, Ctrl+U (source), Ctrl+P, Ctrl+S, Ctrl+Tab, Ctrl+1–9, Alt+←/→, F5, F12 (inspector).
 
+## Local PHP + MySQL
+Open **⋮ → Developer → Projects (local PHP + MySQL)**.
+
+1. **Get your site in.** Tap **Import site .zip** (a single top-level folder in the zip is removed), or **+ New project**.
+2. **Get your database in.** Under **Databases**, tap **Import .sql**. Dumps are streamed in, so size isn't limited, and `.sql.gz` works too.
+3. **Point the site at the local database.** Either edit its config to use host `127.0.0.1` (or `localhost`), user `root` and no password, or create the user its config already names under **Database user**.
+4. **Fix stored URLs.** If the site stores its own address (WordPress does), use **Search & replace URLs** to change `https://yoursite.com` to `http://127.0.0.1:8080`. It's safe for serialized data.
+5. **Open site.** The site opens in a normal Firmament tab, so the fake screen, inspector and source tools all work.
+6. **Edit.** **Files** opens the file browser. Tap a file to edit it, then use **Save + reload site** to see the change.
+7. **Get it out.** **Export .zip** and **Export .sql** when you're done.
+
+Good to know:
+- **Pretty URLs** (WordPress, Laravel and other front-controller sites) work through a router, because PHP's built-in server ignores `.htaccess`. Laravel's `public/` folder is used as the web root automatically.
+- **Under the hood:** PHP 8 and MariaDB come from Termux's Android packages. They're repackaged by `native/` in CI and run from the app's native library folder.
+- **Background:** a notification keeps the server alive and has a **Stop** button.
+
 ## Claude connector (uses your Claude plan, no API key)
-Claude can list tabs, open and switch tabs, navigate, read the page, take screenshots, click, type, fill in forms, press keys, scroll, and change the fake screen.
+Claude can work in two areas:
+- **Browser:** list tabs, open and switch tabs, navigate, read the page, take screenshots, click, type, fill in forms, press keys, scroll, and change the fake screen.
+- **Projects:** list projects, create a project, start and stop the server, list, read, write and delete files, run SQL, run PHP, open the site, and read the logs.
+
+So you can ask things like "build me a PHP guestbook with a MySQL table, then open it and test the form."
 
 Claude's custom connectors are called from Anthropic's cloud, so the phone needs a public meeting point. That's the **relay** in `relay/`, a small Cloudflare Worker (the free plan works).
 
@@ -78,11 +101,14 @@ Safety:
 - Password and card values are never returned.
 - Page text is marked as untrusted, so instructions hidden in web pages aren't followed.
 - The JavaScript tool is off unless you enable it, and it asks every time.
+- Project files: Claude asks once per project before writing to it, and asks before every delete.
+- SQL that changes data asks every time. `SELECT`, `SHOW`, `DESCRIBE` and `EXPLAIN` don't need approval.
+- Running PHP asks every time.
 - Tabs Claude is using show 🤖.
 
 ## Roadmap
-- **Phase 2: local PHP + MariaDB.** Import a `.sql` dump and a `.zip` of a site, run it on `localhost`, edit it, test it, and export it again. The experimental runtime staging is in `native/` (Actions → *Native runtime*, run by hand). Still to come: the local server service, project file tree, SQL console, URL search-and-replace, and a router for `.htaccess`-style sites.
-- **Claude project tools:** read and write project files, run SQL, run PHP.
+- Optional PHP extensions and MariaDB plugins beyond the built-in set.
+- A git client for projects.
 - Gecko parity: uploads, pop-ups, picker and raw source for Firefox-engine tabs.
 
 ## Layout
@@ -97,10 +123,12 @@ app/src/main/java/com/firmament/browser/
   WebToolActivity.kt   code editor + playground hosts
   McpServer.kt         Claude connector tools
   McpService.kt        relay connection + connector settings
+  DevServer.kt         local PHP + MariaDB processes, DB setup, import/export
+  Projects.kt          Projects screen + foreground service
 app/src/main/assets/   editor, playground, CodeMirror bundle, Eruda, page helpers, Gecko extension
 relay/                 Cloudflare Worker relay for the Claude connector
-native/                Phase 2 PHP/MariaDB runtime staging (experimental)
+native/                stages Termux PHP + MariaDB into jniLibs (run by CI)
 tools/codemirror/      source for the CodeMirror bundle (npm run build)
 ```
 
-Third-party: [Eruda](https://github.com/liriliri/eruda) (MIT), [CodeMirror](https://codemirror.net) (MIT), GeckoView (MPL 2.0).
+Third-party: [Eruda](https://github.com/liriliri/eruda) (MIT), [CodeMirror](https://codemirror.net) (MIT), GeckoView (MPL 2.0), [Adminer](https://www.adminer.org) (Apache 2.0), PHP (PHP License) and MariaDB (GPL 2) via [Termux packages](https://github.com/termux/termux-packages). Because MariaDB is GPL, keep this repository's source public if you distribute the APK.
