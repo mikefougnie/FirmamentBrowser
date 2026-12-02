@@ -40,7 +40,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private var nextTabId = 1
     private var nextSession = 1
     private val home get() = Settings.home(this)
-    private lateinit var drawer: Drawer
+    private lateinit var menuBtn: View
     private val pal get() = Breeze.pal(this)
 
     private lateinit var tabRow: LinearLayout
@@ -68,7 +68,6 @@ class MainActivity : AppCompatActivity(), TabHost {
         Breeze.systemBars(this)
         onBackPressedDispatcher.addCallback(this) {
             when {
-                drawer.back() -> {}
                 findBar.visibility == View.VISIBLE -> hideFind()
                 tab()?.goBack() == true -> {}
                 else -> finish()
@@ -151,7 +150,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         bar.addView(urlBar, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         bar.addView(smallButton("</>") { tab()?.let { showSources(it) } }.apply { textSize = 13f })
         bar.addView(smallButton("⟳") { tab()?.reload(hard = false) })
-        bar.addView(smallButton("⋮") { if (tabs.isNotEmpty()) drawer.open() })
+        menuBtn = smallButton("⋮") { if (tabs.isNotEmpty()) DropdownMenu.show(this, menuBtn, menu()) }
+        bar.addView(menuBtn)
         root.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(46)).apply { topMargin = dp(2) })
 
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -183,8 +183,6 @@ class MainActivity : AppCompatActivity(), TabHost {
         frame = MonitorFrame(this)
         frame.setBackgroundColor(p.view)
         root.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        drawer = Drawer(this, versionName()) { menu() }
-        outer.addView(drawer.view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         applySystemInsets(outer)
         return outer
     }
@@ -362,7 +360,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     // ---------------- Menu ----------------
 
-    // ---------------- Drawer menu (Kali-style numbered categories) ----------------
+    // ---------------- ⋮ menu (numbered categories, Kali-style) ----------------
 
     private fun versionName(): String = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
 

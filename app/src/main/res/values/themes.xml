@@ -7,6 +7,12 @@
         <item name="colorAccent">@color/breeze_accent</item>
         <item name="android:windowBackground">@color/breeze_window</item>
         <item name="alertDialogTheme">@style/Theme.Firmament.Dialog</item>
+        <item name="popupMenuStyle">@style/Firmament.PopupMenu</item>
+        <item name="android:popupMenuStyle">@style/Firmament.PopupMenu</item>
+    </style>
+    <!-- Drop-down menus in Breeze colours -->
+    <style name="Firmament.PopupMenu" parent="Widget.AppCompat.PopupMenu">
+        <item name="android:popupBackground">@color/breeze_view</item>
     </style>
     <style name="Theme.Firmament.Dialog" parent="Theme.AppCompat.DayNight.Dialog.Alert">
         <item name="colorAccent">@color/breeze_accent</item>
