@@ -523,6 +523,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
     }
 
+    private fun netTool(tab: String) = startActivity(Intent(this, NetToolsActivity::class.java).putExtra("tab", tab))
+
     private fun openLocal(path: String) = withServer { newTab("http://127.0.0.1:${DevServer.WEB_PORT}$path", false, Engine.BLINK) }
 
     private fun menu(): List<MenuCategory> {
@@ -631,6 +633,16 @@ class MainActivity : AppCompatActivity(), TabHost {
                     MenuChoice("Text diff", icon = "\uf0ec", action = tool("diff")), MenuChoice("Timestamps", icon = "\uf017", action = tool("time"))) }),
                 MenuEntry("Design", icon = "\uf53f", choices = { listOf(MenuChoice("Colors", icon = "\uf53f", action = tool("color")), MenuChoice("CSS units", icon = "\uf545", action = tool("units")),
                     MenuChoice("Lorem ipsum", icon = "\uf1ea", action = tool("lorem")), MenuChoice("Case converter", icon = "\uf031", action = tool("cases"))) }),
+            )),
+            MenuCategory("\uf6ff", "Network Tools", listOf(
+                MenuEntry("Identify network", icon = "\uf1eb") { netTool("info") },
+                MenuEntry("Speed test", icon = "\uf3fd") { netTool("speed") },
+                MenuEntry("Ping", icon = "\uf7c0") { netTool("ping") },
+                MenuEntry("Traceroute", icon = "\uf4d7") { netTool("trace") },
+                MenuEntry("DNS lookup", icon = "\uf0ac") { netTool("dns") },
+                MenuEntry("HTTP timing", icon = "\uf017") { netTool("http") },
+                MenuEntry("Port check", icon = "\uf6ff") { netTool("ports") },
+                MenuEntry("Traffic capture", icon = "\uf0ec") { netTool("traffic") },
             )),
             MenuCategory("\uf544", "AI Assistant", listOf(
                 MenuEntry("Claude connector", icon = "\uf544", value = { if (McpService.active) "● on" else "○ off" }) { McpSettings.show(this) },

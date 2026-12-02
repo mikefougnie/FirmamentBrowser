@@ -1,0 +1,438 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Network Tools</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<script src="../shared/theme.js"></script>
+<style>
+  @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
+  .fa { font-family: FA; font-style: normal; font-weight: 900; }
+  body { display: flex; flex-direction: column; }
+  #tabs { display: flex; gap: 4px; overflow-x: auto; padding: 6px 8px; border-bottom: 1px solid var(--border); flex: none; scrollbar-width: none; }
+  #tabs button { flex: none; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  #tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  main { flex: 1; overflow-y: auto; padding: 10px; }
+  section { display: none; } section.on { display: block; }
+  .row { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+  .row input, .row select { flex: 1; min-width: 0; padding: 8px; background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 6px; font: inherit; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+  .card h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; display: flex; align-items: center; gap: 8px; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 5px 14px; margin: 0; font-size: 14px; }
+  dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
+  .big { font-size: 22px; font-weight: 600; display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .ok { background: color-mix(in srgb, var(--positive) 22%, transparent); color: var(--positive); }
+  .warn { background: color-mix(in srgb, var(--neutral) 22%, transparent); color: var(--neutral); }
+  .bad { background: color-mix(in srgb, var(--negative) 22%, transparent); color: var(--negative); }
+  pre, .mono { font: 12px ui-monospace, monospace; }
+  pre { background: var(--input); border-radius: 6px; padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; max-height: 55vh; overflow: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  td, th { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .bar { height: 10px; border-radius: 5px; background: var(--input); overflow: hidden; display: flex; }
+  .bar i { display: block; height: 100%; }
+  .gauge { display: flex; justify-content: center; }
+  .stats3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+  .stats3 b { display: block; font-size: 20px; } .stats3 span { color: var(--muted); font-size: 12px; }
+  .list .item { padding: 8px 2px; border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: flex-start; }
+  .list .item .main { flex: 1; min-width: 0; }
+  .list .item .t { overflow-wrap: anywhere; font-size: 14px; }
+  .list .item .s { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  .list .item .r { text-align: right; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .note { background: var(--panel2); border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-bottom: 8px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; padding: 2px; background: var(--input); }
+  .seg button { border: 0; background: transparent; border-radius: 999px; padding: 6px 12px; color: var(--muted); }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; z-index: 5; }
+  .sheet.on { display: flex; align-items: flex-end; }
+  .sheet > div { background: var(--panel); width: 100%; max-height: 85vh; overflow: auto; padding: 12px; border-radius: 12px 12px 0 0; }
+  .status-2 { color: var(--positive); } .status-3 { color: var(--accent); } .status-4, .status-5, .status-0 { color: var(--negative); }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button onclick="Fm.close()">✕</button>
+  <b style="flex:1">Network Tools</b>
+  <button onclick="Fm.help('nettools')" title="Help">?</button>
+</div>
+<div id="tabs">
+  <button data-t="info"><span class="fa">&#xf1eb;</span>Network</button>
+  <button data-t="speed"><span class="fa">&#xf3fd;</span>Speed</button>
+  <button data-t="ping"><span class="fa">&#xf7c0;</span>Ping</button>
+  <button data-t="trace"><span class="fa">&#xf4d7;</span>Traceroute</button>
+  <button data-t="dns"><span class="fa">&#xf0ac;</span>DNS</button>
+  <button data-t="http"><span class="fa">&#xf017;</span>HTTP timing</button>
+  <button data-t="ports"><span class="fa">&#xf6ff;</span>Ports</button>
+  <button data-t="traffic"><span class="fa">&#xf0ec;</span>Traffic</button>
+</div>
+<main>
+  <!-- ============ Network ============ -->
+  <section id="s-info">
+    <div class="card">
+      <div class="big"><span class="fa" id="netIcon">&#xf1eb;</span><span id="netName">…</span></div>
+      <div id="netStatus"></div>
+    </div>
+    <div class="card"><h3><span class="fa">&#xf6ff;</span>Connection</h3><dl id="netConn"></dl></div>
+    <div class="card"><h3><span class="fa">&#xf0ac;</span>Internet</h3><dl id="netPublic"><dt>Public IP</dt><dd class="muted">checking…</dd></dl></div>
+    <div class="row"><button onclick="refreshInfo()"><span class="fa">&#xf2f9;</span> Refresh</button></div>
+  </section>
+
+  <!-- ============ Speed ============ -->
+  <section id="s-speed">
+    <div class="card" style="text-align:center">
+      <div class="gauge"><svg id="gauge" viewBox="0 0 220 130" width="260" height="154">
+        <path d="M20 115 A90 90 0 0 1 200 115" fill="none" stroke="var(--input)" stroke-width="16" stroke-linecap="round"/>
+        <path id="garc" d="M20 115 A90 90 0 0 1 200 115" fill="none" stroke="var(--accent)" stroke-width="16" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/>
+        <text id="gval" x="110" y="98" text-anchor="middle" font-size="34" font-weight="700" fill="var(--text)">–</text>
+        <text x="110" y="120" text-anchor="middle" font-size="12" fill="var(--muted)" id="gunit">Mbps</text>
+      </svg></div>
+      <div id="spPhase" class="muted" style="margin:-4px 0 10px">Ready</div>
+      <div class="stats3">
+        <div><b id="spDown">–</b><span><span class="fa">&#xf358;</span> Download Mbps</span></div>
+        <div><b id="spUp">–</b><span><span class="fa">&#xf35b;</span> Upload Mbps</span></div>
+        <div><b id="spLat">–</b><span>Ping ms <span id="spJit"></span></span></div>
+      </div>
+      <div class="row" style="justify-content:center;margin-top:14px"><button class="go" id="spBtn" onclick="speed()"><span class="fa">&#xf04b;</span> Start</button></div>
+      <div class="small muted">Uses Cloudflare's speed test servers. About 20 seconds; can use 100+ MB on fast connections.</div>
+    </div>
+  </section>
+
+  <!-- ============ Ping ============ -->
+  <section id="s-ping">
+    <div class="row"><input id="pingHost" placeholder="example.com or 8.8.8.8" value="1.1.1.1" onkeydown="if(event.key==='Enter')ping()">
+      <select id="pingCount" style="flex:none;width:5em"><option>4</option><option selected>10</option><option>30</option><option>100</option></select>
+      <button class="go" id="pingBtn" onclick="ping()">Ping</button></div>
+    <div class="card" id="pingStats" style="display:none"><div class="stats3"><div><b id="pMin">–</b><span>min ms</span></div><div><b id="pAvg">–</b><span>avg ms</span></div><div><b id="pLoss">–</b><span>loss</span></div></div></div>
+    <pre id="pingOut" class="muted">ICMP ping. If the server ignores ping, Firmament times TCP connections instead.</pre>
+  </section>
+
+  <!-- ============ Traceroute ============ -->
+  <section id="s-trace">
+    <div class="row"><input id="trHost" placeholder="example.com" value="cloudflare.com" onkeydown="if(event.key==='Enter')trace()"><button class="go" id="trBtn" onclick="trace()">Trace</button></div>
+    <div id="trNote"></div>
+    <table><thead><tr><th>#</th><th>Hop</th><th style="text-align:right">ms</th></tr></thead><tbody id="trOut"></tbody></table>
+  </section>
+
+  <!-- ============ DNS ============ -->
+  <section id="s-dns">
+    <div class="row"><input id="dnsName" placeholder="example.com, or an IP for reverse lookup" value="example.com" onkeydown="if(event.key==='Enter')dns()"><button class="go" onclick="dns()">Look up</button></div>
+    <div class="row small" id="dnsTypes"></div>
+    <div id="dnsOut"></div>
+  </section>
+
+  <!-- ============ HTTP timing ============ -->
+  <section id="s-http">
+    <div class="row"><input id="httpUrl" placeholder="https://example.com" value="https://example.com" onkeydown="if(event.key==='Enter')httpT()">
+      <select id="httpMethod" style="flex:none;width:5.5em"><option>GET</option><option>HEAD</option></select>
+      <button class="go" onclick="httpT()">Time it</button></div>
+    <div id="httpOut"></div>
+  </section>
+
+  <!-- ============ Ports ============ -->
+  <section id="s-ports">
+    <div class="row"><input id="portHost" placeholder="example.com" value="example.com"></div>
+    <div class="row"><input id="portList" value="21,22,25,53,80,110,143,443,465,587,993,3306,5432,8080,8443" placeholder="80,443 or 1-1024">
+      <button class="go" id="portBtn" onclick="ports()">Check</button></div>
+    <div class="row small"><button onclick="portList.value='21,22,25,53,80,110,143,443,465,587,993,3306,5432,8080,8443'">Common</button><button onclick="portList.value='21,22,80,443,2082,2083,2086,2087,3306'">Web host</button><button onclick="portList.value='1-1024'">1–1024</button></div>
+    <div id="portIp" class="small muted"></div>
+    <table><tbody id="portOut"></tbody></table>
+  </section>
+
+  <!-- ============ Traffic ============ -->
+  <section id="s-traffic">
+    <div class="row">
+      <div class="seg" id="trafSrc"><button data-s="device" class="on">All apps</button><button data-s="tabs">Firmament tabs</button></div>
+    </div>
+    <div id="trafNote"></div>
+    <div id="devPanel">
+      <div class="row">
+        <button class="go" id="capBtn" onclick="capToggle()"><span class="fa">&#xf111;</span> Start capture</button>
+        <button onclick="Fm.savePcap()" id="capSave" disabled><span class="fa">&#xf0c7;</span> .pcap</button>
+        <button onclick="Fm.sharePcap()" id="capShare" disabled><span class="fa">&#xf1e0;</span></button>
+      </div>
+      <div class="card" id="capStats" style="display:none"><div class="stats3"><div><b id="cPk">0</b><span>packets</span></div><div><b id="cOut">0</b><span>sent</span></div><div><b id="cIn">0</b><span>received</span></div></div></div>
+      <div class="row"><input id="capFilter" placeholder="Filter: app, host, IP or port" oninput="renderFlows()">
+        <div class="seg" id="capView"><button data-v="flows" class="on">Connections</button><button data-v="packets">Packets</button></div></div>
+      <div class="list" id="capList"></div>
+    </div>
+    <div id="tabPanel" style="display:none">
+      <div class="row">
+        <button onclick="Fm.reloadTabs()"><span class="fa">&#xf2f9;</span> Reload page</button>
+        <button onclick="Fm.tabTrafficClear(); tabRows={}; tabSeq=0; renderTab()"><span class="fa">&#xf2ed;</span> Clear</button>
+        <button onclick="Fm.saveHar()"><span class="fa">&#xf0c7;</span> HAR</button>
+      </div>
+      <div class="row"><input id="tabFilter" placeholder="Filter by address, type or status" oninput="renderTab()"></div>
+      <div class="list" id="tabList"></div>
+    </div>
+  </section>
+</main>
+<div class="sheet" id="detail" onclick="if(event.target===this)this.classList.remove('on')"><div id="detailBody"></div></div>
+
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  var handlers = {}, seq = 0;
+  window.fmEvent = function (id, d) { var h = handlers[id]; if (h) h(d); };
+  function job(fn, args, onEvent) { var id = 'j' + (++seq); handlers[id] = onEvent; Fm[fn].apply(Fm, args.concat([id])); return id; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function bytes(n) { n = +n || 0; return n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : n >= 1e3 ? (n / 1e3).toFixed(0) + ' KB' : n + ' B'; }
+  function dl(pairs) { return pairs.filter(function (p) { return p[1] !== '' && p[1] != null && p[1] !== undefined; }).map(function (p) { return '<dt>' + esc(p[0]) + '</dt><dd>' + (p[2] ? p[1] : esc(p[1])) + '</dd>'; }).join(''); }
+
+  // ---------------- tabs ----------------
+  var current = '';
+  function showTab(t) {
+    current = t;
+    document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.t === t); if (b.dataset.t === t) b.scrollIntoView({ inline: 'nearest' }); });
+    document.querySelectorAll('section').forEach(function (s) { s.classList.toggle('on', s.id === 's-' + t); });
+    if (t === 'info') refreshInfo();
+    if (t === 'traffic') trafficShown();
+    try { localStorage.setItem('fm.nt.tab', t); } catch (e) {}
+  }
+  document.querySelectorAll('#tabs button').forEach(function (b) { b.onclick = function () { showTab(b.dataset.t); }; });
+
+  // ---------------- Network ----------------
+  window.refreshInfo = function () {
+    var d = JSON.parse(Fm.netInfo());
+    var icon = { 'Wi-Fi': '&#xf1eb;', 'Mobile data': '&#xf012;', 'Ethernet': '&#xf796;', 'VPN': '&#xf3ed;', 'Bluetooth tether': '&#xf0c1;' }[d.type] || '&#xf6ff;';
+    $('netIcon').innerHTML = d.connected ? icon : '&#xf127;';
+    var name = !d.connected ? 'Not connected' : d.type === 'Wi-Fi' ? (d.ssid || 'Wi-Fi') : d.type === 'Mobile data' ? ((d.carrier || 'Mobile data') + (d.radio ? ' · ' + d.radio : '')) : d.type;
+    $('netName').textContent = name;
+    var st = !d.connected ? '<span class="pill bad">Offline</span>'
+      : d.captive ? '<span class="pill warn">Sign-in page needed (captive portal)</span>'
+      : d.validated ? '<span class="pill ok">Internet working</span>' : '<span class="pill bad">Connected, but no internet</span>';
+    if (d.metered) st += ' <span class="pill warn">Metered</span>';
+    if (d.vpn && !d.capturing) st += ' <span class="pill warn">VPN</span>';
+    if (d.capturing) st += ' <span class="pill warn">Capturing</span>';
+    if (d.ssidHidden && d.type === 'Wi-Fi') st += d.needsLocation ? '<div class="small" style="margin-top:6px"><a href="#" onclick="Fm.askLocation();return false">Show the Wi-Fi name</a> <span class="muted">(Android needs location permission for it)</span></div>' : '';
+    $('netStatus').innerHTML = st;
+    var sig = d.rssi != null && d.type === 'Wi-Fi' ? d.rssi + ' dBm (' + (d.rssi > -55 ? 'excellent' : d.rssi > -67 ? 'good' : d.rssi > -75 ? 'fair' : 'weak') + ')' : d.signal != null ? d.signal + ' dBm' : '';
+    $('netConn').innerHTML = !d.connected ? '<dt>Status</dt><dd>No network</dd>' : dl([
+      ['Type', d.type], ['Wi-Fi name', d.ssid], ['Access point', d.bssid], ['Signal', sig],
+      ['Band', [d.band, d.freqMHz ? d.freqMHz + ' MHz' : ''].filter(Boolean).join(' · ')], ['Standard', d.wifiStandard],
+      ['Link speed', d.linkMbps ? d.linkMbps + ' Mbps' + (d.txMbps ? ' (↑' + d.txMbps + ' ↓' + d.rxMbps + ')' : '') : ''],
+      ['Carrier', d.carrier], ['SIM', d.sim && d.sim !== d.carrier ? d.sim : ''], ['Roaming', d.roaming ? 'yes' : ''],
+      ['Interface', d.iface], ['Addresses', (d.addresses || []).join('\n')], ['Gateway', (d.gateway || []).join(', ')],
+      ['DNS servers', (d.dns || []).join(', ')], ['Private DNS', d.privateDns], ['MTU', d.mtu || ''], ['Proxy', d.proxy],
+      ['Estimated', d.downKbps ? '↓ ' + (d.downKbps / 1000).toFixed(0) + ' / ↑ ' + (d.upKbps / 1000).toFixed(0) + ' Mbps (Android\'s estimate)' : '']
+    ]);
+    job('publicInfo', [], function (p) {
+      $('netPublic').innerHTML = !p.online ? '<dt>Internet</dt><dd><span class="pill bad">Not reachable</span></dd>' : dl([
+        ['Public IP', p.ip], ['IPv6', p.ipv6 && p.ipv6 !== p.ip ? p.ipv6 : ''], ['Provider', p.isp], ['Host name', p.host],
+        ['Location', [p.city, p.region, p.country].filter(Boolean).join(', ')], ['Cloudflare edge', p.edge],
+        ['HTTP / TLS', [p.httpVersion, p.tls].filter(Boolean).join(' · ')]
+      ]);
+    });
+  };
+
+  // ---------------- Speed ----------------
+  var spId = null;
+  function gauge(v, unit) {
+    var max = v > 500 ? 1000 : v > 100 ? 500 : 100;
+    $('garc').setAttribute('stroke-dasharray', Math.min(100, v / max * 100).toFixed(1) + ' 100');
+    $('gval').textContent = v >= 100 ? v.toFixed(0) : v.toFixed(1); $('gunit').textContent = unit || 'Mbps';
+  }
+  function speed() {
+    if (spId) { Fm.cancel(spId); spId = null; $('spBtn').innerHTML = '<span class="fa">&#xf04b;</span> Start'; $('spPhase').textContent = 'Stopped'; return; }
+    ['spDown', 'spUp', 'spLat'].forEach(function (k) { $(k).textContent = '–'; }); $('spJit').textContent = ''; gauge(0);
+    $('spBtn').innerHTML = '<span class="fa">&#xf04d;</span> Stop';
+    spId = job('speedTest', [], function (d) {
+      if (d.phase && d.live == null) $('spPhase').textContent = { latency: 'Measuring ping…', download: 'Testing download…', upload: 'Testing upload…' }[d.phase];
+      if (d.live != null) gauge(d.live);
+      if (d.latency != null) { $('spLat').textContent = d.latency.toFixed(0); $('spJit').textContent = '· jitter ' + d.jitter.toFixed(1); }
+      if (d.download != null) $('spDown').textContent = d.download >= 100 ? d.download.toFixed(0) : d.download.toFixed(1);
+      if (d.upload != null) { $('spUp').textContent = d.upload >= 100 ? d.upload.toFixed(0) : d.upload.toFixed(1); gauge(d.download || 0); }
+      if (d.error) $('spPhase').textContent = d.error;
+      if (d.done) { spId = null; $('spBtn').innerHTML = '<span class="fa">&#xf04b;</span> Run again'; if (!d.error) $('spPhase').textContent = 'Done · ' + (d.server || ''); }
+    });
+  }
+
+  // ---------------- Ping ----------------
+  var pingId = null;
+  function ping() {
+    if (pingId) { Fm.cancel(pingId); return; }
+    var out = $('pingOut'); out.textContent = ''; out.classList.remove('muted');
+    var times = [], sent = 0;
+    $('pingStats').style.display = ''; ['pMin', 'pAvg', 'pLoss'].forEach(function (k) { $(k).textContent = '–'; });
+    $('pingBtn').textContent = 'Stop';
+    pingId = job('ping', [$('pingHost').value, +$('pingCount').value], function (d) {
+      if (d.line != null) {
+        out.textContent += d.line + '\n'; out.scrollTop = out.scrollHeight;
+        var m = /icmp_seq=\d+.*time=([\d.]+)|seq=\d+ time=([\d.]+)/.exec(d.line); if (m) times.push(+(m[1] || m[2]));
+        var tx = /(\d+) packets transmitted, (\d+) received/.exec(d.line); if (tx) $('pLoss').textContent = Math.round((1 - tx[2] / tx[1]) * 100) + '%';
+        var tcp = /(\d+)\/(\d+) answered/.exec(d.line); if (tcp) $('pLoss').textContent = Math.round((1 - tcp[1] / tcp[2]) * 100) + '%';
+        if (times.length) { $('pMin').textContent = Math.min.apply(0, times).toFixed(1); $('pAvg').textContent = (times.reduce(function (a, b) { return a + b; }, 0) / times.length).toFixed(1); }
+      }
+      if (d.done) { pingId = null; $('pingBtn').textContent = 'Ping'; }
+    });
+  }
+
+  // ---------------- Traceroute ----------------
+  var trId = null;
+  function trace() {
+    if (trId) { Fm.cancel(trId); return; }
+    $('trOut').innerHTML = ''; $('trNote').innerHTML = ''; $('trBtn').textContent = 'Stop';
+    trId = job('traceroute', [$('trHost').value], function (d) {
+      if (d.target) $('trNote').innerHTML = '<div class="small muted" style="margin-bottom:6px">To ' + esc(d.target) + '</div>';
+      if (d.note) $('trNote').innerHTML += '<div class="note">' + esc(d.note) + '</div>';
+      if (d.error) $('trNote').innerHTML = '<div class="note">' + esc(d.error) + '</div>';
+      if (d.ttl) $('trOut').insertAdjacentHTML('beforeend', '<tr><td>' + d.ttl + '</td><td class="mono">' + esc(d.ip) + (d.name ? '<div class="muted small">' + esc(d.name) + '</div>' : '') + '</td><td style="text-align:right">' + (d.ms == null ? '<span class="muted">*</span>' : (+d.ms).toFixed(1)) + '</td></tr>');
+      if (d.done) { trId = null; $('trBtn').textContent = 'Trace'; }
+    });
+  }
+
+  // ---------------- DNS ----------------
+  var TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS', 'SOA', 'CAA', 'SRV', 'HTTPS'];
+  $('dnsTypes').innerHTML = TYPES.map(function (t, i) { return '<label style="white-space:nowrap"><input type="checkbox" value="' + t + '"' + (i < 7 ? ' checked' : '') + '> ' + t + '</label>'; }).join(' ');
+  function dns() {
+    var types = [].slice.call(document.querySelectorAll('#dnsTypes input:checked')).map(function (c) { return c.value; }).join(',');
+    $('dnsOut').innerHTML = '<div class="muted">Looking up…</div>';
+    job('dns', [$('dnsName').value, types], function (d) {
+      var h = '<div class="card"><h3><span class="fa">&#xf3cd;</span>This phone\'s resolver</h3>' +
+        (d.system ? '<div class="mono">' + d.system.map(esc).join('<br>') + '</div><div class="small muted">' + d.systemMs.toFixed(0) + ' ms</div>' : '<span class="pill bad">' + esc(d.systemError || 'not found') + '</span>') + '</div>';
+      h += '<div class="card"><h3><span class="fa">&#xf0ac;</span>Records' + (d.via ? ' <span class="small muted" style="text-transform:none">via ' + esc(d.via) + '</span>' : '') + '</h3>';
+      if (d.nxdomain) h += '<span class="pill bad">Domain doesn\'t exist</span>';
+      if (d.dohError) h += '<div class="note">' + esc(d.dohError) + '</div>';
+      h += d.records.length ? '<table><tr><th>Type</th><th>Value</th><th>TTL</th></tr>' + d.records.map(function (r) { return '<tr><td>' + esc(r.type) + '</td><td class="mono" style="overflow-wrap:anywhere">' + esc(r.data) + (r.name.replace(/\.$/, '') !== d.name ? '<div class="muted small">' + esc(r.name) + '</div>' : '') + '</td><td class="muted">' + r.ttl + '</td></tr>'; }).join('') + '</table>' : (d.dohError ? '' : '<div class="muted">No records of those types.</div>');
+      $('dnsOut').innerHTML = h + '</div>';
+    });
+  }
+
+  // ---------------- HTTP timing ----------------
+  function httpT() {
+    $('httpOut').innerHTML = '<div class="muted">Requesting…</div>';
+    job('httpTiming', [$('httpUrl').value, $('httpMethod').value], function (d) {
+      var h = '';
+      (d.hops || []).forEach(function (t, i) {
+        var dns = (t.dnsEnd || 0) - (t.dnsStart || 0), conn = (t.tlsStart || t.connectEnd || 0) - (t.connectStart || 0), tls = t.tlsStart ? (t.tlsEnd || 0) - t.tlsStart : 0;
+        var wait = (t.firstByte || 0) - (t.sendStart || 0), dl = (t.done || 0) - (t.firstByte || 0), total = t.done || 0;
+        var parts = [['DNS', dns, '#8e44ad'], ['Connect', conn, '#f67400'], ['TLS', tls, '#fdbc4b'], ['Waiting (server)', wait, '#3daee9'], ['Download', dl, '#27ae60']];
+        h += '<div class="card"><h3>' + (i ? 'Redirect ' + i : 'Request') + ' · <span class="status-' + String(t.status)[0] + '">' + t.status + ' ' + esc(t.message) + '</span></h3>' +
+          '<div class="mono small" style="overflow-wrap:anywhere;margin-bottom:8px">' + esc(t.url) + '</div>' +
+          '<div class="bar">' + parts.map(function (p) { return p[1] > 0 ? '<i style="width:' + (p[1] / total * 100) + '%;background:' + p[2] + '"></i>' : ''; }).join('') + '</div>' +
+          '<dl style="margin-top:8px">' + parts.map(function (p) { return '<dt><span style="color:' + p[2] + '">■</span> ' + p[0] + '</dt><dd>' + (p[1] > 0 ? p[1].toFixed(0) + ' ms' : '<span class="muted">–</span>') + '</dd>'; }).join('') +
+          '<dt><b>Total</b></dt><dd><b>' + total.toFixed(0) + ' ms</b></dd>' + dl2([['Server', t.remote], ['Protocol', t.protocol], ['TLS', t.tls], ['Size', t.bytes != null ? bytes(t.bytes) : ''],
+            ['Certificate', t.cert ? esc(t.cert.subject.replace(/^CN=/, '').split(',')[0]) + '<div class="small muted">by ' + esc((t.cert.issuer.match(/CN=([^,]+)/) || [, t.cert.issuer])[1]) + ' · expires ' + esc(t.cert.expires) + ' (' + t.cert.daysLeft + ' days)</div>' : '', true]]) + '</dl>' +
+          '<details style="margin-top:8px"><summary class="small">Response headers</summary><pre>' + (t.headers || []).map(function (x) { return esc(x[0]) + ': ' + esc(x[1]); }).join('\n') + '</pre></details></div>';
+      });
+      if (d.error) h += '<div class="note"><span class="pill bad">Failed</span> ' + esc(d.error) + '</div>';
+      $('httpOut').innerHTML = h;
+    });
+  }
+  function dl2(p) { return dl(p); }
+
+  // ---------------- Ports ----------------
+  var portId = null;
+  function ports() {
+    if (portId) { Fm.cancel(portId); return; }
+    $('portOut').innerHTML = ''; $('portIp').textContent = ''; $('portBtn').textContent = 'Stop';
+    var rows = [];
+    portId = job('portCheck', [$('portHost').value, $('portList').value], function (d) {
+      if (d.error) $('portIp').textContent = d.error;
+      if (d.ip) $('portIp').textContent = $('portHost').value.trim() + ' = ' + d.ip;
+      if (d.port) {
+        rows.push(d); rows.sort(function (a, b) { return a.port - b.port; });
+        var show = rows.length > 40 ? rows.filter(function (r) { return r.state === 'open'; }) : rows;
+        $('portOut').innerHTML = show.map(function (r) { return '<tr><td class="mono">' + r.port + '</td><td>' + esc(r.service) + '</td><td><span class="pill ' + (r.state === 'open' ? 'ok' : r.state === 'closed' ? 'bad' : 'warn') + '">' + r.state + '</span></td><td class="muted" style="text-align:right">' + (r.state === 'open' ? r.ms.toFixed(0) + ' ms' : '') + '</td></tr>'; }).join('') +
+          (rows.length > 40 ? '<tr><td colspan="4" class="muted small">' + rows.length + ' checked; showing open ports only</td></tr>' : '');
+      }
+      if (d.done) { portId = null; $('portBtn').textContent = 'Check'; }
+    });
+  }
+
+  // ---------------- Traffic ----------------
+  var src = 'device', capView = 'flows', capTimer = null, flows = [], pkts = [], pktAfter = 0, flowSel = 0, tabRows = {}, tabSeq = 0;
+  document.querySelectorAll('#trafSrc button').forEach(function (b) { b.onclick = function () { setSrc(b.dataset.s); }; });
+  document.querySelectorAll('#capView button').forEach(function (b) { b.onclick = function () { capView = b.dataset.v; flowSel = 0; segOn('capView', 'v', capView); pkts = []; pktAfter = 0; renderFlows(); }; });
+  function segOn(id, k, v) { document.querySelectorAll('#' + id + ' button').forEach(function (x) { x.classList.toggle('on', x.dataset[k] === v); }); }
+  function setSrc(s, note) {
+    src = s; segOn('trafSrc', 's', s);
+    $('devPanel').style.display = s === 'device' ? '' : 'none'; $('tabPanel').style.display = s === 'tabs' ? '' : 'none';
+    $('trafNote').innerHTML = note ? '<div class="note">' + note + '</div>' : '';
+    if (s === 'tabs') { var t = JSON.parse(Fm.tabTrafficStart()); if (!note) $('trafNote').innerHTML = '<div class="note small">Every request from your Blink tabs, decrypted. Reload a page to see it from the start.' + (t.gecko ? ' Gecko (Firefox engine) tabs aren\'t included.' : '') + '</div>'; }
+    else Fm.tabTrafficStop();
+    poll();
+  }
+  function trafficShown() { if (!capTimer) capTimer = setInterval(function () { if (current === 'traffic') poll(); }, 1000); setSrc(src); }
+  function capToggle() {
+    var st = JSON.parse(Fm.captureState());
+    if (st.running) { Fm.captureStop(); setTimeout(poll, 400); return; }
+    $('capBtn').disabled = true;
+    job('captureStart', [], function (r) {
+      $('capBtn').disabled = false;
+      if (r.ok) { $('trafNote').innerHTML = ''; poll(); return; }
+      // Fall back to Firmament's own traffic.
+      setSrc('tabs', 'Device-wide capture isn\'t available' + (r.why === 'denied' ? ' (the VPN request was declined)' : r.why ? ' (' + esc(r.why) + ')' : '') + ', so this shows Firmament\'s own tab traffic instead.');
+    });
+  }
+  function poll() {
+    if (src === 'device') {
+      var st = JSON.parse(Fm.captureState());
+      $('capBtn').innerHTML = st.running ? '<span class="fa">&#xf04d;</span> Stop capture' : '<span class="fa">&#xf111;</span> ' + (st.has ? 'New capture' : 'Start capture');
+      $('capBtn').classList.toggle('go', !st.running);
+      $('capSave').disabled = $('capShare').disabled = !st.has;
+      $('capStats').style.display = st.has ? '' : 'none';
+      $('cPk').textContent = st.packets; $('cOut').textContent = bytes(st.out); $('cIn').textContent = bytes(st.in);
+      if (!st.has && !$('trafNote').innerHTML) $('trafNote').innerHTML = '<div class="note small">Records every app\'s internet traffic on this phone through a local VPN (nothing is sent anywhere else). You\'ll see which app talks to which server and can save a .pcap for Wireshark. Other apps\' HTTPS stays encrypted; IPv6 and ping aren\'t captured.</div>';
+      if (st.pcapFull) $('trafNote').innerHTML = '<div class="note small">The .pcap reached 300 MB, so it stopped growing. The lists keep updating.</div>';
+      if (st.has) {
+        flows = JSON.parse(Fm.captureFlows());
+        if (capView === 'packets' || flowSel) { var more = JSON.parse(Fm.capturePackets(pktAfter, flowSel)); if (more.length) { pkts = pkts.concat(more).slice(-800); pktAfter = more[more.length - 1].n; } }
+        renderFlows();
+      }
+    } else {
+      var d = JSON.parse(Fm.tabTraffic(tabSeq)); tabSeq = d.seq;
+      d.rows.forEach(function (r) { tabRows[r.id] = r; }); renderTab();
+    }
+  }
+  function renderFlows() {
+    var f = $('capFilter').value.toLowerCase(), box = $('capList');
+    if (capView === 'packets' || flowSel) {
+      var head = flowSel ? '<div class="row"><button onclick="flowSel=0;pkts=[];pktAfter=0;segOn(\'capView\',\'v\',capView);renderFlows()">‹ All connections</button></div>' : '';
+      var list = pkts.filter(function (p) { return !f || (p.src + ' ' + p.dst + ' ' + p.sport + ' ' + p.dport + ' ' + p.proto).toLowerCase().indexOf(f) >= 0; }).slice(-300).reverse();
+      box.innerHTML = head + list.map(function (p) {
+        return '<div class="item" onclick="showPacket(' + p.n + ')"><span class="fa" style="color:' + (p.out ? 'var(--accent)' : 'var(--positive)') + '">' + (p.out ? '&#xf062;' : '&#xf063;') + '</span><div class="main"><div class="t mono">' + esc(p.src + ':' + p.sport + ' → ' + p.dst + ':' + p.dport) + '</div><div class="s">' + esc(p.proto + (p.flags ? ' [' + p.flags + ']' : '') + (p.payload ? ' · ' + p.payload + ' B data' : '')) + '</div></div><div class="r">' + new Date(p.t).toLocaleTimeString() + '<br>' + p.len + ' B</div></div>';
+      }).join('') || '<div class="muted">No packets yet.</div>';
+      return;
+    }
+    var list = flows.filter(function (x) { return !f || (x.app + ' ' + x.host + ' ' + x.dst + ' ' + x.port + ' ' + x.proto + ' ' + x.note).toLowerCase().indexOf(f) >= 0; });
+    box.innerHTML = list.slice(0, 400).map(function (x) {
+      return '<div class="item" onclick="flowSel=' + x.id + ';pkts=[];pktAfter=0;poll()"><span class="fa" style="color:' + (x.closed ? 'var(--muted)' : 'var(--positive)') + '">' + (x.proto === 'DNS' ? '&#xf0ac;' : x.proto === 'UDP' ? '&#xf1e0;' : '&#xf0c1;') + '</span><div class="main"><div class="t">' + esc(x.host || x.note || x.dst) + '<span class="muted small">:' + x.port + '</span></div><div class="s">' + esc((x.app || 'unknown app') + ' · ' + x.proto + ' · ' + x.state + (x.host ? ' · ' + x.dst : '')) + '</div></div><div class="r">↑ ' + bytes(x.out) + '<br>↓ ' + bytes(x.in) + '</div></div>';
+    }).join('') || '<div class="muted">' + (flows.length ? 'Nothing matches.' : 'No connections yet.') + '</div>';
+  }
+  function showPacket(n) { openDetail('<h3 style="margin-top:0">Packet ' + n + '</h3><pre>' + esc(Fm.packetHex(n)) + '</pre><div class="small muted" style="margin-top:6px">First 600 bytes, IP header onwards. Save the .pcap for full decoding in Wireshark.</div>'); }
+  function renderTab() {
+    var f = $('tabFilter').value.toLowerCase();
+    var rows = Object.keys(tabRows).map(function (k) { return tabRows[k]; }).sort(function (a, b) { return b.start - a.start; })
+      .filter(function (r) { return !f || (r.url + ' ' + r.type + ' ' + r.status + ' ' + r.method).toLowerCase().indexOf(f) >= 0; });
+    $('tabList').innerHTML = rows.slice(0, 400).map(function (r) {
+      var st = r.error ? '<span class="status-0">' + esc(r.error) + '</span>' : r.status ? '<span class="status-' + String(r.status)[0] + '">' + r.status + '</span>' : (r.detailed ? '<span class="muted">…</span>' : '<span class="muted">sent</span>');
+      var path = r.url.replace(/^https?:\/\/[^/]+/, '') || '/';
+      return '<div class="item" onclick="tabDetail(\'' + r.id + '\')"><div class="main"><div class="t mono">' + esc(r.method) + ' ' + esc(path.length > 90 ? path.slice(0, 90) + '…' : path) + '</div><div class="s">' + esc((r.url.match(/^https?:\/\/([^/]+)/) || [, ''])[1]) + (r.type ? ' · ' + esc(r.type) : '') + (r.cache ? ' · cache' : '') + '</div></div><div class="r">' + st + '<br>' + (r.size ? bytes(r.size) : '') + (r.end ? ' · ' + (r.end - r.start) + ' ms' : '') + '</div></div>';
+    }).join('') || '<div class="muted">No requests yet. Browse in a tab, or tap Reload page.</div>';
+  }
+  function hdrTable(o) { var k = Object.keys(o || {}); return k.length ? '<pre>' + k.map(function (x) { return esc(x) + ': ' + esc(o[x]); }).join('\n') + '</pre>' : '<div class="muted small">none</div>'; }
+  function tabDetail(id) {
+    var d = JSON.parse(Fm.tabDetail(id));
+    var h = '<div class="mono small" style="overflow-wrap:anywhere"><b>' + esc(d.method) + '</b> ' + esc(d.url) + '</div>' +
+      '<div style="margin:6px 0"><span class="status-' + String(d.status)[0] + '">' + (d.status || '') + ' ' + esc(d.statusText || '') + '</span> <span class="muted small">' + esc(d.protocol || '') + ' ' + esc(d.remote || '') + '</span></div>';
+    if (!d.detailed) h += '<div class="note small">Only the request is known (DevTools wasn\'t connected to this tab).</div>';
+    h += '<h3>Request headers</h3>' + hdrTable(d.req) + (d.post ? '<h3>Request body</h3><pre>' + esc(d.post) + '</pre>' : '') +
+      '<h3>Response headers</h3>' + hdrTable(d.resp) + (d.detailed ? '<h3>Response body</h3><div id="bodyBox"><button onclick="loadBody(\'' + id + '\')">Load body</button></div>' : '');
+    openDetail(h);
+  }
+  function loadBody(id) { $('bodyBox').innerHTML = '<span class="muted">Loading…</span>'; job('tabBody', [id], function (d) { $('bodyBox').innerHTML = d.body == null ? '<span class="muted">Not available (the page may have moved on).</span>' : '<pre>' + esc(d.body.length > 400000 ? d.body.slice(0, 400000) + '\n… (truncated)' : d.body) + '</pre>'; }); }
+  function openDetail(h) { $('detailBody').innerHTML = h; $('detail').classList.add('on'); }
+
+  window.onAppBack = function () {
+    if ($('detail').classList.contains('on')) { $('detail').classList.remove('on'); return 'stay'; }
+    if (flowSel) { flowSel = 0; pkts = []; pktAfter = 0; renderFlows(); return 'stay'; }
+    return 'close';
+  };
+  window.showTab = showTab;
+  var first = Fm.initialTab ? Fm.initialTab() : ''; if (!first) try { first = localStorage.getItem('fm.nt.tab') || 'info'; } catch (e) { first = 'info'; }
+  showTab(first);
+</script>
+</body>
+</html>

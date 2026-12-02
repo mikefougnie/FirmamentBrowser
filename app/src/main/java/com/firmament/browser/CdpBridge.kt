@@ -60,6 +60,12 @@ class CdpBridge(private val tabId: String) {
             send("DOM.enable")
             send("CSS.enable")          // lets us live-edit stylesheets
             if (overrides.isNotEmpty()) enableFetch()
+            com.firmament.browser.net.NetLog.bodyFetchers[tabId] = { rid, cb ->
+                send("Network.getResponseBody", JSONObject().put("requestId", rid)) { r ->
+                    val res = r.optJSONObject("result")
+                    if (res == null) cb(null, false) else cb(res.optString("body"), res.optBoolean("base64Encoded"))
+                }
+            }
             onReady(true)
         } catch (e: Exception) {
             Log.w("CdpBridge", "connect failed", e); onReady(false)
@@ -90,7 +96,7 @@ class CdpBridge(private val tabId: String) {
         send("Page.reload", JSONObject().put("ignoreCache", true))
     }
 
-    fun close() { connected = false; ws?.close(); ws = null }
+    fun close() { connected = false; ws?.close(); ws = null; com.firmament.browser.net.NetLog.bodyFetchers.remove(tabId) }
 
     // ---------------- Live editing ----------------
 
@@ -145,7 +151,9 @@ class CdpBridge(private val tabId: String) {
             val j = JSONObject(msg)
             if (j.has("id")) { pending.remove(j.getInt("id"))?.invoke(j); continue }
             val p = j.optJSONObject("params") ?: continue
-            when (j.optString("method")) {
+            val m = j.optString("method")
+            if (m.startsWith("Network.") && com.firmament.browser.net.NetLog.observing) com.firmament.browser.net.NetLog.onCdp(tabId, m, p)
+            when (m) {
                 "CSS.styleSheetAdded" -> {
                     val h = p.getJSONObject("header")
                     val src = h.optString("sourceURL")

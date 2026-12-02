@@ -312,6 +312,40 @@
 </ul>
 </section>
 
+<section id="nettools" data-title="Network Tools: speed, ping, DNS, traffic capture">
+<h2>Network Tools</h2>
+<p>Open from <b>⋮ › Network Tools</b>. Each tool uses the best method your phone allows and falls back quietly when one isn't available.</p>
+<ul>
+  <li><b>Network:</b> what you're connected to and whether the internet works.
+    <ul>
+      <li>Wi-Fi name, signal, band, Wi-Fi standard and link speed, or carrier and 4G/5G on mobile data.</li>
+      <li>Your phone's addresses, gateway, DNS servers, Private DNS, MTU and any proxy.</li>
+      <li>Your public IP, provider and approximate location. A sign-in page (captive portal) or "connected but no internet" is flagged.</li>
+      <li>Android only reveals the Wi-Fi name to apps with location permission; tap <b>Show the Wi-Fi name</b> to allow it.</li>
+    </ul>
+  </li>
+  <li><b>Speed:</b> ping, jitter, download and upload against Cloudflare's speed test servers, with a live gauge. A test takes about 20 seconds and can use over 100 MB on a fast connection.</li>
+  <li><b>Ping:</b> real ICMP ping. Many servers ignore ping, so when nothing answers, Firmament times TCP connections to port 443 or 80 instead.</li>
+  <li><b>Traceroute:</b> each router on the way to a server, with its name and response time. Some networks block this.</li>
+  <li><b>DNS:</b> the phone's own answer, plus A, AAAA, CNAME, MX, TXT, NS, SOA, CAA, SRV and HTTPS records over DNS-over-HTTPS (Cloudflare, or Google as a fallback). Enter an IP address for a reverse lookup.</li>
+  <li><b>HTTP timing:</b> how long each stage of a request takes (DNS, connect, TLS, server wait, download) as a coloured bar, for every redirect hop. Also shows the protocol, TLS version, certificate expiry and the response headers.</li>
+  <li><b>Ports:</b> open, closed or filtered for a list or range of ports (up to 1,024 at once), with service names such as MySQL, SSH and cPanel.</li>
+  <li><b>Traffic:</b> two views.
+    <ul>
+      <li><b>All apps</b> captures the whole phone's traffic, like Wireshark, without root. Android asks once to allow Firmament's capture VPN; it runs only on this phone and doesn't send your traffic anywhere else.
+        <ul>
+          <li><b>Connections</b> lists which app is talking to which server, with host names from DNS answers and HTTPS handshakes, plus bytes sent and received.</li>
+          <li><b>Packets</b> shows each packet; tap one for its bytes.</li>
+          <li><b>.pcap</b> saves the whole capture for Wireshark, and the share button sends it.</li>
+          <li>Limits: other apps' HTTPS content stays encrypted (you see who and when, not what), IPv6 and ping aren't captured, and it can't run while another VPN is on. A notification lets you stop it at any time.</li>
+        </ul>
+      </li>
+      <li><b>Firmament tabs</b> is a browser-style Network panel for your own tabs. Every request and response is fully readable, HTTPS included, because it's captured inside the browser: headers, bodies, status and timing. Save it as a <b>HAR</b> file for desktop tools. If device capture isn't allowed, Traffic switches to this view automatically.</li>
+    </ul>
+  </li>
+</ul>
+</section>
+
 <section id="toolbox" data-title="Toolbox">
 <h2>Toolbox</h2>
 <p><b>⋮ › Toolbox</b> opens each tool directly, grouped as Network, Encode / Decode, Crypto, Data and Design. Inside the Toolbox, the list at the top switches tools.</p>

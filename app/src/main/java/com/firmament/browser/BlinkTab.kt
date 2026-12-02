@@ -87,9 +87,15 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
                 url = u; title = v.title ?: u; progress = 100; changed()
                 if (icon == null) Favicons.load(u, userAgent) { b -> activity.runOnUiThread { if (Favicons.origin(url) == Favicons.origin(u)) { icon = b; changed() } } }
                 if (restoreCacheAfterLoad) { v.settings.cacheMode = WebSettings.LOAD_DEFAULT; restoreCacheAfterLoad = false }
-                if (precise && cdp?.connected != true) startCdp()
+                if ((precise || com.firmament.browser.net.NetLog.observing) && cdp?.connected != true) startCdp(quiet = !precise)
             }
             override fun doUpdateVisitedHistory(v: WebView, u: String, isReload: Boolean) { url = u; changed() }
+            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): android.webkit.WebResourceResponse? {
+                // Fallback for the Network panel when DevTools isn't connected: log, don't intercept.
+                if (com.firmament.browser.net.NetLog.observing && cdp?.connected != true)
+                    com.firmament.browser.net.NetLog.onBasic(id, r.method, r.url.toString(), r.requestHeaders ?: emptyMap())
+                return null
+            }
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 val s = r.url.scheme ?: return false
                 if (s == "view-source") { host.viewSource(this@BlinkTab, r.url.toString().removePrefix("view-source:")); return true }
@@ -203,22 +209,26 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
             startScript = WebViewCompat.addDocumentStartJavaScript(web, screen.pageScript(id, scrolled), setOf("*"))
         // 5) Precise mode
-        if (precise) cdp?.applyScreen(screen, fitScale()) else { cdp?.close(); cdp = null }
+        if (precise) cdp?.applyScreen(screen, fitScale()) else if (!com.firmament.browser.net.NetLog.observing) { cdp?.close(); cdp = null }
 
         if (url.isNotEmpty()) web.reload()
     }
 
     private fun fitScale() = if (screen == FakeScreen.OFF || scrolled) 1.0 else frameCssWidth.toDouble() / screen.cssW
 
-    private fun startCdp() {
+    private fun startCdp(quiet: Boolean = false) {
         val c = CdpBridge(id); cdp = c
         c.connect { ok ->
             activity.runOnUiThread {
+                if (quiet) { if (!ok && cdp === c) cdp = null; return@runOnUiThread }
                 if (ok) { c.applyScreen(screen, fitScale()); activity.notice("Precise mode on") }
                 else activity.notice("Precise mode unavailable; using standard mode", true)
             }
         }
     }
+
+    /** Network panel opened: watch this tab through DevTools (or the request hook if that fails). */
+    fun observeNetwork() { if (cdp?.connected != true) startCdp(quiet = !precise) }
 
     override fun print() {
         val pm = activity.getSystemService(Context.PRINT_SERVICE) as PrintManager
