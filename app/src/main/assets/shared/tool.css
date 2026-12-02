@@ -28,3 +28,6 @@ code, kbd, pre, .mono { font-family: "Hack", ui-monospace, monospace; }
 .cm-editor { background: var(--input); }
 .cm-gutters { background: var(--panel) !important; border-right: 1px solid var(--border) !important; }
 ::selection { background: var(--selected); }
+
+/* Header bars never shrink, even in flex column pages */
+body > .bar { flex: none; }

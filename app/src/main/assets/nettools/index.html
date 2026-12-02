@@ -10,9 +10,24 @@
   @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
   .fa { font-family: FA; font-style: normal; font-weight: 900; }
   body { display: flex; flex-direction: column; }
-  #tabs { display: flex; gap: 4px; overflow-x: auto; padding: 6px 8px; border-bottom: 1px solid var(--border); flex: none; scrollbar-width: none; }
-  #tabs button { flex: none; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-  #tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  body > .bar { flex: none; min-height: 52px; padding: 6px 8px; gap: 8px; }
+  #toolBtn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; justify-content: flex-start;
+             font-size: 17px; font-weight: 600; padding: 8px 12px; background: transparent; border-color: transparent; }
+  #toolBtn .fa { color: var(--accent); font-size: 18px; width: 22px; text-align: center; }
+  #toolBtn .name { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #toolBtn .chev { color: var(--muted); font-size: 12px; transition: transform .15s; }
+  body.menu-open #toolBtn .chev { transform: rotate(180deg); }
+  #toolMenu { position: fixed; left: 0; right: 0; top: 52px; bottom: 0; z-index: 6; display: none; background: rgba(0,0,0,.45); }
+  body.menu-open #toolMenu { display: block; }
+  #toolMenu .grid { background: var(--panel); border-bottom: 1px solid var(--border); padding: 10px; display: grid;
+                    grid-template-columns: 1fr 1fr; gap: 8px; border-radius: 0 0 12px 12px; }
+  #toolMenu .grid, #toolMenu .tool { box-sizing: border-box; }
+  #toolMenu .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  #toolMenu .tool { min-width: 0; white-space: normal; overflow: hidden; display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 10px; border-radius: 10px;
+                    background: var(--input); border: 1px solid var(--border); color: var(--text); }
+  #toolMenu .tool.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--input)); }
+  #toolMenu .tool .fa { color: var(--accent); font-size: 18px; width: 22px; text-align: center; margin-top: 1px; }
+  #toolMenu .tool b { display: block; font-size: 14px; } #toolMenu .tool small { color: var(--muted); font-size: 11px; line-height: 1.3; display: block; }
   main { flex: 1; overflow-y: auto; padding: 10px; }
   section { display: none; } section.on { display: block; }
   .row { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
@@ -54,20 +69,11 @@
 </head>
 <body>
 <div class="bar">
-  <button onclick="Fm.close()">✕</button>
-  <b style="flex:1">Network Tools</b>
-  <button onclick="Fm.help('nettools')" title="Help">?</button>
+  <button onclick="Fm.close()" aria-label="Close">✕</button>
+  <button id="toolBtn" onclick="toggleMenu()" aria-haspopup="true"><span class="fa" id="toolIcon">&#xf1eb;</span><span class="name" id="toolName">Network</span><span class="fa chev">&#xf078;</span></button>
+  <button onclick="Fm.help('nettools')" title="Help" aria-label="Help">?</button>
 </div>
-<div id="tabs">
-  <button data-t="info"><span class="fa">&#xf1eb;</span>Network</button>
-  <button data-t="speed"><span class="fa">&#xf3fd;</span>Speed</button>
-  <button data-t="ping"><span class="fa">&#xf7c0;</span>Ping</button>
-  <button data-t="trace"><span class="fa">&#xf4d7;</span>Traceroute</button>
-  <button data-t="dns"><span class="fa">&#xf0ac;</span>DNS</button>
-  <button data-t="http"><span class="fa">&#xf017;</span>HTTP timing</button>
-  <button data-t="ports"><span class="fa">&#xf6ff;</span>Ports</button>
-  <button data-t="traffic"><span class="fa">&#xf0ec;</span>Traffic</button>
-</div>
+<div id="toolMenu" onclick="if(event.target===this)toggleMenu(false)"><div class="grid" id="toolGrid"></div></div>
 <main>
   <!-- ============ Network ============ -->
   <section id="s-info">
@@ -180,17 +186,33 @@
   function bytes(n) { n = +n || 0; return n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : n >= 1e3 ? (n / 1e3).toFixed(0) + ' KB' : n + ' B'; }
   function dl(pairs) { return pairs.filter(function (p) { return p[1] !== '' && p[1] != null && p[1] !== undefined; }).map(function (p) { return '<dt>' + esc(p[0]) + '</dt><dd>' + (p[2] ? p[1] : esc(p[1])) + '</dd>'; }).join(''); }
 
-  // ---------------- tabs ----------------
+  // ---------------- tool menu ----------------
+  var TOOLS = [
+    ['info', '&#xf1eb;', 'Network', 'Connection, IPs, internet status'],
+    ['speed', '&#xf3fd;', 'Speed test', 'Download, upload, ping'],
+    ['ping', '&#xf7c0;', 'Ping', 'Is a server reachable?'],
+    ['trace', '&#xf4d7;', 'Traceroute', 'Every hop on the way'],
+    ['dns', '&#xf0ac;', 'DNS lookup', 'A, MX, TXT and more'],
+    ['http', '&#xf017;', 'HTTP timing', 'Where a request spends time'],
+    ['ports', '&#xf6ff;', 'Port check', 'Open, closed, filtered'],
+    ['traffic', '&#xf0ec;', 'Traffic capture', 'All apps or your tabs']
+  ];
+  $('toolGrid').innerHTML = TOOLS.map(function (t) {
+    return '<button class="tool" data-t="' + t[0] + '"><span class="fa">' + t[1] + '</span><span><b>' + t[2] + '</b><small>' + t[3] + '</small></span></button>';
+  }).join('');
+  document.querySelectorAll('#toolGrid .tool').forEach(function (b) { b.onclick = function () { toggleMenu(false); showTab(b.dataset.t); }; });
+  function toggleMenu(on) { document.body.classList.toggle('menu-open', on); }
   var current = '';
   function showTab(t) {
     current = t;
-    document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.t === t); if (b.dataset.t === t) b.scrollIntoView({ inline: 'nearest' }); });
+    var def = TOOLS.filter(function (x) { return x[0] === t; })[0] || TOOLS[0];
+    $('toolIcon').innerHTML = def[1]; $('toolName').textContent = def[2];
+    document.querySelectorAll('#toolGrid .tool').forEach(function (b) { b.classList.toggle('on', b.dataset.t === t); });
     document.querySelectorAll('section').forEach(function (s) { s.classList.toggle('on', s.id === 's-' + t); });
     if (t === 'info') refreshInfo();
     if (t === 'traffic') trafficShown();
     try { localStorage.setItem('fm.nt.tab', t); } catch (e) {}
   }
-  document.querySelectorAll('#tabs button').forEach(function (b) { b.onclick = function () { showTab(b.dataset.t); }; });
 
   // ---------------- Network ----------------
   window.refreshInfo = function () {
@@ -426,6 +448,7 @@
   function openDetail(h) { $('detailBody').innerHTML = h; $('detail').classList.add('on'); }
 
   window.onAppBack = function () {
+    if (document.body.classList.contains('menu-open')) { toggleMenu(false); return 'stay'; }
     if ($('detail').classList.contains('on')) { $('detail').classList.remove('on'); return 'stay'; }
     if (flowSel) { flowSel = 0; pkts = []; pktAfter = 0; renderFlows(); return 'stay'; }
     return 'close';
