@@ -48,7 +48,10 @@ class MainActivity : AppCompatActivity(), TabHost {
     private lateinit var urlBar: EditText
     private lateinit var backBtn: TextView
     private lateinit var fwdBtn: TextView
-    private lateinit var progressBar: ProgressBar
+    private lateinit var lockIcon: TextView
+    private var loadFill: android.graphics.drawable.ClipDrawable? = null
+    private var loadAnim: android.animation.ValueAnimator? = null
+    private var shownProgress = 100
     private lateinit var frame: MonitorFrame
     private lateinit var findBar: LinearLayout
     private lateinit var findField: EditText
@@ -145,8 +148,15 @@ class MainActivity : AppCompatActivity(), TabHost {
             imeOptions = EditorInfo.IME_ACTION_GO; setTextColor(p.text); setHintTextColor(p.muted); textSize = 14f
             hint = "Search with ${Settings.searchName(this@MainActivity)} or type an address"
             typeface = android.graphics.Typeface.MONOSPACE
-            background = android.graphics.drawable.GradientDrawable().apply { setColor(p.view); setStroke(dp(1), p.border); cornerRadius = dp(3).toFloat() }
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            // Loading bar: a soft accent fill that sweeps across behind the address.
+            val r = dp(3).toFloat()
+            val base = android.graphics.drawable.GradientDrawable().apply { setColor(p.view); setStroke(dp(1), p.border); cornerRadius = r }
+            val tint = android.graphics.drawable.GradientDrawable().apply {
+                setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(p.accent, 0x48)); cornerRadius = r }
+            val fill = android.graphics.drawable.ClipDrawable(tint, Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL).apply { level = 0 }
+            loadFill = fill
+            background = android.graphics.drawable.LayerDrawable(arrayOf(base, fill))
+            setPadding(dp(30), dp(6), dp(10), dp(6))
             setSelectAllOnFocus(true)
             setOnEditorActionListener { _, a, e ->
                 if (a == EditorInfo.IME_ACTION_GO || e?.keyCode == KeyEvent.KEYCODE_ENTER) { go(text.toString()); true } else false
@@ -155,7 +165,17 @@ class MainActivity : AppCompatActivity(), TabHost {
         backBtn = smallButton("‹") { if (tab()?.goBack() != true) notice("No earlier page in this tab") }
         fwdBtn = smallButton("›") { val t = tab(); if (t?.canGoForward() == true) t.goForward() else notice("Nothing to go forward to") }
         bar.addView(backBtn); bar.addView(fwdBtn)
-        bar.addView(urlBar, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        // Lock over the start of the address: closed = HTTPS, open = plain HTTP.
+        lockIcon = TextView(this).apply {
+            typeface = Fa.font(this@MainActivity); textSize = 13f; gravity = Gravity.CENTER
+            setPadding(dp(9), 0, dp(4), 0); visibility = View.GONE
+            setOnClickListener { securityInfo() }
+        }
+        val urlBox = FrameLayout(this).apply {
+            addView(urlBar, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
+            addView(lockIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL))
+        }
+        bar.addView(urlBox, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         bar.addView(smallButton("</>") { tab()?.let { showSources(it) } }.apply { textSize = 13f })
         bar.addView(smallButton("⟳") { tab()?.reload(hard = false) })
         bar.addView(smallButton("\uf0c3") { openPlayground(null) }.apply {
@@ -165,11 +185,6 @@ class MainActivity : AppCompatActivity(), TabHost {
         bar.addView(menuBtn)
         root.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(46)).apply { topMargin = dp(2) })
 
-        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100; visibility = View.INVISIBLE
-            progressTintList = android.content.res.ColorStateList.valueOf(p.accent)
-        }
-        root.addView(progressBar, LinearLayout.LayoutParams(MATCH_PARENT, dp(3)))
 
         // Find bar
         findBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE; setBackgroundColor(p.alt) }
@@ -285,11 +300,67 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
     }
 
+    /** Sweep the address bar's fill to [p]%; at 100 it completes, then fades away. */
+    private fun showProgress(p: Int) {
+        val fill = loadFill ?: return
+        if (p == shownProgress) return
+        val from = if (p < shownProgress) 0 else fill.level   // new load: start from the left
+        shownProgress = p
+        loadAnim?.cancel()
+        if (p in 0..99) fill.alpha = 255
+        loadAnim = android.animation.ValueAnimator.ofInt(from, p * 100).apply {
+            duration = if (p >= 100) 180 else 260
+            interpolator = android.view.animation.DecelerateInterpolator()
+            addUpdateListener { fill.level = it.animatedValue as Int }
+            if (p >= 100) addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: android.animation.Animator) {
+                    if (shownProgress < 100) return
+                    loadAnim = android.animation.ValueAnimator.ofInt(255, 0).apply {
+                        duration = 350
+                        addUpdateListener { fill.alpha = it.animatedValue as Int }
+                        addListener(object : android.animation.AnimatorListenerAdapter() {
+                            override fun onAnimationEnd(a: android.animation.Animator) { if (shownProgress >= 100) { fill.level = 0; fill.alpha = 255 } }
+                        })
+                        start()
+                    }
+                }
+            })
+            start()
+        }
+    }
+
+    private fun isLocalHost(u: String) = Regex("^https?://(127\\.0\\.0\\.1|localhost|[^/:]+\\.localhost)([:/]|$)", RegexOption.IGNORE_CASE).containsMatchIn(u)
+
+    /** Lock icon: closed for https, open for http (amber on this phone's own server, red elsewhere). */
+    private fun showSecurity(u: String) {
+        val p = pal
+        when {
+            u.startsWith("https://", true) -> { lockIcon.text = "\uf023"; lockIcon.setTextColor(p.positive); lockIcon.visibility = View.VISIBLE }
+            u.startsWith("http://", true) -> {
+                lockIcon.text = "\uf3c1"; lockIcon.setTextColor(if (isLocalHost(u)) p.neutral else p.negative); lockIcon.visibility = View.VISIBLE
+            }
+            else -> lockIcon.visibility = View.GONE
+        }
+        urlBar.setPadding(if (lockIcon.visibility == View.VISIBLE) dp(30) else dp(10), dp(6), dp(10), dp(6))
+    }
+
+    private fun securityInfo() {
+        val u = tab()?.url ?: return
+        val host = runCatching { android.net.Uri.parse(u).host }.getOrNull() ?: u
+        val msg = when {
+            u.startsWith("https://", true) -> "Secure connection to $host (HTTPS). What you send and receive is encrypted."
+            isLocalHost(u) -> "Plain HTTP to $host, the local server on this phone. Nothing leaves the phone, so that's fine here."
+            else -> "Not secure: plain HTTP to $host. Anything you send or see here can be read or changed on the way."
+        }
+        android.app.AlertDialog.Builder(this).setTitle(if (u.startsWith("https://", true)) "Secure" else "Not encrypted")
+            .setMessage(msg).setPositiveButton("OK", null).show()
+    }
+
     override fun onTabChanged(tab: BrowserTab) {
         if (tab === tab()) {
             if (!urlBar.hasFocus()) urlBar.setText(tab.url)
-            progressBar.progress = tab.progress
-            progressBar.visibility = if (tab.progress in 1..99) View.VISIBLE else View.INVISIBLE
+            showProgress(tab.progress)
+            showSecurity(tab.url)
             backBtn.alpha = if (tab.canGoBack()) 1f else 0.35f
             fwdBtn.alpha = if (tab.canGoForward()) 1f else 0.35f
         }
