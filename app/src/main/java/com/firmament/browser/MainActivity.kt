@@ -302,7 +302,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
             val badge = (if (t.engine == Engine.GECKO) "🦊 " else "") +
                 (if (t.screen != FakeScreen.OFF) "🖥 " else "") +
-                (if (McpServer.controlledTabId == t.id) "🤖 " else "") + "[${t.session}] "
+                (if (McpServer.controlledTabId == t.id) "🤖 " else "")
             // Page icon in the usual spot, before the title; a globe until the site's icon arrives.
             val ic = t.icon
             if (ic != null) chip.addView(android.widget.ImageView(this).apply {
