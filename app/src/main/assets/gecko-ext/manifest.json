@@ -1,0 +1,13 @@
+{
+  "manifest_version": 2,
+  "name": "Firmament fake screen",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "gecko-ext@firmament" } },
+  "permissions": ["nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons", "<all_urls>"],
+  "content_scripts": [{
+    "matches": ["<all_urls>"],
+    "js": ["eruda.js", "fakescreen.js"],
+    "run_at": "document_start",
+    "all_frames": false
+  }]
+}

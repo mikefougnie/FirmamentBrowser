@@ -1,0 +1,167 @@
+package com.firmament.browser
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.Environment
+import android.view.View
+import android.widget.Toast
+import org.json.JSONObject
+import org.mozilla.geckoview.BuildConfig as GeckoBuild
+import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.WebExtension
+import java.io.File
+
+/**
+ * Firefox/Gecko engine via GeckoView.
+ * Separate logins per tab use Gecko "contexts" (same mechanism as Firefox containers).
+ * NOTE: GeckoView's API shifts between releases; if this file fails to compile after
+ * a version bump, it's almost always a renamed delegate method.
+ */
+class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id, session) {
+    override val engine = Engine.GECKO
+    private val gv = GeckoView(host.activity)
+    override val view: View get() = gv
+    private val gs: GeckoSession
+    private var port: WebExtension.Port? = null
+    private var pendingSources: ((List<SourceEntry>) -> Unit)? = null
+
+    init {
+        val settings = GeckoSessionSettings.Builder()
+            .contextId("s-$session")                                   // separate cookie jar per session
+            .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_MOBILE)   // honour meta viewport (we rewrite it)
+            .build()
+        gs = GeckoSession(settings)
+        gs.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onTitleChange(session: GeckoSession, t: String?) { title = t ?: title; changed() }
+        }
+        gs.navigationDelegate = object : GeckoSession.NavigationDelegate {
+            override fun onCanGoBack(session: GeckoSession, can: Boolean) { canBack = can }
+        }
+        gs.progressDelegate = object : GeckoSession.ProgressDelegate {
+            override fun onProgressChange(session: GeckoSession, p: Int) { progress = p; changed() }
+            override fun onPageStart(session: GeckoSession, u: String) { url = u; changed() }
+            override fun onPageStop(session: GeckoSession, success: Boolean) { changed() }
+        }
+        gs.open(runtime(host.activity))
+        gv.setSession(gs)
+        whenExtensionReady { ext ->
+            gs.webExtensionController.setMessageDelegate(ext, object : WebExtension.MessageDelegate {
+                override fun onConnect(p: WebExtension.Port) {
+                    port = p
+                    p.setDelegate(object : WebExtension.PortDelegate {
+                        override fun onPortMessage(message: Any, p2: WebExtension.Port) {
+                            val m = message as? JSONObject ?: return
+                            if (m.optString("type") == "dom") {
+                                val e = SourceEntry(url, "text/html (live DOM, after scripts — not raw)", 0, m.optString("html"), raw = false)
+                                activity.runOnUiThread { pendingSources?.invoke(listOf(e)); pendingSources = null }
+                            }
+                        }
+                        override fun onDisconnect(p2: WebExtension.Port) { if (port === p2) port = null }
+                    })
+                    pushConfig()
+                }
+            }, "firmament")
+        }
+    }
+
+    /** Send the fake-screen config to the content script on the current page. */
+    private fun pushConfig() {
+        val s = screen
+        port?.postMessage(JSONObject().put("type", "config")
+            .put("on", s != FakeScreen.OFF).put("w", s.cssW).put("h", s.cssH)
+            .put("dpr", s.osScale).put("ah", s.cssH - s.taskbarCss).put("scrolled", scrolled))
+    }
+
+    override fun load(url: String) = gs.loadUri(url)
+    override fun reload(hard: Boolean) =
+        gs.reload(if (hard) GeckoSession.LOAD_FLAGS_BYPASS_CACHE else GeckoSession.LOAD_FLAGS_NONE)
+    private var canBack = false
+    override fun goBack(): Boolean { if (!canBack) return false; gs.goBack(); return true }
+    override fun goForward() = gs.goForward()
+
+    override fun applySettings() {
+        val ff = GeckoBuild.MOZILLA_VERSION.substringBefore('.').toIntOrNull() ?: 140
+        gs.settings.userAgentOverride = personality.userAgent(0, ff)
+        gs.settings.userAgentMode = if (personality.isDesktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
+                                    else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+        pushConfig()
+        if (url.isNotEmpty()) reload(false)
+    }
+
+    /** GeckoView has no print dialog hook here, so print = save as PDF. */
+    override fun print() = save()
+
+    override fun save() {
+        gs.saveAsPdf().then({ stream ->
+            val f = File(activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), safeName(title) + ".pdf")
+            stream?.use { s -> f.outputStream().use { s.copyTo(it) } }
+            activity.runOnUiThread { Toast.makeText(activity, "Saved: ${f.absolutePath}", Toast.LENGTH_LONG).show() }
+            null
+        }, { e -> activity.runOnUiThread { Toast.makeText(activity, "Save failed: $e", Toast.LENGTH_LONG).show() }; null })
+    }
+
+    override fun toggleInspector(phoneCssWidth: Int) {
+        val zoom = if (screen == FakeScreen.OFF) 1.0 else screen.cssW.toDouble() / phoneCssWidth
+        port?.postMessage(JSONObject().put("type", "inspect").put("zoom", zoom))
+            ?: Toast.makeText(activity, "Page not ready yet", Toast.LENGTH_SHORT).show()
+    }
+
+    override fun getSources(cb: (List<SourceEntry>) -> Unit) {
+        val p = port ?: return cb(emptyList())
+        pendingSources = cb
+        p.postMessage(JSONObject().put("type", "dom"))
+    }
+
+    override fun preview(html: String, baseUrl: String) {
+        // Gecko can't set a base URL for data: loads, so inject a <base> tag.
+        val withBase = if (html.contains("<head", true))
+            html.replaceFirst(Regex("(?i)<head[^>]*>")) { it.value + "<base href=\"$baseUrl\">" }
+        else "<base href=\"$baseUrl\">$html"
+        gs.loadUri("data:text/html;charset=utf-8," + android.net.Uri.encode(withBase))
+    }
+
+    override fun applyLive(entry: SourceEntry, text: String, cb: (String) -> Unit) {
+        val p = port ?: return cb("Page not ready")
+        p.postMessage(JSONObject().put("type", "live").put("mime", entry.mime).put("url", entry.url).put("text", text))
+        cb("Applied in place")
+    }
+
+    override fun find(query: String) {
+        gs.finder.find(query, 0).accept { r -> if (r != null) activity.runOnUiThread { host.onFindResult(r.current, r.total) } }
+    }
+    override fun findNext(forward: Boolean) {
+        gs.finder.find(null, if (forward) 0 else GeckoSession.FINDER_FIND_BACKWARDS)
+            .accept { r -> if (r != null) activity.runOnUiThread { host.onFindResult(r.current, r.total) } }
+    }
+    override fun clearFind() = gs.finder.clear()
+
+    override fun startPicker() {
+        android.widget.Toast.makeText(activity, "Element picker is Blink-only for now", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    override fun evaluate(js: String, cb: (String?) -> Unit) = cb(null) // not available in GeckoView without the extension
+
+    override fun screenshot(cb: (Bitmap?) -> Unit) {
+        gv.capturePixels().accept({ b -> activity.runOnUiThread { cb(b) } }, { _ -> activity.runOnUiThread { cb(null) } })
+    }
+
+    override fun destroy() { gs.close() }
+
+    companion object {
+        private var rt: GeckoRuntime? = null
+        private var extension: WebExtension? = null
+        private val waiting = mutableListOf<(WebExtension) -> Unit>()
+
+        /** The built-in extension installs asynchronously; tabs made before then wait for it. */
+        fun whenExtensionReady(cb: (WebExtension) -> Unit) { extension?.let(cb) ?: waiting.add(cb) }
+
+        fun runtime(ctx: Context): GeckoRuntime = rt ?: GeckoRuntime.create(ctx.applicationContext).also { r ->
+            rt = r
+            r.webExtensionController.ensureBuiltIn("resource://android/assets/gecko-ext/", "gecko-ext@firmament")
+                .accept { ext -> if (ext != null) { extension = ext; waiting.forEach { it(ext) }; waiting.clear() } }
+        }
+    }
+}

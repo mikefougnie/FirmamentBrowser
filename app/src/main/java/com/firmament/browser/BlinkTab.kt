@@ -1,0 +1,319 @@
+package com.firmament.browser
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.net.Uri
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.Message
+import android.print.PrintAttributes
+import android.print.PrintManager
+import android.view.View
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+import androidx.webkit.ProfileStore
+import androidx.webkit.ScriptHandler
+import androidx.webkit.UserAgentMetadata
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONObject
+import org.json.JSONTokener
+import java.io.File
+
+/** Chromium/Blink engine via Android System WebView. */
+@SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
+class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id, session) {
+    override val engine = Engine.BLINK
+    val web = WebView(host.activity)
+    override val view: View get() = web
+
+    private var startScript: ScriptHandler? = null
+    private var restoreCacheAfterLoad = false
+    private var defaultUaMeta: UserAgentMetadata? = null // captured in init, after setProfile
+
+    /** Precise mode (experimental CDP): raw source capture, engine-level screen emulation, live CSS, overrides. */
+    var precise = false
+    var cdp: CdpBridge? = null; private set
+    /** Width of the frame in CSS px, set by MainActivity, used for the CDP fit scale. */
+    var frameCssWidth = 400
+
+    private var pickerActive = false
+
+    init {
+        // Must happen before anything else touches the WebView.
+        if (profilesSupported) {
+            val name = profileName(session)
+            ProfileStore.getInstance().getOrCreateProfile(name)
+            WebViewCompat.setProfile(web, name)
+        }
+        WebView.setWebContentsDebuggingEnabled(true) // needed for precise mode + chrome://inspect
+
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            builtInZoomControls = true      // pinch zoom around the scaled "monitor"
+            displayZoomControls = false
+            useWideViewPort = true          // honour <meta viewport width=…>
+            loadWithOverviewMode = true     // zoom out so the whole fake width fits
+            layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL // no font boosting
+            textZoom = 100
+            mediaPlaybackRequiresUserGesture = true
+            allowFileAccess = false
+            setSupportMultipleWindows(true)  // window.open / OAuth popups become tabs
+            javaScriptCanOpenWindowsAutomatically = true
+        }
+        cookieManager().setAcceptThirdPartyCookies(web, true)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA))
+            defaultUaMeta = WebSettingsCompat.getUserAgentMetadata(web.settings)
+
+        web.addJavascriptInterface(PickerBridge(), "FirmamentPicker")
+
+        web.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(v: WebView, u: String, favicon: Bitmap?) {
+                url = u; progress = 0; changed()
+                if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
+                    v.evaluateJavascript(screen.pageScript(id, scrolled), null) // late fallback for very old WebView
+            }
+            override fun onPageFinished(v: WebView, u: String) {
+                url = u; title = v.title ?: u; progress = 100; changed()
+                if (restoreCacheAfterLoad) { v.settings.cacheMode = WebSettings.LOAD_DEFAULT; restoreCacheAfterLoad = false }
+                if (precise && cdp?.connected != true) startCdp()
+            }
+            override fun doUpdateVisitedHistory(v: WebView, u: String, isReload: Boolean) { url = u; changed() }
+            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+                val s = r.url.scheme ?: return false
+                if (s == "http" || s == "https" || s == "about" || s == "data" || s == "blob" || s == "javascript") return false
+                // intent:, mailto:, tel:, market: … hand to Android
+                try {
+                    val i = if (s == "intent") android.content.Intent.parseUri(r.url.toString(), android.content.Intent.URI_INTENT_SCHEME)
+                            else android.content.Intent(android.content.Intent.ACTION_VIEW, r.url)
+                    i.addCategory(android.content.Intent.CATEGORY_BROWSABLE); i.component = null; i.selector = null
+                    activity.startActivity(i)
+                } catch (_: Exception) {}
+                return true
+            }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onReceivedTitle(v: WebView, t: String?) { title = t ?: title; changed() }
+            override fun onProgressChanged(v: WebView, p: Int) { progress = p; changed() }
+
+            override fun onCreateWindow(v: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
+                val popup = host.openPopup(this@BlinkTab)
+                (resultMsg.obj as WebView.WebViewTransport).webView = popup.web
+                resultMsg.sendToTarget()
+                return true
+            }
+            override fun onCloseWindow(window: WebView) { host.closeTab(this@BlinkTab) }
+
+            override fun onShowFileChooser(v: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
+                host.pickFiles(p.acceptTypes ?: emptyArray(), p.mode == FileChooserParams.MODE_OPEN_MULTIPLE) { cb.onReceiveValue(it) }
+                return true
+            }
+        }
+        web.setDownloadListener { dUrl, ua, cd, mime, _ ->
+            host.download(dUrl, ua, cd, mime, cookieManager().getCookie(dUrl), url)
+        }
+        web.setFindListener { active, total, done -> if (done) host.onFindResult(if (total == 0) 0 else active + 1, total) }
+        web.setOnLongClickListener {
+            val h = web.hitTestResult
+            when (h.type) {
+                WebView.HitTestResult.SRC_ANCHOR_TYPE -> { host.showLinkMenu(this, h.extra, null); true }
+                WebView.HitTestResult.IMAGE_TYPE -> { host.showLinkMenu(this, null, h.extra); true }
+                WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
+                    val img = h.extra
+                    val msg = Handler(Looper.getMainLooper()) { m ->
+                        host.showLinkMenu(this, m.data.getString("url"), img); true
+                    }.obtainMessage()
+                    web.requestFocusNodeHref(msg); true
+                }
+                else -> false
+            }
+        }
+    }
+
+    private fun cookieManager(): CookieManager =
+        if (profilesSupported) ProfileStore.getInstance().getProfile(profileName(session))!!.cookieManager
+        else CookieManager.getInstance()
+
+    override fun load(url: String) = web.loadUrl(url)
+
+    override fun reload(hard: Boolean) {
+        if (!hard) { web.reload(); return }
+        val c = cdp
+        if (c?.connected == true) { c.hardReload(); return }
+        // Bypass HTTP cache for this load only. Cookies/localStorage are separate, so login survives.
+        web.settings.cacheMode = WebSettings.LOAD_NO_CACHE
+        restoreCacheAfterLoad = true
+        web.reload()
+    }
+
+    override fun goBack(): Boolean = if (web.canGoBack()) { web.goBack(); true } else false
+    override fun goForward() { if (web.canGoForward()) web.goForward() }
+
+    override fun applySettings() {
+        val chrome = chromeMajor(activity)
+        // 1) User agent
+        web.settings.userAgentString = personality.userAgent(chrome, 0) // null = engine default
+        // 2) Client hints (Sec-CH-UA, navigator.userAgentData)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+            val meta = if (!personality.isDesktop) defaultUaMeta else UserAgentMetadata.Builder()
+                .setBrandVersionList(personality.brands(chrome).map { (b, v) ->
+                    UserAgentMetadata.BrandVersion.Builder().setBrand(b).setMajorVersion("$v")
+                        .setFullVersion("$v.0.0.0").build() })
+                .setFullVersion("$chrome.0.0.0")
+                .setPlatform("Windows").setPlatformVersion("15.0.0")
+                .setArchitecture("x86").setBitness(64).setModel("").setMobile(false)
+                .build()
+            if (meta != null) WebSettingsCompat.setUserAgentMetadata(web.settings, meta)
+        }
+        // 3) Scaled vs scrolled
+        web.settings.loadWithOverviewMode = !scrolled || screen == FakeScreen.OFF
+        // 4) Fake screen, injected before any page script on every navigation
+        startScript?.remove()
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
+            startScript = WebViewCompat.addDocumentStartJavaScript(web, screen.pageScript(id, scrolled), setOf("*"))
+        // 5) Precise mode
+        if (precise) cdp?.applyScreen(screen, fitScale()) else { cdp?.close(); cdp = null }
+
+        if (url.isNotEmpty()) web.reload()
+    }
+
+    private fun fitScale() = if (screen == FakeScreen.OFF || scrolled) 1.0 else frameCssWidth.toDouble() / screen.cssW
+
+    private fun startCdp() {
+        val c = CdpBridge(id); cdp = c
+        c.connect { ok ->
+            activity.runOnUiThread {
+                if (ok) { c.applyScreen(screen, fitScale()); Toast.makeText(activity, "Precise mode on", Toast.LENGTH_SHORT).show() }
+                else Toast.makeText(activity, "Precise mode unavailable; using standard mode", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    override fun print() {
+        val pm = activity.getSystemService(Context.PRINT_SERVICE) as PrintManager
+        pm.print(title, web.createPrintDocumentAdapter(title), PrintAttributes.Builder().build())
+    }
+
+    override fun save() {
+        val dir = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)!!
+        val f = File(dir, safeName(title) + ".mhtml")
+        web.saveWebArchive(f.absolutePath, false) { path ->
+            Toast.makeText(activity, if (path != null) "Saved: $path" else "Save failed", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private var erudaLoaded = false
+    override fun toggleInspector(phoneCssWidth: Int) {
+        // Under a fake 2560px screen Eruda would be microscopic, so we zoom its container back up.
+        val zoom = if (screen == FakeScreen.OFF || scrolled) 1.0 else screen.cssW.toDouble() / phoneCssWidth
+        val init = """
+          (function(){
+            if (window.__fmEruda) { eruda.destroy(); window.__fmEruda=false; var c=document.getElementById('__fmEruda'); if(c) c.remove(); return; }
+            var c=document.createElement('div'); c.id='__fmEruda'; c.style.zoom='$zoom';
+            document.documentElement.appendChild(c);
+            eruda.init({container:c, tool:['elements','console','network','resources','sources','info','snippets']});
+            eruda.show(); window.__fmEruda=true;
+          })();
+        """.trimIndent()
+        if (!erudaLoaded) {
+            web.evaluateJavascript(asset(activity, "shared/eruda.js") + "\n" + init, null); erudaLoaded = true
+        } else web.evaluateJavascript("if(window.eruda){$init}else{null}") { r ->
+            if (r == "null") { erudaLoaded = false; toggleInspector(phoneCssWidth) } // page navigated; reload lib
+        }
+    }
+
+    override fun getSources(cb: (List<SourceEntry>) -> Unit) {
+        val raw = cdp?.takeIf { it.connected }?.captured?.toList().orEmpty()
+        web.evaluateJavascript("document.documentElement.outerHTML") { json ->
+            val dom = (JSONTokener(json).nextValue() as? String).orEmpty()
+            val live = SourceEntry(url, "text/html (live DOM, after scripts — not raw)", 0, dom, raw = false)
+            cb(raw.reversed() + live)
+        }
+    }
+
+    override fun preview(html: String, baseUrl: String) =
+        web.loadDataWithBaseURL(baseUrl.ifBlank { "about:blank" }, html, "text/html", "utf-8", baseUrl.ifBlank { null })
+
+    override fun applyLive(entry: SourceEntry, text: String, cb: (String) -> Unit) {
+        val mime = entry.mime.lowercase()
+        val c = cdp?.takeIf { it.connected }
+        when {
+            "css" in mime || entry.url.substringBefore('?').endsWith(".css") -> {
+                if (c != null && c.setStylesheetText(entry.url, text)) cb("Stylesheet replaced live")
+                else {
+                    // Without precise mode: add the edited CSS on top of the page's own.
+                    web.evaluateJavascript("""(function(){var s=document.getElementById('__fmLiveCss')||document.createElement('style');
+                        s.id='__fmLiveCss';s.textContent=${JSONObject.quote(text)};document.head.appendChild(s);})()""", null)
+                    cb("Edited CSS layered on top (turn on Precise mode to replace the file itself)")
+                }
+            }
+            "javascript" in mime || entry.url.substringBefore('?').endsWith(".js") -> {
+                web.evaluateJavascript(text, null); cb("Script run in the page")
+            }
+            else -> {
+                // Re-write the document in place: same URL, same cookies & login, scripts re-run.
+                web.evaluateJavascript("document.open();document.write(${JSONObject.quote(text)});document.close();", null)
+                cb("Page rewritten in place (same URL and login)")
+            }
+        }
+    }
+
+    /** Serve edited text for this URL on every load (Precise mode only). Pass null to remove. */
+    fun setOverride(url: String, mime: String, body: String?): Boolean {
+        val c = cdp?.takeIf { it.connected } ?: return false
+        c.setOverride(url, mime, body); return true
+    }
+
+    override fun find(query: String) = web.findAllAsync(query)
+    override fun findNext(forward: Boolean) = web.findNext(forward)
+    override fun clearFind() = web.clearMatches()
+
+    override fun startPicker() {
+        pickerActive = true
+        web.evaluateJavascript(asset(activity, "shared/picker.js"), null)
+    }
+
+    private inner class PickerBridge {
+        @JavascriptInterface fun picked(json: String) {
+            if (!pickerActive) return  // ignore pages calling this on their own
+            pickerActive = false
+            val j = JSONObject(json)
+            activity.runOnUiThread { host.onElementPicked(j.optString("html"), j.optString("css"), j.optString("url")) }
+        }
+    }
+
+    override fun evaluate(js: String, cb: (String?) -> Unit) = web.evaluateJavascript(js) { cb(it) }
+
+    override fun screenshot(cb: (Bitmap?) -> Unit) {
+        if (web.width == 0 || web.height == 0) return cb(null)
+        val b = Bitmap.createBitmap(web.width, web.height, Bitmap.Config.ARGB_8888)
+        web.draw(Canvas(b)); cb(b)
+    }
+
+    override fun destroy() { cdp?.close(); web.stopLoading(); web.destroy() }
+
+    companion object {
+        val profilesSupported get() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+        fun profileName(session: String) = "s-$session"
+        fun chromeMajor(ctx: Context): Int =
+            WebViewCompat.getCurrentWebViewPackage(ctx)?.versionName?.substringBefore('.')?.toIntOrNull() ?: 131
+    }
+}
+
+fun safeName(s: String) = s.replace(Regex("[^A-Za-z0-9._ -]"), "_").take(60).ifBlank { "page" }
+
+private val assetCache = HashMap<String, String>()
+fun asset(ctx: Context, path: String): String =
+    assetCache.getOrPut(path) { ctx.assets.open(path).bufferedReader().readText() }

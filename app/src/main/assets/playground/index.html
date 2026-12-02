@@ -1,0 +1,152 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Firmament playground</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<style>
+  .tabs button.on { background: #1a5fb4; border-color: #1a5fb4; }
+  #panes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .pane { flex: 1; min-height: 0; display: none; }
+  .pane.on { display: block; }
+  .cm-editor { height: 100%; font-size: 13px; }
+  #previewWrap { flex: 1; min-height: 0; background: #fff; display: none; }
+  #previewWrap.on { display: block; }
+  #preview { width: 100%; height: 100%; border: 0; background: #fff; }
+  body.split #panes { flex: 1; }
+  body.split #previewWrap { display: block; flex: 1; border-top: 3px solid #1a5fb4; }
+  #console { max-height: 30vh; overflow: auto; font: 12px ui-monospace, monospace; background: #0d0d0f; display: none; }
+  #console.on { display: block; }
+  #console div { padding: 3px 8px; border-bottom: 1px solid #1d1d20; white-space: pre-wrap; word-break: break-all; }
+  #console .error { color: #ff7b72; } #console .warn { color: #e3b341; }
+  #pens { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; }
+  #pens.on { display: flex; align-items: flex-end; }
+  #pens > div { background: #202124; width: 100%; max-height: 70vh; overflow: auto; padding: 10px; border-radius: 12px 12px 0 0; }
+  #pens .row { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid #2c2d30; }
+  #pens .row span { flex: 1; }
+</style>
+</head>
+<body class="split">
+<div class="bar">
+  <button onclick="Fm.close()">✕</button>
+  <div class="tabs" style="display:flex;gap:6px">
+    <button data-p="html" class="on">HTML</button><button data-p="css">CSS</button><button data-p="js">JS</button>
+  </div>
+  <button onclick="showPreview()">👁</button>
+  <button onclick="toggleSplit()" title="Split view">⇅</button>
+  <button onclick="toggleConsole()" title="Console">⌨</button>
+</div>
+<div class="bar">
+  <button class="go" onclick="run()">▶ Run</button>
+  <label style="white-space:nowrap"><input type="checkbox" id="auto" checked> auto</label>
+  <button onclick="openPens()">Pens…</button>
+  <button onclick="savePen()">Save</button>
+  <button onclick="Fm.openInTab(combined())">Open in tab</button>
+  <button onclick="Fm.scratchSet(combined())">Copy page</button>
+  <button onclick="importScratch()">Paste page</button>
+  <button onclick="Fm.saveFile((penName||'pen')+'.html', combined())">Export…</button>
+</div>
+<div id="panes">
+  <div class="pane on" id="p-html"></div>
+  <div class="pane" id="p-css"></div>
+  <div class="pane" id="p-js"></div>
+</div>
+<div id="previewWrap"><iframe id="preview" sandbox="allow-scripts allow-forms allow-modals allow-popups"></iframe></div>
+<div id="console"></div>
+<div id="pens" onclick="if(event.target===this)this.classList.remove('on')"><div id="pensList"></div></div>
+
+<script src="../shared/cm.js"></script>
+<script>
+  var penName = '', timer = null;
+  var starter = {
+    html: '<h1>Hello, Firmament</h1>\n<p>Edit HTML, CSS and JS — the preview updates as you type.</p>\n<button id="b">Click me</button>',
+    css: 'body { font-family: system-ui, sans-serif; padding: 2rem; }\nh1 { color: #1a5fb4; }',
+    js: 'document.getElementById("b").onclick = () => console.log("clicked at", new Date().toLocaleTimeString());'
+  };
+  function changed() { if (document.getElementById('auto').checked) { clearTimeout(timer); timer = setTimeout(run, 600); } }
+  var eds = {
+    html: CM.create(document.getElementById('p-html'), '', 'html', changed),
+    css: CM.create(document.getElementById('p-css'), '', 'css', changed),
+    js: CM.create(document.getElementById('p-js'), '', 'js', changed)
+  };
+  function setAll(o) { eds.html.set(o.html || ''); eds.css.set(o.css || ''); eds.js.set(o.js || ''); run(); }
+
+  document.querySelectorAll('.tabs button').forEach(function (b) {
+    b.onclick = function () {
+      document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.remove('on'); });
+      document.querySelectorAll('.pane').forEach(function (x) { x.classList.remove('on'); });
+      b.classList.add('on'); document.getElementById('p-' + b.dataset.p).classList.add('on');
+      document.getElementById('panes').style.display = ''; document.getElementById('previewWrap').classList.remove('on');
+    };
+  });
+  function showPreview() {
+    if (document.body.classList.contains('split')) return;
+    document.getElementById('panes').style.display = 'none'; document.getElementById('previewWrap').classList.add('on');
+  }
+  function toggleSplit() { document.body.classList.toggle('split'); document.getElementById('panes').style.display = ''; }
+  function toggleConsole() { document.getElementById('console').classList.toggle('on'); }
+
+  // Console messages from inside the preview come back by postMessage.
+  var consoleHook = '<script>(function(){function send(l,a){try{parent.postMessage({__fm:1,level:l,msg:Array.prototype.map.call(a,function(x){try{return typeof x==="object"?JSON.stringify(x):String(x)}catch(e){return String(x)}}).join(" ")},"*")}catch(e){}}' +
+    '["log","info","warn","error"].forEach(function(l){var o=console[l];console[l]=function(){send(l,arguments);o.apply(console,arguments)}});' +
+    'window.addEventListener("error",function(e){send("error",[e.message+" (line "+e.lineno+")"])});})();<\/script>';
+  window.addEventListener('message', function (e) {
+    if (!e.data || !e.data.__fm) return;
+    var c = document.getElementById('console'), d = document.createElement('div');
+    d.className = e.data.level; d.textContent = e.data.msg; c.appendChild(d); c.scrollTop = c.scrollHeight;
+  });
+
+  function combined(withHook) {
+    var h = eds.html.get(), isDoc = /<html[\s>]/i.test(h);
+    var css = '<style>\n' + eds.css.get() + '\n</style>', js = '<script>\n' + eds.js.get() + '\n<\/script>';
+    if (isDoc) {
+      h = h.replace(/<\/head>/i, (withHook ? consoleHook : '') + css + '</head>');
+      return /<\/body>/i.test(h) ? h.replace(/<\/body>(?![\s\S]*<\/body>)/i, js + '</body>') : h + js;
+    }
+    return '<!doctype html>\n<html>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
+      (withHook ? consoleHook : '') + css + '\n</head>\n<body>\n' + h + '\n' + js + '\n</body>\n</html>';
+  }
+  function run() { document.getElementById('console').innerHTML = ''; document.getElementById('preview').srcdoc = combined(true); }
+
+  // ---- Pens ----
+  function savePen() {
+    var n = prompt('Name this pen', penName || 'untitled'); if (!n) return;
+    penName = n; Fm.savePen(n, JSON.stringify({ html: eds.html.get(), css: eds.css.get(), js: eds.js.get() }));
+  }
+  function openPens() {
+    var list = JSON.parse(Fm.listPens()), box = document.getElementById('pensList');
+    box.innerHTML = '<b>Saved pens</b>';
+    var nw = document.createElement('div'); nw.className = 'row';
+    nw.innerHTML = '<span>+ New pen</span>'; nw.onclick = function () { penName = ''; setAll(starter); close(); }; box.appendChild(nw);
+    list.forEach(function (p) {
+      var r = document.createElement('div'); r.className = 'row';
+      var s = document.createElement('span'); s.textContent = p.name; s.onclick = function () { penName = p.name; setAll(JSON.parse(Fm.loadPen(p.name))); close(); };
+      var del = document.createElement('button'); del.textContent = '🗑'; del.onclick = function () { if (confirm('Delete ' + p.name + '?')) { Fm.deletePen(p.name); r.remove(); } };
+      r.appendChild(s); r.appendChild(del); box.appendChild(r);
+    });
+    document.getElementById('pens').classList.add('on');
+    function close() { document.getElementById('pens').classList.remove('on'); }
+  }
+  // Paste a whole page: split it into HTML / CSS / JS panes.
+  function importScratch() {
+    var t = Fm.scratchGet(); if (!t) { Fm.toastMsg('Scratchpad is empty'); return; }
+    var css = [], js = [];
+    var h = t.replace(/<style[^>]*>([\s\S]*?)<\/style>/gi, function (m, c) { css.push(c.trim()); return ''; })
+             .replace(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi, function (m, c) { js.push(c.trim()); return ''; });
+    var body = /<body[^>]*>([\s\S]*)<\/body>/i.exec(h);
+    var head = /<head[^>]*>([\s\S]*)<\/head>/i.exec(h);
+    var links = head ? (head[1].match(/<(link|script)[^>]*>(<\/script>)?/gi) || []).join('\n') : '';
+    setAll({ html: (links ? links + '\n' : '') + (body ? body[1].trim() : h.trim()), css: css.join('\n\n'), js: js.join('\n\n') });
+  }
+
+  // Start: an element sent from the browser's picker, else the starter pen.
+  var picked = Fm.takePicked();
+  if (picked) {
+    var p = JSON.parse(picked);
+    setAll({ html: '<!-- From ' + p.url + ' -->\n' + p.html, css: p.css, js: '' });
+  } else setAll(starter);
+  window.onAppBack = function () { return 'close'; };
+</script>
+</body>
+</html>

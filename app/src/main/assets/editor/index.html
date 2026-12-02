@@ -1,0 +1,91 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Firmament editor</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<style>
+  #title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #9ab; }
+  #base { display: none; }
+  body.blank #base { display: block; }
+  #ed { flex: 1; min-height: 0; }
+  .cm-editor { height: 100%; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button onclick="Fm.close()" title="Close">✕</button>
+  <span id="title"></span>
+  <select id="lang" onchange="ed.setLang(this.value)">
+    <option>html</option><option>css</option><option>js</option><option>php</option>
+    <option>sql</option><option>json</option><option>xml</option><option>text</option>
+  </select>
+  <button onclick="ed.find()" title="Find">🔍</button>
+  <button id="wrapBtn" onclick="toggleWrap()" title="Word wrap">↩</button>
+</div>
+<div class="bar">
+  <button onclick="Fm.scratchSet(ed.get())">Copy all</button>
+  <button onclick="pasteScratch()">Paste</button>
+  <button onclick="Fm.openFile('fileLoaded')">Open…</button>
+  <button onclick="Fm.saveFile(fileName(), ed.get())">Save…</button>
+  <button onclick="Fm.shareFile(fileName(), ed.get())">Share</button>
+</div>
+<div class="bar" id="actions"></div>
+<input id="base" class="field" placeholder="Pretend this page lives at… (e.g. https://example.com/)">
+<div id="ed"></div>
+
+<script src="../shared/cm.js"></script>
+<script>
+  var meta = JSON.parse(Fm.meta() || "{}");
+  var ed = CM.create(document.getElementById('ed'), Fm.text(), CM.guessLang(meta.url, meta.mime), function () { dirty = true; });
+  var dirty = false, wrap = false;
+  document.getElementById('lang').value = CM.guessLang(meta.url, meta.mime);
+  document.getElementById('title').textContent = meta.title || meta.url || 'Untitled';
+  if (meta.mode === 'BLANK' || meta.mode === 'FILE') document.body.classList.add('blank');
+  document.getElementById('base').value = meta.url || '';
+
+  function toggleWrap() { wrap = !wrap; ed.setWrap(wrap); }
+  function fileName() {
+    var u = (meta.url || '').split('?')[0].split('#')[0], n = u.substring(u.lastIndexOf('/') + 1);
+    var ext = { html: 'html', css: 'css', js: 'js', php: 'php', sql: 'sql', json: 'json', xml: 'xml', text: 'txt' }[document.getElementById('lang').value];
+    if (!n || n.indexOf('.') < 0) n = (n || 'page') + '.' + ext;
+    return n;
+  }
+  // "Paste" inserts at the cursor, or replaces everything if nothing is there yet.
+  function pasteScratch() {
+    var t = Fm.scratchGet();
+    if (!t) { Fm.toastMsg('Scratchpad is empty'); return; }
+    if (!ed.get()) ed.set(t); else ed.insert(t);
+  }
+  function fileLoaded(name) {
+    ed.set(Fm.incoming());
+    document.getElementById('lang').value = CM.guessLang(name, ''); ed.setLang(CM.guessLang(name, ''));
+    document.getElementById('title').textContent = name;
+  }
+  function act(name) {
+    if (name === 'preview' || name === 'newtab') {
+      // blank pages: send the chosen base URL along as the first line marker
+      var base = document.getElementById('base').value.trim();
+      Fm.action(name, base ? ('<!--fm-base:' + base + '-->\n' + ed.get()) : ed.get());
+    } else Fm.action(name, ed.get());
+  }
+
+  var a = document.getElementById('actions'), lang = CM.guessLang(meta.url, meta.mime);
+  function btn(label, fn, cls) { var b = document.createElement('button'); b.textContent = label; b.onclick = fn; if (cls) b.className = cls; a.appendChild(b); }
+  if (meta.hasTab && meta.mode === 'SOURCE') {
+    btn('▶ Apply live', function () { act('live'); }, 'go');
+    if (meta.raw) {
+      btn('📌 Override', function () { act('override'); });
+      btn('Unpin', function () { act('unoverride'); });
+    }
+    btn('Preview in tab', function () { act('preview'); });
+  }
+  if (meta.mode === 'BLANK' || meta.mode === 'FILE') btn('▶ Preview', function () { act('newtab'); }, 'go');
+  if (lang === 'html' || lang === 'text') btn('→ Playground', function () { act('playground'); });
+  if (!a.children.length) a.style.display = 'none';
+
+  window.onAppBack = function () { Fm.update(ed.get()); return 'close'; };
+</script>
+</body>
+</html>

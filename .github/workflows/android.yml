@@ -1,0 +1,27 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build
+        run: ./gradlew --no-daemon assembleDebug
+      - name: Show resolved GeckoView version
+        if: always()
+        run: ./gradlew --no-daemon -q :app:dependencies --configuration debugRuntimeClasspath | grep -m1 geckoview || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmament-debug-apk
+          path: app/build/outputs/apk/debug/*.apk

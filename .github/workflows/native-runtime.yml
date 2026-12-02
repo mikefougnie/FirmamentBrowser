@@ -1,0 +1,22 @@
+name: Native runtime (PHP + MariaDB, experimental)
+
+# Phase 2. Run by hand from the Actions tab. Produces the jniLibs + assets that the
+# local dev server will use; it does not change the main APK build yet.
+on:
+  workflow_dispatch:
+
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y patchelf zip
+      - run: native/fetch-termux-runtime.sh build/native
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-runtime-arm64
+          path: build/native/jniLibs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-runtime-assets
+          path: build/native/assets
