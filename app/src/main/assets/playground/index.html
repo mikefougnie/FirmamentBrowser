@@ -15,14 +15,36 @@
   #previewWrap { flex: 1; min-height: 0; background: #fff; display: none; }
   #previewWrap.on { display: block; }
   #preview { width: 100%; height: 100%; border: 0; background: #fff; }
-  body.split #panes { flex: 1; }
-  body.split #previewWrap { display: block; flex: 1; border-top: 3px solid var(--accent); }
+  @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
+  .fa { font-family: FA; font-style: normal; font-weight: 900; font-size: 16px; line-height: 1; }
+  .seg { display: flex; flex: none; }
+  .seg button { border-radius: 0; margin: 0; min-width: 42px; }
+  .seg button:first-child { border-radius: 6px 0 0 6px; }
+  .seg button:last-child { border-radius: 0 6px 6px 0; }
+  .seg button + button { border-left-width: 0; }
+  .seg button.on, #conBtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  /* layouts: code only, split (drag the divider), view only */
+  body.l-code #previewWrap, body.l-code #divider { display: none; }
+  body.l-view #panes, body.l-view #divider { display: none !important; }
+  body.l-view #previewWrap, body.l-split #previewWrap { display: block; flex: 1; }
+  body.l-split #panes { flex: 0 0 var(--split, 50%); }
+  #divider { flex: none; height: 22px; display: none; align-items: center; justify-content: center; background: var(--panel2);
+             border-top: 2px solid var(--accent); border-bottom: 1px solid var(--border); touch-action: none; cursor: row-resize; color: var(--muted); user-select: none; }
+  body.l-split #divider { display: flex; }
+  #divider.drag { background: var(--accent); color: #fff; }
+  body.dragging #preview { pointer-events: none; }
   #console { max-height: 30vh; overflow: auto; font: 12px ui-monospace, monospace; background: var(--input); display: none; }
   #console.on { display: block; }
   #console div { padding: 3px 8px; border-bottom: 1px solid var(--line); white-space: pre-wrap; word-break: break-all; }
   #console .error { color: var(--negative); } #console .warn { color: var(--neutral); } #console .info { color: var(--accent); }
   #console table { border-collapse: collapse; margin: 4px 0; } #console td, #console th { border: 1px solid var(--border); padding: 2px 6px; white-space: nowrap; }
   #console th { background: var(--panel2); } #console .null { color: var(--muted); font-style: italic; }
+  .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; z-index: 5; }
+  .sheet.on { display: flex; align-items: flex-end; }
+  .sheet > div { background: var(--panel); width: 100%; max-height: 75vh; overflow: auto; padding: 6px 10px 14px; border-radius: 12px 12px 0 0; }
+  .sheet .row { display: flex; gap: 14px; align-items: center; padding: 13px 4px; border-bottom: 1px solid var(--border); }
+  .sheet .row .fa { width: 22px; text-align: center; color: var(--accent); }
+  .sheet .row span:nth-child(2) { flex: 1; } .sheet small { color: var(--muted); display: block; }
   #pens { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; }
   #pens.on { display: flex; align-items: flex-end; }
   #pens > div { background: var(--panel); width: 100%; max-height: 70vh; overflow: auto; padding: 10px; border-radius: 12px 12px 0 0; }
@@ -30,16 +52,14 @@
   #pens .row span { flex: 1; }
 </style>
 </head>
-<body class="split">
+<body class="l-split">
 <div class="bar">
   <button onclick="Fm.close()">✕</button>
-  <select id="mode" title="What you're working on" onchange="setMode(this.value)"><option value="html">HTML</option><option value="php">PHP + SQL</option><option value="project">Project</option></select>
-  <div class="tabs" id="tabs" style="display:flex;gap:6px">
-    <button data-p="html" class="on" id="tabMain">HTML</button><button data-p="css">CSS</button><button data-p="js">JS</button><button data-p="sql">SQL</button>
+  <select id="mode" style="flex:1;min-width:0;max-width:9em" title="What you're working on" onchange="setMode(this.value)"><option value="html">HTML</option><option value="php">PHP + SQL</option><option value="project">Project</option></select>
+  <div class="seg" id="layoutSeg">
+    <button class="fa" data-l="code" title="Code only" aria-label="Code only">&#xf121;</button><button class="fa on" data-l="split" style="transform:rotate(90deg)" title="Code and preview (drag the bar to resize)" aria-label="Split">&#xf0db;</button><button class="fa" data-l="view" title="Preview only" aria-label="Preview only">&#xe209;</button>
   </div>
-  <button onclick="showPreview()">👁</button>
-  <button onclick="toggleSplit()" title="Split view">⇅</button>
-  <button onclick="toggleConsole()" title="Console">⌨</button>
+  <button class="fa" id="conBtn" onclick="toggleConsole()" title="Console" aria-label="Console">&#xf120;</button>
   <button onclick="Fm.help('playground')" title="Help">?</button>
 </div>
 <div class="bar" id="projBar" style="display:none">
@@ -53,14 +73,10 @@
 </div>
 <div class="bar" id="penBar">
   <button class="go" onclick="runButton()" id="runBtn">▶ Run</button>
-  <label style="white-space:nowrap"><input type="checkbox" id="auto" checked> auto</label>
-  <button onclick="openPens()">Pens…</button>
-  <button onclick="savePen()">Save</button>
-  <button onclick="openInTab()">Open in tab</button>
-  <button onclick="Fm.scratchSet(combined())">Copy page</button>
-  <button onclick="importScratch()">Paste page</button>
-  <button onclick="importFiles()">Import files…</button>
-  <button onclick="mode === 'php' ? Fm.saveFile((penName||'pen')+'.php', eds.html.get()) : Fm.saveFile((penName||'pen')+'.html', combined())">Export…</button>
+  <div class="tabs" id="tabs" style="display:flex;gap:4px">
+    <button data-p="html" class="on" id="tabMain">HTML</button><button data-p="css">CSS</button><button data-p="js">JS</button><button data-p="sql">SQL</button>
+  </div>
+  <button class="fa" onclick="openMore()" title="More" aria-label="More" style="margin-left:auto">&#xf142;</button>
 </div>
 <div id="panes">
   <div class="pane on" id="p-html"></div>
@@ -69,8 +85,19 @@
   <div class="pane" id="p-sql"></div>
   <div class="pane" id="p-file"></div>
 </div>
+<div id="divider" title="Drag to resize · double-tap to reset"><span class="fa" style="font-size:14px">&#xf7a4;</span></div>
 <div id="previewWrap"><iframe id="preview" sandbox="allow-scripts allow-forms allow-modals allow-popups"></iframe></div>
 <div id="console"></div>
+<div id="more" class="sheet" onclick="if(event.target===this)closeMore()"><div>
+  <label class="row"><span class="fa">&#xf021;</span><span>Update the preview as you type</span><input type="checkbox" id="auto" checked></label>
+  <div class="row" onclick="closeMore();openPens()"><span class="fa">&#xf07c;</span><span>Pens… <small>your saved work, samples, Projects</small></span></div>
+  <div class="row" onclick="closeMore();savePen()"><span class="fa">&#xf0c7;</span><span>Save as pen</span></div>
+  <div class="row" onclick="closeMore();openInTab()"><span class="fa">&#xf35d;</span><span>Open in a browser tab</span></div>
+  <div class="row" onclick="closeMore();Fm.scratchSet(combined())"><span class="fa">&#xf0c5;</span><span>Copy page <small>to the scratchpad, any size</small></span></div>
+  <div class="row" onclick="closeMore();importScratch()"><span class="fa">&#xf0ea;</span><span>Paste page <small>split into HTML, CSS, JS</small></span></div>
+  <div class="row" onclick="closeMore();importFiles()"><span class="fa">&#xf56f;</span><span>Import files…</span></div>
+  <div class="row" onclick="closeMore();mode === 'php' ? Fm.saveFile((penName||'pen')+'.php', eds.html.get()) : Fm.saveFile((penName||'pen')+'.html', combined())"><span class="fa">&#xf56e;</span><span>Export…</span></div>
+</div></div>
 <div id="pens" onclick="if(event.target===this)this.classList.remove('on')"><div id="pensList"></div></div>
 
 <script src="../shared/cm.js"></script>
@@ -118,7 +145,11 @@
     if (!quiet && m === 'php' && from !== 'php' && (!eds.html.get().trim() || eds.html.get() === starter.html) && confirm('Load the working form sample (PHP + SQL + JS + CSS)?')) loadFormSample();
     else if (!quiet) run();
   }
-  function runButton() { if (activePane === 'sql') runSql(); else run(); }
+  function runButton() {
+    if (activePane === 'sql') { runSql(); return; }
+    if (layout === 'code') setLayout('split');   // show what Run produced
+    run();
+  }
 
   // async bridge calls
   var cbs = {}, seq = 0;
@@ -129,6 +160,7 @@
     var c = document.getElementById('console'), d = document.createElement('div');
     d.className = level; if (typeof nodeOrText === 'string') d.textContent = nodeOrText; else d.appendChild(nodeOrText);
     c.appendChild(d); c.scrollTop = c.scrollHeight; c.classList.add('on');
+    var cb = document.getElementById('conBtn'); if (cb) cb.classList.add('on');
   }
   function runSql() {
     var text = eds.sql.get().trim(); if (!text) return;
@@ -258,15 +290,52 @@
       b.classList.add('on'); document.getElementById('p-' + b.dataset.p).classList.add('on');
       activePane = b.dataset.p;
       document.getElementById('runBtn').textContent = activePane === 'sql' ? '▶ Run SQL' : '▶ Run';
-      document.getElementById('panes').style.display = ''; document.getElementById('previewWrap').classList.remove('on');
+      if (layout === 'view') setLayout('code');
     };
   });
-  function showPreview() {
-    if (document.body.classList.contains('split')) return;
-    document.getElementById('panes').style.display = 'none'; document.getElementById('previewWrap').classList.add('on');
+  // ---------------- layout: code / split / view, with a draggable divider ----------------
+  var layout = 'split';
+  function setLayout(l) {
+    layout = l;
+    document.body.classList.remove('l-code', 'l-split', 'l-view');
+    document.body.classList.add('l-' + l);
+    document.querySelectorAll('#layoutSeg button').forEach(function (x) { x.classList.toggle('on', x.dataset.l === l); });
+    try { localStorage.setItem('fm.pg.layout', l); } catch (e) {}
   }
-  function toggleSplit() { document.body.classList.toggle('split'); document.getElementById('panes').style.display = ''; }
-  function toggleConsole() { document.getElementById('console').classList.toggle('on'); }
+  document.querySelectorAll('#layoutSeg button').forEach(function (b) { b.onclick = function () { setLayout(b.dataset.l); }; });
+  function showPreview() { setLayout('view'); }
+  function toggleSplit() { setLayout(layout === 'split' ? 'code' : 'split'); }
+  function setSplit(pct) {
+    pct = Math.max(12, Math.min(88, pct));
+    document.body.style.setProperty('--split', pct + '%');
+    try { localStorage.setItem('fm.pg.split', String(pct)); } catch (e) {}
+  }
+  (function () {
+    var d = document.getElementById('divider'), panes = document.getElementById('panes'), lastTap = 0;
+    d.addEventListener('pointerdown', function (e) {
+      e.preventDefault(); d.setPointerCapture(e.pointerId);
+      d.classList.add('drag'); document.body.classList.add('dragging');
+      var now = Date.now(); if (now - lastTap < 300) setSplit(50); lastTap = now;
+    });
+    d.addEventListener('pointermove', function (e) {
+      if (!d.classList.contains('drag')) return;
+      var top = panes.getBoundingClientRect().top;
+      var room = document.getElementById('previewWrap').getBoundingClientRect().bottom - top - d.offsetHeight;
+      if (room > 0) setSplit((e.clientY - top - d.offsetHeight / 2) / room * 100);
+    });
+    function end() { d.classList.remove('drag'); document.body.classList.remove('dragging'); }
+    d.addEventListener('pointerup', end); d.addEventListener('pointercancel', end);
+    try {
+      var sp = parseFloat(localStorage.getItem('fm.pg.split')); if (sp) setSplit(sp);
+      var sl = localStorage.getItem('fm.pg.layout'); if (sl) setLayout(sl);
+    } catch (e) {}
+  })();
+  function openMore() { document.getElementById('more').classList.add('on'); }
+  function closeMore() { document.getElementById('more').classList.remove('on'); }
+  function toggleConsole() {
+    var on = document.getElementById('console').classList.toggle('on');
+    document.getElementById('conBtn').classList.toggle('on', on);
+  }
 
   // Console messages from inside the preview come back by postMessage.
   var consoleHook = '<script>(function(){function send(l,a){try{parent.postMessage({__fm:1,level:l,msg:Array.prototype.map.call(a,function(x){try{return typeof x==="object"?JSON.stringify(x):String(x)}catch(e){return String(x)}}).join(" ")},"*")}catch(e){}}' +
