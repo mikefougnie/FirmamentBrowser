@@ -382,7 +382,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         notice("Creating ${template}… (files, database, tables)")
         kotlin.concurrent.thread {
             try {
-                val name = DevServer.freeName(template)
+                val name = DevServer.freeName(if (template == "form") "sample-form" else template)
                 DevServer.createFromTemplate(name, template)
                 DevServer.start(name)
                 runOnUiThread {
@@ -473,7 +473,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             MenuCategory("\uf233", "Local Server", listOf(
                 MenuEntry("Projects", icon = "\uf07c") { start(ProjectsActivity::class.java) },
                 MenuEntry("New from template", icon = "\uf5fd", choices = {
-                    DevServer.TEMPLATES.map { (id, label) -> MenuChoice(label, icon = "\uf086") { newFromTemplate(id) } }
+                    DevServer.TEMPLATES.map { (id, label) -> MenuChoice(label, icon = if (id == "forum") "\uf086" else "\uf044") { newFromTemplate(id) } }
                 }),
                 MenuEntry("Server", icon = "\uf011", value = {
                     if (DevServer.webRunning || DevServer.dbRunning) "● running" + (DevServer.activeProject?.let { " · $it" } ?: "") else "○ stopped"

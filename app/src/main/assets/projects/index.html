@@ -56,7 +56,8 @@
     <h2>Sites</h2>
     <div id="projects"></div>
     <div class="btns">
-      <button class="go" onclick="fromTemplate()">+ New from template…</button>
+      <button class="go" onclick="newSample()">+ New sample (simple form)</button>
+      <button onclick="fromTemplate()">+ New from template…</button>
       <button onclick="newProject()">+ New empty project</button>
       <button onclick="importZip()">New from .zip…</button>
       <button onclick="importFolder()">New from folder…</button>
@@ -176,7 +177,7 @@
     document.getElementById('port').textContent = st.dbPort;
     var box = document.getElementById('projects'); box.innerHTML = '';
     var list = JSON.parse(Fm.list());
-    if (!list.length) box.appendChild(el('div', { className: 's' }, 'No projects yet. Create one or import a site .zip.'));
+    if (!list.length) box.appendChild(el('div', { className: 's' }, 'No projects yet. Start with the sample (a simple form using PHP, SQL, JavaScript and CSS), or import a site.'));
     list.forEach(function (p) {
       var c = el('div', { className: 'card' });
       c.appendChild(el('div', { className: 't' }, (st.project === p.name && st.web ? '● ' : '') + p.name));
@@ -192,6 +193,11 @@
     if (st.db && !refresh.dbLoaded) { refresh.dbLoaded = true; loadDbs(); }
   }
 
+  // The sample: one page using PHP, SQL, JavaScript and CSS together.
+  function newSample() {
+    var name = prompt('Project name', 'sample-form'); if (name === null) return;
+    call('createFromTemplate', [name, 'form'], function (m) { Fm.toastMsg(m + ' · tap Open site', true); });
+  }
   function fromTemplate() {
     var t = JSON.parse(Fm.templates()), ids = Object.keys(t);
     var pick = ids.length === 1 ? ids[0] : null;

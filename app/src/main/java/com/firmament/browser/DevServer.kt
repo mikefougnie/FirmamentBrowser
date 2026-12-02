@@ -375,6 +375,7 @@ object DevServer {
 
     /** Built-in starter projects (assets/templates/<id>/). */
     val TEMPLATES = linkedMapOf(
+        "form" to "Simple form · PHP + SQL + JS + CSS (the sample)",
         "forum" to "Learning forum · PHP + MySQL (accounts, posts, comments, profiles)",
     )
 

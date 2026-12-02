@@ -1,0 +1,31 @@
+/* ============================================================
+   style.css: how the page looks. Try changing --accent!
+   ============================================================ */
+:root {
+  --bg: #f4f5f7; --card: #ffffff; --text: #232629; --muted: #6b7680;
+  --accent: #3daee9; --line: #dde1e4; --error: #da4453; --ok: #27ae60;
+}
+@media (prefers-color-scheme: dark) {              /* follows the phone's dark mode */
+  :root { --bg: #1b1e20; --card: #232629; --text: #eceff1; --muted: #a1a9b1; --line: #3a3f44; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+main { max-width: 640px; margin: 0 auto; padding: 20px 16px 40px; }
+h1 { margin-bottom: 4px; }
+.muted { color: var(--muted); font-size: .9em; }
+form, .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin: 16px 0; }
+label { display: block; margin-bottom: 14px; font-weight: 600; }
+input, textarea {
+  display: block; width: 100%; margin-top: 6px; padding: 10px; font: inherit; font-weight: normal;
+  color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+}
+input:focus, textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
+.invalid { border-color: var(--error); }
+.error { display: block; color: var(--error); font-weight: normal; min-height: 1em; }
+.counter { display: block; text-align: right; color: var(--muted); font-weight: normal; }
+.counter.near-limit { color: var(--error); }
+button { padding: 10px 22px; font: inherit; font-weight: 600; color: #fff; background: var(--accent); border: 0; border-radius: 8px; cursor: pointer; }
+button:hover { filter: brightness(1.1); }
+.notice { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); padding: 10px 14px; border-radius: 8px; }
+.card strong { margin-right: 8px; }
+.card p { margin: 6px 0 0; }
