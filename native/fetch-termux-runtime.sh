@@ -32,7 +32,7 @@ for line in open(idx, encoding="utf-8"):
         k, v = line.split(":", 1); cur[k] = v.strip()
 if "Package" in cur: pk[cur["Package"]] = cur
 seen, todo = set(), list(roots)
-skip = {"libandroid-support", "termux-tools", "dash", "bash", "coreutils"}
+skip = {"termux-tools", "dash", "bash", "coreutils", "termux-keyring", "termux-licenses"}
 while todo:
     n = todo.pop()
     if n in seen or n in skip or n not in pk: continue
@@ -41,6 +41,7 @@ while todo:
         d = d.split("|")[0].strip().split(" ")[0]
         if d: todo.append(d)
 for n in sorted(seen): print(pk[n]["Filename"])
+print(" ".join(sorted(seen)), file=sys.stderr)
 PY
 
 while read -r f; do

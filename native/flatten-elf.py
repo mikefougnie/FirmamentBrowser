@@ -42,10 +42,21 @@ for root, dirs, fs in os.walk(libdir):
         soname = pe("--print-soname", p) or name
         stem = re.sub(r"\.so.*$", "", name[3:] if name.startswith("lib") else name)
         if rel == "php": stem = "phpext_" + stem                      # PHP shared extensions
-        elif rel.startswith("mariadb") or rel.startswith("mysql"): stem = "mdbplugin_" + stem
+        elif rel.startswith("mariadb") or rel.startswith("mysql"):
+            if re.search(r"test|example|qa_|mypluglib|mroonga|spider|sphinx|handlersocket|debug|plugin_name|mini|adt_null|auth_0x0100", name): continue
+            stem = "mdbplugin_" + stem
         n = flat(stem)
         soname_map[soname] = n; soname_map[name] = n
         files.append((p, n, "lib", rel))
+
+# 1b) symlinked names (libfoo.so -> libfoo.so.1.2) resolve to the same flat file
+for root, dirs, fs in os.walk(libdir):
+    for name in fs:
+        p = os.path.join(root, name)
+        if os.path.islink(p) and ".so" in name:
+            target = os.path.realpath(p)
+            for src, n, kind, rel in files:
+                if os.path.realpath(src) == target: soname_map.setdefault(name, n)
 
 # 2) executables
 exes = {}
@@ -74,6 +85,7 @@ manifest = {
     "phpExtensions": sorted(n for _, n, k, rel in files if rel == "php"),
     "mariadbPlugins": sorted(n for _, n, k, rel in files if rel.startswith(("mariadb", "mysql"))),
     "unresolved": unresolved,
+    "pluginNames": {n: src.rsplit("/", 1)[-1] for src, n, k, rel in files if rel.startswith(("mariadb", "mysql"))},
 }
 json.dump(manifest, open(os.path.join(assets, "runtime-manifest.json"), "w"), indent=1)
 print(json.dumps({k: (v if k != "unresolved" else list(v)) for k, v in manifest.items()}, indent=1))
