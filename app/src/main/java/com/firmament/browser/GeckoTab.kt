@@ -43,7 +43,13 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         }
         gs.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onProgressChange(session: GeckoSession, p: Int) { progress = p; changed() }
-            override fun onPageStart(session: GeckoSession, u: String) { url = u; changed() }
+            override fun onPageStart(session: GeckoSession, u: String) {
+                if (Favicons.origin(u) != Favicons.origin(url)) {
+                    icon = Favicons.cached(u)
+                    if (icon == null) Favicons.load(u, userAgent) { b -> activity.runOnUiThread { if (Favicons.origin(url) == Favicons.origin(u)) { icon = b; changed() } } }
+                }
+                url = u; changed()
+            }
             override fun onPageStop(session: GeckoSession, success: Boolean) { changed() }
         }
         gs.open(runtime(host.activity))
@@ -89,7 +95,7 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
 
     override fun applySettings() {
         val ff = GeckoBuild.MOZILLA_VERSION.substringBefore('.').toIntOrNull() ?: 140
-        gs.settings.userAgentOverride = personality.userAgent(0, ff)
+        gs.settings.userAgentOverride = personality.userAgent(activity, 0, ff)
         gs.settings.userAgentMode = if (personality.isDesktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
                                     else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
         pushConfig()

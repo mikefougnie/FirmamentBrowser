@@ -40,7 +40,6 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
 
     private var startScript: ScriptHandler? = null
     private var restoreCacheAfterLoad = false
-    private var defaultUaMeta: UserAgentMetadata? = null // captured in init, after setProfile
 
     /** Precise mode (experimental CDP): raw source capture, engine-level screen emulation, live CSS, overrides. */
     var precise = false
@@ -74,19 +73,19 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             javaScriptCanOpenWindowsAutomatically = true
         }
         cookieManager().setAcceptThirdPartyCookies(web, true)
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA))
-            defaultUaMeta = WebSettingsCompat.getUserAgentMetadata(web.settings)
 
         web.addJavascriptInterface(PickerBridge(), "FirmamentPicker")
 
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(v: WebView, u: String, favicon: Bitmap?) {
+                if (Favicons.origin(u) != Favicons.origin(url)) icon = favicon ?: Favicons.cached(u)
                 url = u; progress = 0; changed()
                 if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
                     v.evaluateJavascript(screen.pageScript(id, scrolled), null) // late fallback for very old WebView
             }
             override fun onPageFinished(v: WebView, u: String) {
                 url = u; title = v.title ?: u; progress = 100; changed()
+                if (icon == null) Favicons.load(u, userAgent) { b -> activity.runOnUiThread { if (Favicons.origin(url) == Favicons.origin(u)) { icon = b; changed() } } }
                 if (restoreCacheAfterLoad) { v.settings.cacheMode = WebSettings.LOAD_DEFAULT; restoreCacheAfterLoad = false }
                 if (precise && cdp?.connected != true) startCdp()
             }
@@ -108,6 +107,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         web.webChromeClient = object : WebChromeClient() {
             override fun onReceivedTitle(v: WebView, t: String?) { title = t ?: title; changed() }
             override fun onProgressChanged(v: WebView, p: Int) { progress = p; changed() }
+            override fun onReceivedIcon(v: WebView, b: Bitmap) { icon = b; Favicons.remember(url, b); changed() }
 
             override fun onCreateWindow(v: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
                 val popup = host.openPopup(this@BlinkTab)
@@ -181,18 +181,20 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     override fun applySettings() {
         val chrome = chromeMajor(activity)
         // 1) User agent
-        web.settings.userAgentString = personality.userAgent(chrome, 0) // null = engine default
+        web.settings.userAgentString = personality.userAgent(activity, chrome, 0)
         // 2) Client hints (Sec-CH-UA, navigator.userAgentData)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
-            val meta = if (!personality.isDesktop) defaultUaMeta else UserAgentMetadata.Builder()
+            val (plat, platVer, mobile) = personality.platform
+            val meta = UserAgentMetadata.Builder()
                 .setBrandVersionList(personality.brands(chrome).map { (b, v) ->
                     UserAgentMetadata.BrandVersion.Builder().setBrand(b).setMajorVersion("$v")
                         .setFullVersion("$v.0.0.0").build() })
                 .setFullVersion("$chrome.0.0.0")
-                .setPlatform("Windows").setPlatformVersion("15.0.0")
-                .setArchitecture("x86").setBitness(64).setModel("").setMobile(false)
+                .setPlatform(plat).setPlatformVersion(platVer)
+                .setArchitecture(if (mobile) "arm" else "x86").setBitness(64)
+                .setModel(if (personality == Personality.PHONE) android.os.Build.MODEL else "").setMobile(mobile)
                 .build()
-            if (meta != null) WebSettingsCompat.setUserAgentMetadata(web.settings, meta)
+            WebSettingsCompat.setUserAgentMetadata(web.settings, meta)
         }
         // 3) Scaled vs scrolled
         web.settings.loadWithOverviewMode = !scrolled || screen == FakeScreen.OFF

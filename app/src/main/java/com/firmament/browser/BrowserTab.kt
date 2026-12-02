@@ -50,6 +50,8 @@ abstract class BrowserTab(val host: TabHost, val id: String, val session: String
     var title: String = "New tab"; protected set
     var url: String = ""; protected set
     var progress: Int = 100; protected set
+    /** The page's icon (favicon), null until known. */
+    var icon: android.graphics.Bitmap? = null; protected set
 
     var personality: Personality = Personality.PHONE
     var screen: FakeScreen = FakeScreen.OFF

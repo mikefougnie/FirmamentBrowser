@@ -11,11 +11,15 @@ android {
         applicationId = "com.firmament.browser"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "0.7.3"
+        versionCode = 17
+        versionName = "0.8.0"
         // Modern phones are arm64. Dropping other CPU types cuts GeckoView's size by ~3/4.
         ndk { abiFilters += listOf("arm64-v8a") }
+        // "Buy me a coffee" links (gradle.properties); blank both to hide the feature.
+        buildConfigField("String", "SUPPORT_PAYPAL", "\"${project.findProperty("SUPPORT_PAYPAL") ?: ""}\"")
+        buildConfigField("String", "SUPPORT_VENMO", "\"${project.findProperty("SUPPORT_VENMO") ?: ""}\"")
     }
+    buildFeatures { buildConfig = true }
     // One fixed key for every build, so new versions install over old ones.
     // CI uses your private key when the FIRMAMENT_KEYSTORE secrets are set (see signing/README.md).
     signingConfigs {

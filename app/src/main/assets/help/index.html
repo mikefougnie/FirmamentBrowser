@@ -59,6 +59,7 @@
 
 <section id="tabs" data-title="Tabs and separate logins">
 <h2>Tabs and separate logins</h2>
+<p>Each tab shows the site's icon before its title (a globe until the icon arrives).</p>
 <p>Each tab belongs to a <b>login session</b>, shown as <code>[1]</code>, <code>[2]</code>… on the tab. Tabs in the same session share cookies, so they're logged in as the same person. Tabs in different sessions are completely separate browsers, so you can be logged into two accounts on the same site side by side.</p>
 <ul>
   <li><code>+</code>: a new tab in the current tab's session.</li>
@@ -77,8 +78,11 @@
 <tr><th>Choice</th><th>Engine</th><th>What sites see</th></tr>
 <tr><td>Chrome / Edge / Brave / Vivaldi</td><td>Blink (Chromium)</td><td>That browser on Windows</td></tr>
 <tr><td>Firefox</td><td>Gecko</td><td>Firefox on Windows</td></tr>
-<tr><td>Phone default</td><td>Blink or Gecko</td><td>A normal Android phone</td></tr>
+<tr><td>Safari (Mac / iPhone)</td><td>Blink (Chromium)</td><td>Safari's name only; the page still renders with Blink</td></tr>
+<tr><td>Firmament (phone)</td><td>Blink or Gecko</td><td>Firmament on an Android phone (the default)</td></tr>
 </table>
+<p>By default Firmament names itself: its user agent ends in <code>Firmament/<i>version</i></code>, and on Blink <code>navigator.userAgentData</code> lists the brand <code>Firmament</code>. The other identities copy the real browsers exactly.</p>
+<p><b>Edge and WebKit:</b> Edge is built on Chromium, so the Edge identity is the real Edge engine in practice. Safari's WebKit isn't available on Android (Apple only ships it on its own devices), so the Safari identities change only what sites are told. That's useful for sites that serve different pages to Safari, but use a real Mac or iPhone to check Safari's own rendering.</p>
 <p>Chrome, Edge, Brave and Vivaldi all use the same engine (Blink); only the identity changes. Firefox is a genuinely different engine, good for checking that a site works in both.</p>
 <p>Switching engine keeps the tab's address but not its logins: each engine keeps its own cookies.</p>
 <p><b>⋮ › Browse › Open in installed browser</b> hands the page to a real browser on your phone.</p>
@@ -381,6 +385,7 @@
 <ul>
   <li><b>Theme:</b> <em>System default</em> uses Breeze Dark when your phone is in dark mode and Breeze Light otherwise. You can also pick one permanently. Every screen follows it.</li>
   <li><b>Home page:</b> Startpage by default. Choose another, type any address, or use the current tab's page.</li>
+  <li><b>Buy me a coffee</b> (⋮ › Settings &amp; Help): Firmament is free with no ads. If it helps you, PayPal and Venmo links are there; a reminder appears at most once a week, with "Don't ask again".</li>
   <li><b>Search engine:</b> what you type in the address bar that isn't an address. Startpage by default (private Google results). DuckDuckGo, Brave Search, Google, Bing, Ecosia, or a custom address with <code>%s</code> where your words go.</li>
 </ul>
 <h3>Display extras</h3>

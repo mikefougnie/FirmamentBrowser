@@ -68,6 +68,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         TextStore.init(this)
         DevServer.init(this)
         setContentView(buildUi())
+        if (savedInstanceState == null) window.decorView.postDelayed({ Support.maybeAsk(this) }, 3500)
         Breeze.systemBars(this)
         onBackPressedDispatcher.addCallback(this) {
             when {
@@ -275,6 +276,14 @@ class MainActivity : AppCompatActivity(), TabHost {
             val badge = (if (t.engine == Engine.GECKO) "🦊 " else "") +
                 (if (t.screen != FakeScreen.OFF) "🖥 " else "") +
                 (if (McpServer.controlledTabId == t.id) "🤖 " else "") + "[${t.session}] "
+            // Page icon in the usual spot, before the title; a globe until the site's icon arrives.
+            val ic = t.icon
+            if (ic != null) chip.addView(android.widget.ImageView(this).apply {
+                setImageBitmap(ic); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            }, LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(6) })
+            else chip.addView(TextView(this).apply {
+                text = "\uf0ac"; typeface = Fa.font(this@MainActivity); textSize = 12f; setTextColor(pal.muted)
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(6) })
             chip.addView(TextView(this).apply {
                 text = badge + t.title; setTextColor(if (i == current) pal.text else pal.muted); textSize = 12f
                 maxWidth = dp(150); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
@@ -634,6 +643,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             )),
             MenuCategory("\uf013", "Settings & Help", listOf(
                 MenuEntry("Help & guide", icon = "\uf059") { start(HelpActivity::class.java) },
+            ) + (if (Support.links().isNotEmpty()) listOf(MenuEntry("Buy me a coffee", icon = "\uf7b6") { Support.show(this, fromMenu = true) }) else emptyList()) + listOf(
                 MenuEntry("Theme", icon = "\uf042", value = { mapOf("system" to "System", "dark" to "Breeze Dark", "light" to "Breeze Light")[Settings.theme(this)] }, choices = {
                     listOf("system" to "System default", "dark" to "Breeze Dark", "light" to "Breeze Light").map { (k, l) ->
                         MenuChoice(l, Settings.theme(this) == k) { Settings.setTheme(this, k); applyTheme() }
