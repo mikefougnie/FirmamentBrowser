@@ -3,8 +3,12 @@ name: Build APK
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: write   # lets tagged builds publish a Release
 
 jobs:
   build:
@@ -40,3 +44,13 @@ jobs:
         with:
           name: firmament-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+      # Tag a commit (e.g. v0.1.1) to publish a Release with a direct APK download link.
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk "Firmament-${GITHUB_REF_NAME}.apk"
+          gh release create "$GITHUB_REF_NAME" "Firmament-${GITHUB_REF_NAME}.apk" \
+            --title "Firmament $GITHUB_REF_NAME" --prerelease \
+            --notes "Test build for arm64 Android phones. Download the APK on your phone and open it (allow installs from your browser). Not yet tested on a device; please report problems."
