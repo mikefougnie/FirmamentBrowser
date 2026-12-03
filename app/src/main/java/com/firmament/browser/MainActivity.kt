@@ -557,7 +557,15 @@ class MainActivity : AppCompatActivity(), TabHost {
             tabRow.addView(chip, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginEnd = dp(2) })
             if (active) curChip = chip
         }
-        tabRow.post { curChip?.let { tabScroll.requestChildFocus(tabRow, it) } }
+        // Bring the open tab into view, if it's still there when this runs (the strip may have been
+        // redrawn in the meantime, which crashed with "must be a descendant of this view").
+        val chipNow = curChip
+        tabRow.post {
+            val c = chipNow ?: return@post
+            if (c.parent !== tabRow || tabRow.parent !== tabScroll) return@post
+            val l = c.left; val r = c.right; val sx = tabScroll.scrollX; val w = tabScroll.width
+            if (l < sx) tabScroll.smoothScrollTo(l, 0) else if (r > sx + w) tabScroll.smoothScrollTo(r - w, 0)
+        }
     }
 
     /** A group's drop-down: its tabs (tap to open, ✕ to close), then what you can do with the group. */
