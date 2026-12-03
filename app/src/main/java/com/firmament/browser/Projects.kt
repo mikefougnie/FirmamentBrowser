@@ -83,10 +83,18 @@ open class ProjectsActivity : WebToolActivity() {
             .put("project", DevServer.activeProject ?: "").put("url", "http://127.0.0.1:${DevServer.WEB_PORT}/")
             .put("dbPort", DevServer.DB_PORT).put("socket", DevServer.socket.absolutePath).toString()
 
+        /** The database each site's config names ("" = none), found once per session. */
+        private val configDb = HashMap<String, String>()
         @JavascriptInterface fun list(): String {
             val a = JSONArray()
+            val dbs by lazy { if (DevServer.dbRunning) runCatching { DevServer.databases() }.getOrDefault(emptyList()) else emptyList() }
             DevServer.projects().forEach { p ->
                 val s = DevServer.settings(p)
+                // No database linked yet (it came in some other way)? Use the one the site's config names, if it exists.
+                if (s.optString("database").isBlank()) {
+                    val named = configDb.getOrPut(p) { runCatching { DbConfig.databaseName(DbConfig.detect(DevServer.projectDir(p))) ?: "" }.getOrDefault("") }
+                    if (named.isNotEmpty() && named in dbs) { s.put("database", named); DevServer.saveSettings(p, s) }
+                }
                 a.put(JSONObject().put("name", p).put("database", s.optString("database"))
                     .put("docroot", DevServer.docRoot(p).relativeTo(DevServer.projectDir(p)).path))
             }
