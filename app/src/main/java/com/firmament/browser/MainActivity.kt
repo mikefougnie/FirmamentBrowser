@@ -41,6 +41,10 @@ class MainActivity : AppCompatActivity(), TabHost {
     private var nextSession = 1
     private val home get() = Settings.home(this)
     private lateinit var menuBtn: View
+    private val stripFill = android.graphics.drawable.ColorDrawable(0)
+    private val statusFill = android.graphics.drawable.ColorDrawable(0)
+    private val newTabBtns = mutableListOf<LinearLayout>()
+    private var shownStripColor = 0
     private val pal get() = Breeze.pal(this)
 
     private lateinit var tabRow: LinearLayout
@@ -75,7 +79,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         Passwords.offerToSave = getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("offerPasswords", true)
         setContentView(buildUi())
         if (savedInstanceState == null) window.decorView.postDelayed({ Support.maybeAsk(this) }, 3500)
-        Breeze.systemBars(this)
+        Breeze.systemBars(this); shownStripColor = 0; applyStripColor()
         onBackPressedDispatcher.addCallback(this) {
             when {
                 findBar.visibility == View.VISIBLE -> hideFind()
@@ -109,7 +113,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val cur = current; val findOpen = ::findBar.isInitialized && findBar.visibility == View.VISIBLE
         (frame.getChildAt(0)?.parent as? android.view.ViewGroup)?.removeAllViews()
         setContentView(buildUi())
-        Breeze.systemBars(this)
+        Breeze.systemBars(this); shownStripColor = 0; applyStripColor()
         current = -1
         if (tabs.isNotEmpty()) switchTo(cur.coerceIn(0, tabs.lastIndex))
         if (findOpen) showFind()
@@ -126,6 +130,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private fun buildUi(): View {
         val p = pal
+        newTabBtns.clear(); shownStripColor = 0
         val outer = FrameLayout(this).apply { setBackgroundColor(p.window) }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(p.window) }
         outer.addView(root, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -135,7 +140,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val strip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             background = android.graphics.drawable.LayerDrawable(arrayOf(
-                android.graphics.drawable.ColorDrawable(p.border), android.graphics.drawable.ColorDrawable(p.alt)))
+                android.graphics.drawable.ColorDrawable(p.border), stripFill.apply { color = stripColor() }))
                 .apply { setLayerInset(1, 0, 0, 0, dp(1)) }
             setPadding(dp(4), dp(4), dp(2), 0)
         }
@@ -204,7 +209,12 @@ class MainActivity : AppCompatActivity(), TabHost {
         bar.addView(smallButton("\uf0e8") { openPlayground(null) }.apply {
             typeface = Fa.font(this@MainActivity); textSize = 15f; setTextColor(pal.accent); contentDescription = "Full Stack Sandbox"
         })
-        menuBtn = smallButton("⋮") { if (tabs.isNotEmpty()) DropdownMenu.show(this, menuBtn, menu()) }
+        // Menu button: the Firmament "F" with its orbit, like the app icon.
+        menuBtn = android.widget.ImageView(this).apply {
+            setImageDrawable(FLogoDrawable(p.text, p.accent)); setPadding(dp(8), dp(9), dp(10), dp(9))
+            contentDescription = "Menu"; setOnClickListener { if (tabs.isNotEmpty()) DropdownMenu.show(this@MainActivity, menuBtn, menu()) }
+            layoutParams = LinearLayout.LayoutParams(dp(46), MATCH_PARENT)
+        }
         bar.addView(menuBtn)
         root.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(46)).apply { topMargin = dp(2) })
 
@@ -235,7 +245,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         // Status-bar strip in the tab bar's colour (tabs + status bar read as one band; the open
         // tab and the address bar as another). The rest stays the page/toolbar colour.
         val bg = android.graphics.drawable.LayerDrawable(arrayOf(
-            android.graphics.drawable.ColorDrawable(p.alt), android.graphics.drawable.ColorDrawable(p.window)))
+            statusFill.apply { color = stripColor() }, android.graphics.drawable.ColorDrawable(p.window)))
         outer.background = bg
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(outer) { v, insets ->
             val b = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.ime() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
@@ -266,7 +276,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val p = pal; val r = dp(6).toFloat()
         val top = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
         val edge = android.graphics.drawable.GradientDrawable().apply { setColor(p.border); cornerRadii = top }
-        val fill = android.graphics.drawable.GradientDrawable().apply { setColor(if (open) p.window else p.alt); cornerRadii = top }
+        val fill = android.graphics.drawable.GradientDrawable().apply { setColor(if (open) p.window else stripColor()); cornerRadii = top }
         return android.graphics.drawable.LayerDrawable(arrayOf(edge, fill)).apply {
             if (open) setLayerInset(1, dp(1), dp(1), dp(1), 0)
             else { setLayerInset(0, 0, 0, 0, dp(1)); setLayerInset(1, dp(1), dp(1), dp(1), dp(1)) }
@@ -274,14 +284,15 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     /** "+" and a user-lock icon in a tab shape; [crossed] draws a slash over the lock (logged out). */
-    private fun newTabButton(crossed: Boolean, label: String, onClick: () -> Unit) = LinearLayout(this).apply {
+    private fun newTabButton(crossed: Boolean, label: String, onClick: () -> Unit): LinearLayout = LinearLayout(this).apply {
+        tag = crossed to (label to onClick); newTabBtns += this
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
         setPadding(dp(9), 0, dp(9), 0); background = tabBackground(false); contentDescription = label
         val fa = Fa.font(this@MainActivity)
-        addView(TextView(this@MainActivity).apply { text = "\uf067"; typeface = fa; textSize = 10f; setTextColor(pal.accent) })
+        addView(TextView(this@MainActivity).apply { text = "\uf067"; typeface = fa; textSize = 10f; setTextColor(if (tabBarMode() == "theme") pal.accent else onStrip(false)) })
         addView(TextView(this@MainActivity).apply {
-            text = "\uf502"; typeface = fa; textSize = 14f; setTextColor(pal.text); setPadding(dp(4), 0, dp(2), 0)
-            if (crossed) foreground = SlashDrawable(pal.text, pal.alt, dp(2).toFloat())
+            text = "\uf502"; typeface = fa; textSize = 14f; setTextColor(onStrip(false)); setPadding(dp(4), 0, dp(2), 0)
+            if (crossed) foreground = SlashDrawable(onStrip(false), stripColor(), dp(2).toFloat())
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         setOnClickListener { onClick() }
         setOnLongClickListener { toast(label); true }
@@ -324,7 +335,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 text = "\uf0ac"; typeface = Fa.font(this@MainActivity); textSize = 12f; setTextColor(pal.muted)
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(6) })
             chip.addView(TextView(this).apply {
-                text = badge + t.title; setTextColor(if (i == current) pal.text else pal.muted); textSize = 12f
+                text = badge + t.title; setTextColor(if (i == current) pal.text else onStrip(true)); textSize = 12f
                 maxWidth = dp(150); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
             })
             chip.addView(TextView(this).apply {
@@ -546,7 +557,51 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private val visitedKey = HashMap<String, String>()
 
+    // ---------------- Tab bar colour (like Vivaldi) ----------------
+    private fun tabBarMode(): String = getSharedPreferences("prefs", MODE_PRIVATE).getString("tabBar", "theme") ?: "theme"
+    private fun setTabBarMode(m: String) { getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("tabBar", m).apply(); rebuildStrip() }
+    private val TAB_COLORS = linkedMapOf("Blue" to "#1d6fa5", "Purple" to "#6c3483", "Green" to "#1e7a4a", "Red" to "#a93226",
+        "Orange" to "#c0611a", "Teal" to "#117a7a", "Graphite" to "#3b4045", "Paper" to "#e8e6e1")
+
+    /** The colour of the status bar strip, tab bar and the tabs that aren't open. */
+    private fun stripColor(): Int = when (val m = tabBarMode()) {
+        "theme" -> pal.alt
+        "accent" -> darken(pal.accent, 0.82f)
+        "page" -> tab()?.themeColor ?: pal.alt
+        else -> runCatching { android.graphics.Color.parseColor(m) }.getOrDefault(pal.alt)
+    }
+    private fun darken(c: Int, f: Float) = android.graphics.Color.rgb((android.graphics.Color.red(c) * f).toInt(), (android.graphics.Color.green(c) * f).toInt(), (android.graphics.Color.blue(c) * f).toInt())
+    private fun isLight(c: Int) = androidx.core.graphics.ColorUtils.calculateLuminance(c) > 0.45
+    /** Text/icon colour that reads on the strip; [muted] for tabs that aren't open. */
+    private fun onStrip(muted: Boolean): Int {
+        if (tabBarMode() == "theme") return if (muted) pal.muted else pal.text
+        val base = if (isLight(stripColor())) 0xFF1B1E20.toInt() else 0xFFF5F7F8.toInt()
+        return if (muted) androidx.core.graphics.ColorUtils.setAlphaComponent(base, 0xB8) else base
+    }
+    /** Repaint the strip when the colour changes (tab switch, page colour, setting). */
+    private fun applyStripColor() {
+        if (!::tabRow.isInitialized) return
+        val c = stripColor()
+        if (c == shownStripColor) return
+        rebuildStrip()
+    }
+    private fun rebuildStrip() {
+        if (!::tabRow.isInitialized) return
+        val c = stripColor(); shownStripColor = c
+        stripFill.color = c; statusFill.color = c
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = isLight(c)
+        // New-tab buttons: rebuild in place with the new colours.
+        newTabBtns.toList().forEach { b ->
+            @Suppress("UNCHECKED_CAST") val (crossed, rest) = b.tag as Pair<Boolean, Pair<String, () -> Unit>>
+            val parent = b.parent as? LinearLayout ?: return@forEach
+            val idx = parent.indexOfChild(b); parent.removeView(b); newTabBtns.remove(b)
+            parent.addView(newTabButton(crossed, rest.first, rest.second), idx)
+        }
+        renderTabs()
+    }
+
     override fun onTabChanged(tab: BrowserTab) {
+        if (tab === tab() && tabBarMode() == "page") applyStripColor()
         // History: one visit per finished page load; the title is filled in when it arrives.
         if (tab.progress >= 100 && tab.url.startsWith("http")) {
             if (visitedKey[tab.id] != tab.url) { visitedKey[tab.id] = tab.url; History.visit(tab.url, tab.title) }
@@ -588,6 +643,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     fun switchTo(i: Int) {
         if (i !in tabs.indices) return
         current = i
+        applyStripColor()
         frame.removeAllViews()
         val t = tabs[i]
         frame.screen = t.screen; frame.fill = t.scrolled || Settings.fillPhone(this)
@@ -892,6 +948,20 @@ class MainActivity : AppCompatActivity(), TabHost {
             MenuCategory("\uf013", "Settings & Help", listOf(
                 MenuEntry("Help & guide", icon = "\uf059") { start(HelpActivity::class.java) },
             ) + (if (Support.links().isNotEmpty()) listOf(MenuEntry("Buy me a coffee", icon = "\uf7b6") { Support.show(this, fromMenu = true) }) else emptyList()) + listOf(
+                MenuEntry("Tab bar colour", icon = "\uf1fc", value = {
+                    when (val m = tabBarMode()) { "theme" -> "Theme"; "accent" -> "Accent"; "page" -> "Page"; else -> TAB_COLORS.entries.firstOrNull { it.value == m }?.key ?: "Custom" }
+                }, choices = {
+                    listOf(MenuChoice("Theme (default)", tabBarMode() == "theme", "\uf042") { setTabBarMode("theme") },
+                        MenuChoice("Accent colour", tabBarMode() == "accent", "\uf111") { setTabBarMode("accent") },
+                        MenuChoice("Match the page (site colour)", tabBarMode() == "page", "\uf0ac") { setTabBarMode("page") }) +
+                    TAB_COLORS.map { (n, hex) -> MenuChoice(n, tabBarMode() == hex, "\uf111") { setTabBarMode(hex) } } +
+                    MenuChoice("Custom colour…", icon = "\uf53f") {
+                        textDialog("Tab bar colour (#rrggbb)", tabBarMode().takeIf { it.startsWith("#") } ?: "#2c5f8a", "#2c5f8a") { v ->
+                            val h = v.trim().let { if (it.startsWith("#")) it else "#$it" }
+                            if (runCatching { android.graphics.Color.parseColor(h) }.isSuccess) setTabBarMode(h) else notice("Use a colour like #2c5f8a", true)
+                        }
+                    }
+                }),
                 MenuEntry("Theme", icon = "\uf042", value = { mapOf("system" to "System", "dark" to "Breeze Dark", "light" to "Breeze Light")[Settings.theme(this)] }, choices = {
                     listOf("system" to "System default", "dark" to "Breeze Dark", "light" to "Breeze Light").map { (k, l) ->
                         MenuChoice(l, Settings.theme(this) == k) { Settings.setTheme(this, k); applyTheme() }

@@ -87,6 +87,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             }
             override fun onPageFinished(v: WebView, u: String) {
                 url = u; title = v.title ?: u; progress = 100; changed()
+                readThemeColor(v)
                 if (icon == null) Favicons.load(u, userAgent) { b -> activity.runOnUiThread { if (Favicons.origin(url) == Favicons.origin(u)) { icon = b; changed() } } }
                 if (restoreCacheAfterLoad) { v.settings.cacheMode = WebSettings.LOAD_DEFAULT; restoreCacheAfterLoad = false }
                 if ((precise || com.firmament.browser.net.NetLog.observing) && cdp?.connected != true) startCdp(quiet = !precise)
@@ -362,6 +363,15 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         if (origin != pwReplyOrigin || Passwords.originOf(url) != origin) return false
         r.postMessage(org.json.JSONObject().put("t", "fill").put("u", user).put("p", pass).toString())
         return true
+    }
+
+    /** Read the page's theme-color (respecting light/dark media queries). */
+    private fun readThemeColor(v: WebView) {
+        v.evaluateJavascript("(function(){var ms=document.querySelectorAll('meta[name=\"theme-color\" i]');for(var i=0;i<ms.length;i++){var m=ms[i].getAttribute('media');if(!m||matchMedia(m).matches){var d=document.createElement('div');d.style.color=ms[i].content;document.documentElement.appendChild(d);var c=getComputedStyle(d).color;d.remove();return c;}}return '';})()") { r ->
+            val m = Regex("rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)").find(r ?: "")
+            val c = m?.let { android.graphics.Color.rgb(it.groupValues[1].toInt(), it.groupValues[2].toInt(), it.groupValues[3].toInt()) }
+            if (c != themeColor) { themeColor = c; changed() }
+        }
     }
 
     override fun destroy() { cdp?.close(); web.stopLoading(); web.destroy() }

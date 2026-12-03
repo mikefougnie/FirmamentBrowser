@@ -60,6 +60,8 @@ abstract class BrowserTab(val host: TabHost, val id: String, val session: String
     open fun fillLogin(origin: String, user: String, pass: String): Boolean = false
     /** The page's icon (favicon), null until known. */
     var icon: android.graphics.Bitmap? = null; protected set
+    /** The site's own colour (<meta name="theme-color">), for the "match the page" tab bar. */
+    var themeColor: Int? = null; protected set
 
     var personality: Personality = Personality.PHONE
     var screen: FakeScreen = FakeScreen.OFF
