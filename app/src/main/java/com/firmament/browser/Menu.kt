@@ -81,7 +81,8 @@ object DropdownMenu {
         fun dp(v: Int) = (v * d).roundToInt()
         val pal = Breeze.pal(a)
         val stack = ArrayDeque<Level>()
-        val list = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
+        // Inset by the border's width so highlighted rows run edge to edge inside it, never over it.
+        val list = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(1), dp(4), dp(1), dp(4)) }
         val scroll = ScrollView(a).apply { addView(list); isVerticalScrollBarEnabled = false }
         val width = min((a.resources.displayMetrics.widthPixels * 0.86).toInt(), dp(330))
         val popup = PopupWindow(scroll, width, WRAP_CONTENT, true).apply {
@@ -91,9 +92,18 @@ object DropdownMenu {
 
         lateinit var render: () -> Unit
 
-        fun sectionView(r: Row) = TextView(a).apply {
-            text = r.label; textSize = 11.5f; setTextColor(pal.muted); typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(16), dp(10), dp(16), dp(3)); isClickable = false
+        // A group heading: its title, then a dotted rule in the border colour across to near the edge.
+        fun sectionView(r: Row) = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(10), dp(22), dp(3)); isClickable = false
+            addView(TextView(a).apply { text = r.label; textSize = 11.5f; setTextColor(pal.muted); typeface = Typeface.DEFAULT_BOLD })
+            addView(View(a).apply {
+                setLayerType(View.LAYER_TYPE_SOFTWARE, null)          // dashes need software drawing
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.LINE
+                    setStroke(dp(1), pal.border, dp(3).toFloat(), dp(3).toFloat())
+                }
+            }, LinearLayout.LayoutParams(0, dp(3), 1f).apply { marginStart = dp(10) })
         }
         fun rowView(r: Row, header: Boolean = false) = if (r.section) sectionView(r) else LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
