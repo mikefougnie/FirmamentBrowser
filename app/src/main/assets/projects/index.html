@@ -20,6 +20,12 @@
   .file { display: flex; align-items: center; gap: 8px; padding: 9px 6px; border-bottom: 1px solid var(--panel2); }
   .file span { flex: 1; word-break: break-all; }
   .file small { color: var(--muted); }
+  .sheetBg { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; z-index: 50; }
+  .sheet { width: 100%; background: var(--panel); border-radius: 14px 14px 0 0; padding: 10px 12px 16px; box-sizing: border-box; }
+  .sheetT { color: var(--muted); font-size: 12px; padding: 4px 4px 8px; word-break: break-all; }
+  .sheetB { display: block; width: 100%; text-align: left; padding: 13px 12px; margin: 0; border: 0; border-top: 1px solid var(--panel2); background: none; color: var(--text); font-size: 15px; border-radius: 0; }
+  .sheetB.danger { color: #e5534b; }
+  .sheetB.cancel { color: var(--muted); }
   textarea { width: 100%; min-height: 90px; background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font: 13px ui-monospace, monospace; }
   input.in { width: 100%; padding: 8px; background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 6px; margin: 3px 0; font: inherit; }
   table { border-collapse: collapse; font: 12px ui-monospace, monospace; }
@@ -189,7 +195,8 @@
       b.appendChild(button('Import .sql', function () { importIntoSite(p); }));
       b.appendChild(button('Deploy…', function () { openDeploy(p.name); }));
       b.appendChild(button('Export .zip', function () { call('exportZip', [p.name]); }));
-      b.appendChild(button('Delete', function () { if (confirm('Delete project ' + p.name + ' and all its files?')) { Fm.remove(p.name); refresh(); } }));
+      b.appendChild(button('Rename', function () { renameSite(p.name); }));
+      b.appendChild(button('Delete', function () { if (confirm('Delete /www/' + p.name + '/ and all its files? This can\'t be undone.')) { Fm.remove(p.name); refresh(); } }));
       c.appendChild(b); box.appendChild(c);
     });
     if (st.db && !refresh.dbLoaded) { refresh.dbLoaded = true; loadDbs(); }
@@ -289,12 +296,50 @@
       box.appendChild(row);
     });
   }
+  function renameSite(name) {
+    var n = prompt('New name for /www/' + name + '/ (it becomes the address, e.g. ' + name + '.localhost)', name);
+    if (n === null || !n.trim() || n === name) return;
+    call('renameSite', [name, n.trim()], function (r) { Fm.toastMsg('Renamed to /www/' + r + '/'); refresh(); });
+  }
+  // The ⋯ menu on a file or folder: a small sheet of actions.
   function fileMenu(rel, f) {
-    var c = prompt('Rename / move to (or type DELETE to delete):', rel);
-    if (c === null || c === rel) return;
-    if (c === 'DELETE') { if (confirm('Delete ' + rel + '?')) Fm.deletePath(cur.name, rel); }
-    else Fm.rename(cur.name, rel, c);
-    openFiles(cur.name, cur.dir);
+    var parent = rel.indexOf('/') < 0 ? '' : rel.slice(0, rel.lastIndexOf('/'));
+    var acts = [
+      ['Rename', function () {
+        var n = prompt('New name', f.name); if (n === null || !n.trim() || n === f.name) return;
+        done(Fm.rename(cur.name, rel, (parent ? parent + '/' : '') + n.trim()));
+      }],
+      ['Move to…', function () {
+        var n = prompt('Move to (path inside the site, e.g. backup/' + f.name + ')', rel); if (n === null || !n.trim() || n === rel) return;
+        done(Fm.rename(cur.name, rel, n.trim().replace(/^\/+/, '')));
+      }]
+    ];
+    if (f.dir) acts.push(['Move its contents up here', function () {
+      var kids = JSON.parse(Fm.listDir(cur.name, rel)), clash = [];
+      kids.forEach(function (k) {
+        var to = (parent ? parent + '/' : '') + k.name;
+        if (to === rel) { clash.push(k.name); return; }
+        if (Fm.rename(cur.name, rel + '/' + k.name, to)) clash.push(k.name);
+      });
+      if (!JSON.parse(Fm.listDir(cur.name, rel)).length) Fm.deletePath(cur.name, rel);
+      Fm.toastMsg(clash.length ? 'Moved up; left behind (name already used): ' + clash.join(', ') : 'Moved ' + kids.length + ' items up and removed the empty folder');
+      openFiles(cur.name, cur.dir);
+    }]);
+    if (!f.dir) acts.push(['Open', function () { Fm.openFile(cur.name, rel); }]);
+    acts.push(['Delete', function () { if (confirm('Delete ' + rel + (f.dir ? ' and everything in it' : '') + '?')) done(Fm.deletePath(cur.name, rel)); }, 'danger']);
+    sheet(rel, acts);
+    function done(err) { if (err) alert(err); openFiles(cur.name, cur.dir); }
+  }
+  function sheet(title, acts) {
+    var bg = el('div', { className: 'sheetBg' }), box = el('div', { className: 'sheet' });
+    box.appendChild(el('div', { className: 'sheetT' }, title));
+    acts.forEach(function (a) {
+      var b = el('button', { className: 'sheetB' + (a[2] ? ' ' + a[2] : '') }, a[0]);
+      b.onclick = function () { bg.remove(); a[1](); }; box.appendChild(b);
+    });
+    var c = el('button', { className: 'sheetB cancel' }, 'Cancel'); c.onclick = function () { bg.remove(); }; box.appendChild(c);
+    bg.onclick = function (e) { if (e.target === bg) bg.remove(); };
+    bg.appendChild(box); document.body.appendChild(bg);
   }
   function upDir() { if (!cur.dir) return backToList(); openFiles(cur.name, cur.dir.split('/').slice(0, -1).join('/')); }
   function newPath(dir) {

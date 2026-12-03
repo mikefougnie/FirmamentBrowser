@@ -140,8 +140,14 @@ open class ProjectsActivity : WebToolActivity() {
             if (dir) f.mkdirs() else { f.parentFile?.mkdirs(); if (!f.exists()) f.writeText("") }
         }
         @JavascriptInterface fun deletePath(name: String, rel: String) { DevServer.projectFile(name, rel).deleteRecursively() }
-        @JavascriptInterface fun rename(name: String, rel: String, newRel: String) {
-            DevServer.projectFile(name, rel).renameTo(DevServer.projectFile(name, newRel))
+        /** Rename or move inside a site. Never overwrites; makes missing folders. Returns "" or why it failed. */
+        @JavascriptInterface fun rename(name: String, rel: String, newRel: String): String {
+            val from = DevServer.projectFile(name, rel); val to = DevServer.projectFile(name, newRel)
+            if (!from.exists()) return "$rel no longer exists"
+            if (to.exists()) return "${to.name} already exists there"
+            if (to.canonicalPath.startsWith(from.canonicalPath + "/")) return "Can't move a folder inside itself"
+            to.parentFile?.mkdirs()
+            return if (from.renameTo(to)) "" else "Couldn't move $rel"
         }
         @JavascriptInterface fun setDocroot(name: String, rel: String) {
             DevServer.saveSettings(name, DevServer.settings(name).put("docroot", rel.trim('/')))
