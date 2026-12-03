@@ -102,6 +102,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     override fun onPause() { super.onPause(); saveTabs(); History.save() }
+    override fun onResume() { super.onResume(); Extensions.top = this }
 
     /** System light/dark changed (or the Theme setting): redraw in the right Breeze palette, keeping tabs. */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -789,7 +790,9 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     fun switchTo(i: Int) {
         if (i !in tabs.indices) return
+        if (current != i) (tabs.getOrNull(current) as? GeckoTab)?.setActive(false)
         current = i
+        (tabs[i] as? GeckoTab)?.setActive(true)
         applyStripColor()
         frame.removeAllViews()
         val t = tabs[i]
@@ -975,6 +978,18 @@ class MainActivity : AppCompatActivity(), TabHost {
             ) + Bookmarks.children(Bookmarks.ROOT).take(40).map { n ->
                 if (n.isFolder) MenuEntry(n.title, icon = "\uf07b", choices = { bookmarkChoices(n.id) })
                 else MenuEntry(n.title, icon = "\uf0c1") { go(n.url!!) }
+            }),
+            MenuCategory("\uf12e", "Extensions", listOf(
+                MenuEntry("Manage extensions", icon = "\uf12e") { start(ExtensionsActivity::class.java) },
+                MenuEntry("Get Firefox add-ons", icon = "\uf290", hint = "Gecko tabs") { newTab("https://addons.mozilla.org/android/", false, Engine.GECKO) },
+                MenuEntry("Get userscripts", icon = "\uf121", hint = "Greasy Fork · Blink tabs") { newTab("https://greasyfork.org/", false, Engine.BLINK) },
+            ) + Extensions.actions.values.filter { it.second.enabled != false }.map { (ext, act) ->
+                // Each Firefox add-on's toolbar button: tap = its popup or action, as in Firefox's toolbar.
+                MenuEntry(act.title?.takeIf { it.isNotBlank() } ?: ext.metaData.name ?: ext.id, icon = "\uf12e",
+                    hint = act.badgeText?.takeIf { it.isNotBlank() } ?: ext.metaData.name?.takeIf { it != act.title }) {
+                    if (tab()?.engine != Engine.GECKO) notice("Firefox add-ons act on Gecko tabs")
+                    act.click()
+                }
             }),
             MenuCategory("\uf084", "Passwords", listOf(
                 MenuEntry("Fill login on this page", icon = "\uf084", hint = if (savedFor(t).isEmpty()) "none saved here" else null) {

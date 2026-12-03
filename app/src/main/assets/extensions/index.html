@@ -1,0 +1,166 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Extensions</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<script src="../shared/theme.js"></script>
+<style>
+  @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
+  .fa { font-family: FA; font-style: normal; font-weight: 900; }
+  body { display: flex; flex-direction: column; }
+  body > .bar { min-height: 52px; gap: 8px; }
+  .title { flex: 1; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .title .fa { color: var(--accent); }
+  #busy { position: fixed; left: 0; right: 0; top: 0; height: 3px; background: var(--accent); display: none; z-index: 9; }
+  main { flex: 1; overflow-y: auto; padding: 4px 0 40px; }
+  .group { margin: 10px 0 4px; }
+  .gh { display: flex; align-items: baseline; gap: 8px; padding: 10px 14px 6px; }
+  .gh b { font-size: 13px; font-weight: 600; color: var(--text); }
+  .gh small { color: var(--muted); font-size: 12px; }
+  .acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 12px 8px; }
+  .acts button { display: inline-flex; align-items: center; gap: 7px; }
+  .acts .fa { font-size: 13px; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--line); }
+  .row .ic { width: 34px; height: 34px; flex: none; border-radius: 8px; background: var(--panel2); display: flex; align-items: center; justify-content: center; color: var(--accent); font-size: 15px; }
+  .row .ic.us { color: #f0a030; } .row .ic.cx { color: #4db33d; }
+  .row .tx { flex: 1; min-width: 0; }
+  .row .t { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .s { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row.off .t, .row.off .ic { opacity: .5; }
+  .kb { background: none; border: 0; color: var(--muted); width: 36px; height: 36px; flex: none; border-radius: 6px; padding: 0; font-size: 15px; }
+  /* switch */
+  .sw { position: relative; width: 40px; height: 22px; flex: none; }
+  .sw input { opacity: 0; width: 0; height: 0; }
+  .sw span { position: absolute; inset: 0; border-radius: 11px; background: var(--border); transition: .15s; }
+  .sw span::after { content: ''; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: .15s; }
+  .sw input:checked + span { background: var(--accent); }
+  .sw input:checked + span::after { transform: translateX(18px); }
+  .empty { color: var(--muted); font-size: 13px; padding: 10px 14px 14px; border-top: 1px solid var(--line); }
+  .note { margin: 14px 14px 0; padding: 10px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 12px; line-height: 1.5; }
+  .note b { color: var(--text); font-weight: 600; }
+  /* Breeze dropdown */
+  .ddBg { position: fixed; inset: 0; z-index: 60; }
+  .dd { position: fixed; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 22px rgba(0,0,0,.45); padding: 4px 0; width: min(270px, calc(100vw - 16px)); }
+  .ddH { padding: 8px 14px 4px; font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ddI { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; border-radius: 0; padding: 0 14px; height: 40px; text-align: left; color: var(--text); font: 14px system-ui, sans-serif; }
+  .ddI .fa { width: 18px; text-align: center; color: var(--muted); }
+  .ddI:active { background: var(--accent); color: #fff; } .ddI:active .fa { color: inherit; }
+  button.ddI.danger { background: none; border: 0; color: #e5534b; } .ddI.danger .fa { color: inherit; }
+</style>
+</head>
+<body>
+<div id="busy"></div>
+<div class="bar">
+  <button onclick="Fm.close()" aria-label="Close">✕</button>
+  <div class="title"><span class="fa">&#xf12e;</span>Extensions</div>
+  <button onclick="Fm.help('extensions')" title="Help">?</button>
+</div>
+<main>
+  <div class="group">
+    <div class="gh"><b>Firefox add-ons</b><small>Gecko tabs · full support</small></div>
+    <div class="acts">
+      <button class="go" onclick="Fm.getAddons()"><span class="fa">&#xf290;</span>Get add-ons</button>
+      <button onclick="call('geckoInstallFile', [], done)"><span class="fa">&#xf56f;</span>.xpi file…</button>
+      <button onclick="fromUrl('gecko')"><span class="fa">&#xf0c1;</span>From a link…</button>
+    </div>
+    <div id="gecko"></div>
+  </div>
+  <div class="group">
+    <div class="gh"><b>Userscripts &amp; Chrome extensions</b><small>Blink tabs</small></div>
+    <div class="acts">
+      <button class="go" onclick="Fm.getUserscripts()"><span class="fa">&#xf121;</span>Get userscripts</button>
+      <button onclick="Fm.getChrome()"><span class="fa">&#xf290;</span>Chrome Web Store</button>
+      <button onclick="fromUrl('blink')"><span class="fa">&#xf0c1;</span>From a link…</button>
+      <button onclick="call('blinkInstallFile', [], done)"><span class="fa">&#xf56f;</span>From a file…</button>
+    </div>
+    <div id="blink"></div>
+  </div>
+  <div class="note">
+    <b>Gecko tabs</b> run real Firefox add-ons, including their toolbar buttons and popups, which appear under <b>F › Extensions</b>. Open addons.mozilla.org with <b>Get add-ons</b> and tap <b>Add to Firefox</b>.<br><br>
+    <b>Blink tabs</b> run userscripts (Greasy Fork's <b>Install</b> button works) and the parts of Chrome, Opera and Vivaldi extensions that change pages: content scripts and CSS. To add a Chrome extension, paste its Chrome Web Store link under <b>From a link</b>. Background pages, popups and browser-level features need the Firefox version in a Gecko tab.<br><br>
+    Changes apply when a page next loads. Only install extensions you trust: they can read and change the pages they run on.
+  </div>
+</main>
+<script>
+  var cbs = {}, seq = 0;
+  function call(fn, args, ok) {
+    var id = 'c' + (++seq); cbs[id] = ok || function () {};
+    document.getElementById('busy').style.display = 'block';
+    Fm[fn].apply(Fm, args.concat([id]));
+  }
+  window.fmDone = function (id, r) {
+    document.getElementById('busy').style.display = 'none';
+    var f = cbs[id]; delete cbs[id];
+    if (!r.ok) { if (r.error !== 'Cancelled') alert(r.error); return; }
+    if (f) f(r.value);
+  };
+  function el(t, a, x) { var e = document.createElement(t); for (var k in a || {}) e[k] = a[k]; if (x != null) e.textContent = x; return e; }
+  function G(h) { return String.fromCharCode(parseInt(h, 16)); }
+  function done(v) { Fm.toastMsg(typeof v === 'string' ? v : 'Installed ' + (v && v.name || ''), true); render(); }
+
+  function fromUrl(kind) {
+    var u = prompt(kind === 'gecko' ? 'Link to a Firefox add-on (.xpi)' : 'Link to a userscript (.user.js), a Chrome Web Store page, or a .crx/.zip'); if (!u) return;
+    if (kind === 'gecko') call('geckoInstallUrl', [u], done); else call('blinkInstallUrl', [u], done);
+  }
+  function toggle(on, fn) {
+    var l = el('label', { className: 'sw' }), i = el('input', { type: 'checkbox', checked: on }); l.appendChild(i); l.appendChild(el('span'));
+    i.onchange = function () { fn(i.checked); }; return l;
+  }
+  function row(glyph, cls, name, sub, on, onToggle, menu) {
+    var r = el('div', { className: 'row' + (on ? '' : ' off') });
+    var ic = el('div', { className: 'ic fa ' + cls }, G(glyph)); r.appendChild(ic);
+    var tx = el('div', { className: 'tx' }); tx.appendChild(el('div', { className: 't' }, name)); tx.appendChild(el('div', { className: 's' }, sub)); r.appendChild(tx);
+    r.appendChild(toggle(on, function (v) { r.classList.toggle('off', !v); onToggle(v); }));
+    var kb = el('button', { className: 'kb fa' }, G('f142')); kb.onclick = function () { dropdown(kb, name, menu()); }; r.appendChild(kb);
+    return r;
+  }
+  function dropdown(anchor, title, items) {
+    var bg = el('div', { className: 'ddBg' }), m = el('div', { className: 'dd' });
+    m.appendChild(el('div', { className: 'ddH' }, title));
+    items.forEach(function (x) {
+      var b = el('button', { className: 'ddI' + (x[3] ? ' ' + x[3] : '') }); b.appendChild(el('span', { className: 'fa' }, G(x[0]))); b.appendChild(el('span', {}, x[1]));
+      b.onclick = function () { bg.remove(); x[2](); }; m.appendChild(b);
+    });
+    bg.onclick = function (e) { if (e.target === bg) bg.remove(); }; bg.appendChild(m); document.body.appendChild(bg);
+    var a = anchor.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(8, Math.min(a.right - w, innerWidth - w - 8)) + 'px';
+    m.style.top = (a.bottom + h + 8 < innerHeight ? a.bottom + 2 : Math.max(8, a.top - h - 2)) + 'px';
+  }
+
+  function render() {
+    call('geckoList', [], function (list) {
+      var box = document.getElementById('gecko'); box.innerHTML = '';
+      if (!list.length) box.appendChild(el('div', { className: 'empty' }, 'No add-ons yet. Tap Get add-ons and choose Add to Firefox on any add-on page.'));
+      list.forEach(function (x) {
+        box.appendChild(row('f12e', '', x.name, 'v' + x.version + (x.description ? '  ·  ' + x.description : ''), x.enabled,
+          function (v) { call('geckoEnable', [x.id, v], function (m) { Fm.toastMsg(m); }); },
+          function () {
+            var a = [];
+            if (x.options) a.push(['f013', 'Options', function () { Fm.geckoOptions(x.options); }]);
+            if (x.homepage) a.push(['f0ac', 'Homepage', function () { Fm.geckoOptions(x.homepage); }]);
+            a.push(['f1f8', 'Remove', function () { if (confirm('Remove ' + x.name + '?')) call('geckoRemove', [x.id], done); }, 'danger']);
+            return a;
+          }));
+      });
+    });
+    var bl = JSON.parse(Fm.blinkList()), box = document.getElementById('blink'); box.innerHTML = '';
+    if (!bl.length) box.appendChild(el('div', { className: 'empty' }, 'None yet. Tap Get userscripts and use Install on any script, or paste a Chrome Web Store link.'));
+    bl.forEach(function (x) {
+      var where = [].concat(x.matches || [], x.includes || []).slice(0, 2).join(', ');
+      box.appendChild(row(x.kind === 'chrome' ? 'f1b2' : 'f121', x.kind === 'chrome' ? 'cx' : 'us', x.name,
+        (x.kind === 'chrome' ? 'Chrome extension' : 'Userscript') + (x.version ? ' v' + x.version : '') + (where ? '  ·  ' + where : ''), x.enabled !== false,
+        function (v) { Fm.blinkEnable(x.id, v); Fm.toastMsg((v ? 'On' : 'Off') + ' · reload a page to apply'); },
+        function () {
+          var a = [['f121', 'View code', function () { Fm.blinkSource(x.id); }]];
+          if (x.source && /^https?:/.test(x.source)) a.push(['f2f1', 'Update', function () { call('blinkInstallUrl', [x.source], done); }]);
+          a.push(['f1f8', 'Remove', function () { if (confirm('Remove ' + x.name + '?')) { Fm.blinkRemove(x.id); render(); } }, 'danger']);
+          return a;
+        }));
+    });
+  }
+  render();
+</script>
+</body>
+</html>

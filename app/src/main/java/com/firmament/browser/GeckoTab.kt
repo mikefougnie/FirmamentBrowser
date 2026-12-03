@@ -36,6 +36,15 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         gs = GeckoSession(settings)
         gs.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onTitleChange(session: GeckoSession, t: String?) { title = t ?: title; changed() }
+            // A Firefox add-on link (addons.mozilla.org "Add to Firefox"): install it.
+            override fun onExternalResponse(session: GeckoSession, response: org.mozilla.geckoview.WebResponse) {
+                val ct = response.headers.entries.firstOrNull { it.key.equals("content-type", true) }?.value ?: ""
+                if (response.uri.substringBefore('?').endsWith(".xpi", true) || ct.contains("x-xpinstall")) {
+                    runCatching { response.body?.close() }
+                    Extensions.geckoInstall(activity, response.uri, org.mozilla.geckoview.WebExtensionController.INSTALLATION_METHOD_MANAGER) { m ->
+                        activity.runOnUiThread { activity.notice(m, true) } }
+                } else runCatching { response.body?.close() }
+            }
         }
         gs.navigationDelegate = object : GeckoSession.NavigationDelegate {
             override fun onCanGoBack(session: GeckoSession, can: Boolean) { canBack = can; changed() }
@@ -53,6 +62,7 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             override fun onPageStop(session: GeckoSession, success: Boolean) { changed() }
         }
         gs.open(runtime(host.activity))
+        Extensions.setupGecko(host.activity)
         gv.setSession(gs)
         whenExtensionReady { ext ->
             gs.webExtensionController.setMessageDelegate(ext, object : WebExtension.MessageDelegate {
@@ -157,6 +167,9 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     override fun screenshot(cb: (Bitmap?) -> Unit) {
         gv.capturePixels().accept({ b -> activity.runOnUiThread { cb(b) } }, { _ -> activity.runOnUiThread { cb(null) } })
     }
+
+    /** Tell add-ons which tab is in front (tabs.query({active: true}) and toolbar actions use it). */
+    fun setActive(on: Boolean) { runCatching { runtime(activity).webExtensionController.setTabActive(gs, on) } }
 
     override fun destroy() { gs.close() }
 

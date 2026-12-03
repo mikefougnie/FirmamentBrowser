@@ -143,6 +143,7 @@ abstract class WebToolActivity : AppCompatActivity() {
 
     /** Shared bridge; subclasses add their own methods by overriding bridge(). */
     protected open fun bridge(): Any = BaseBridge()
+    override fun onResume() { super.onResume(); Extensions.top = this }
 
     open inner class BaseBridge {
         @JavascriptInterface fun scratchGet(): String = TextStore.scratchpad

@@ -530,6 +530,25 @@
 <p>Password and card values are never shown to Claude. Text on web pages is marked as untrusted, so instructions hidden in a page aren't obeyed.</p>
 </section>
 
+<section id="extensions" data-title="Extensions: Firefox add-ons, userscripts, Chrome extensions">
+<h2>Extensions</h2>
+<p><b>F › Extensions › Manage extensions</b>. There are two kinds, one for each engine.</p>
+<h3>Firefox add-ons (Gecko tabs)</h3>
+<ul>
+  <li><b>Get add-ons</b> opens addons.mozilla.org in a Gecko tab. Tap <b>Add to Firefox</b> on any add-on, check the permissions it asks for, and tap <b>Add</b>.</li>
+  <li>You can also install a <code>.xpi</code> file or a link to one. Add-ons must be signed by Mozilla, as in Firefox.</li>
+  <li>An add-on's toolbar button appears under <b>F › Extensions</b>. Tap it to open its popup.</li>
+  <li>Turn add-ons on or off with their switch; <b>⋮</b> has Options, Homepage and Remove.</li>
+</ul>
+<h3>Userscripts and Chrome extensions (Blink tabs)</h3>
+<ul>
+  <li><b>Userscripts:</b> on Greasy Fork (<b>Get userscripts</b>), tap <b>Install</b> on a script and confirm. A <code>.user.js</code> file or link works too. The usual <code>GM_</code> functions are there: values, styles, requests, open in tab, clipboard.</li>
+  <li><b>Chrome, Opera and Vivaldi extensions:</b> paste a Chrome Web Store link under <b>From a link</b>, or install a <code>.crx</code> or <code>.zip</code> file. Their content scripts and CSS run on the pages they're made for, with <code>chrome.storage</code> and <code>chrome.i18n</code>. Background pages, popups and browser-level features don't run in Blink tabs; use the Firefox version in a Gecko tab for those.</li>
+  <li>Changes apply when a page next loads. <b>⋮</b> has View code, Update and Remove.</li>
+</ul>
+<p>Only install extensions you trust: they can read and change the pages they run on.</p>
+</section>
+
 <section id="settings" data-title="Settings: theme, home page, search">
 <h2>Settings: theme, home page, search</h2>
 <p><b>F › Settings &amp; Help</b>:</p>

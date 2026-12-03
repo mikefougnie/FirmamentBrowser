@@ -139,6 +139,9 @@
         <activity android:name=".PasswordsActivity" android:label="Passwords"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize"
             android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ExtensionsActivity" android:label="Extensions"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ColorStudioActivity" android:label="Color Studio"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize"
             android:windowSoftInputMode="adjustResize" />

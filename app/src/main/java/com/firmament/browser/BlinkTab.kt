@@ -39,6 +39,14 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     override val view: View get() = web
 
     private var startScript: ScriptHandler? = null
+    private val extScripts = ArrayList<ScriptHandler>()
+
+    /** Userscripts and Chrome content scripts (Extensions), re-registered when the set changes. */
+    fun applyExtensions() {
+        extScripts.forEach { runCatching { it.remove() } }; extScripts.clear()
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        Extensions.pageScripts(activity).forEach { js -> runCatching { extScripts += WebViewCompat.addDocumentStartJavaScript(web, js, setOf("*")) } }
+    }
     private var restoreCacheAfterLoad = false
 
     /** Precise mode (experimental CDP): raw source capture, engine-level screen emulation, live CSS, overrides. */
@@ -81,6 +89,8 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
             runCatching { WebViewCompat.addDocumentStartJavaScript(web, activity.assets.open("shared/spellcheck.js").bufferedReader().readText(), setOf("*")) }
 
+        Extensions.attach(this); applyExtensions()
+
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(v: WebView, u: String, favicon: Bitmap?) {
                 if (Favicons.origin(u) != Favicons.origin(url)) icon = favicon ?: Favicons.cached(u)
@@ -105,6 +115,10 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             }
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 val s = r.url.scheme ?: return false
+                // A userscript link (Greasy Fork's "Install" button): offer to install it.
+                if ((s == "http" || s == "https") && r.isForMainFrame && r.url.path?.endsWith(".user.js") == true) {
+                    Extensions.offerUserscript(activity, r.url.toString()); return true
+                }
                 if (s == "view-source") { host.viewSource(this@BlinkTab, r.url.toString().removePrefix("view-source:")); return true }
                 if (s == "http" || s == "https" || s == "about" || s == "data" || s == "blob" || s == "javascript") return false
                 // intent:, mailto:, tel:, market: … hand to Android
@@ -378,7 +392,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         }
     }
 
-    override fun destroy() { cdp?.close(); web.stopLoading(); web.destroy() }
+    override fun destroy() { Extensions.detach(this); cdp?.close(); web.stopLoading(); web.destroy() }
 
     companion object {
         val profilesSupported get() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
