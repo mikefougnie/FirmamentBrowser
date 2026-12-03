@@ -283,7 +283,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     // ---------------- App icon background colour ----------------
-    private val ICON_COLORS = listOf(Triple("white", "White", "#FFFFFF"),Triple("sky", "Sky", "#DCEEFF"),Triple("navy", "Navy", "#041239"),Triple("midnight", "Midnight", "#101418"),Triple("purple", "Purple", "#2B1055"),Triple("gold", "Gold", "#F6C945"),Triple("crimson", "Crimson", "#7F1D1D"))
+    private val ICON_COLORS = listOf(Triple("white", "White", "#FFFFFF"),Triple("sky", "Sky", "#DCEEFF"),Triple("navy", "Navy", "#041239"),Triple("midnight", "Midnight", "#101418"),Triple("purple", "Purple", "#2B1055"),Triple("gold", "Gold", "#F6C945"),Triple("crimson", "Crimson", "#7F1D1D"),Triple("rich", "Full space logo (HTML · CSS · JS · PHP · SQL)", "#3DAEE9"))
     private fun appIconColor() = getSharedPreferences("prefs", MODE_PRIVATE).getString("appIcon", "white") ?: "white"
     /** Switch the launcher icon by enabling one colour's launcher entry and disabling the rest. */
     private fun setAppIconColor(k: String) {
@@ -1078,7 +1078,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                     val cur = getSharedPreferences("prefs", MODE_PRIVATE).getString("menuIcon", "simple")
                     listOf("simple" to "Simple F", "rich" to "Full logo").map { (k, l) -> MenuChoice(l, cur == k) { getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("menuIcon", k).apply(); applyTheme() } }
                 }),
-                MenuEntry("App icon background", icon = "\uf5fd", value = { ICON_COLORS.firstOrNull { it.first == appIconColor() }?.second }, choices = {
+                MenuEntry("App icon", icon = "\uf5fd", value = { ICON_COLORS.firstOrNull { it.first == appIconColor() }?.second }, choices = {
                     ICON_COLORS.map { (k, label, hex) -> MenuChoice(label, appIconColor() == k, "\uf111", iconColor = android.graphics.Color.parseColor(hex)) { setAppIconColor(k) } }
                 }),
                 MenuEntry("Tab bar colour", icon = "\uf1fc", value = {
