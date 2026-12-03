@@ -1,0 +1,103 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>History</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<script src="../shared/theme.js"></script>
+<style>
+  @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
+  .fa { font-family: FA; font-style: normal; font-weight: 900; }
+  body { display: flex; flex-direction: column; }
+  body > .bar { min-height: 52px; gap: 8px; }
+  .title { flex: 1; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .title .fa { color: var(--accent); }
+  #searchRow { padding: 8px 10px 4px; flex: none; }
+  #q { width: 100%; box-sizing: border-box; padding: 9px 10px; background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+  main { flex: 1; overflow-y: auto; padding: 4px 8px 30px; }
+  .day { margin: 14px 4px 4px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 9px 4px; border-bottom: 1px solid var(--line); }
+  .item .ic { width: 30px; height: 30px; border-radius: 8px; background: var(--panel2); color: var(--accent); display: flex; align-items: center; justify-content: center; font-weight: 700; flex: none; text-transform: uppercase; font-size: 13px; }
+  .item .txt { flex: 1; min-width: 0; }
+  .item .t { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .s { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .tm { font-size: 11px; color: var(--muted); flex: none; }
+  .item button { flex: none; background: transparent; border: 0; color: var(--muted); padding: 6px 8px; }
+  .empty { color: var(--muted); padding: 30px 12px; text-align: center; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 8px; }
+  .chips button { flex: none; border-radius: 999px; padding: 6px 12px; font-size: 13px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; z-index: 5; }
+  .sheet.on { display: flex; align-items: flex-end; }
+  .sheet > div { background: var(--panel); width: 100%; max-height: 80vh; overflow: auto; padding: 8px 10px 14px; border-radius: 12px 12px 0 0; box-sizing: border-box; }
+  .sheet h3 { margin: 6px 6px 8px; font-size: 15px; overflow-wrap: anywhere; }
+  .opt { display: flex; gap: 14px; align-items: center; padding: 12px 8px; border-bottom: 1px solid var(--line); }
+  .opt .fa { width: 20px; text-align: center; color: var(--accent); }
+  .opt.danger, .opt.danger .fa { color: var(--negative); }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button onclick="Fm.close()" aria-label="Close">✕</button>
+  <div class="title"><span class="fa">&#xf1da;</span>History</div>
+  <button class="fa" onclick="clearMenu()" aria-label="Clear history">&#xf2ed;</button>
+</div>
+<div id="searchRow"><input id="q" type="search" placeholder="Search history" oninput="render()"></div>
+<main id="list"></main>
+<div class="sheet" id="sheet" onclick="if(event.target===this)closeSheet()"><div id="sb"></div></div>
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function host(u) { var m = /^[a-z]+:\/\/([^/]+)/i.exec(u || ''); return m ? m[1].replace(/^www\./, '') : u; }
+  var items = [];
+  function dayLabel(t) {
+    var d = new Date(t), today = new Date(); today.setHours(0, 0, 0, 0);
+    var diff = Math.round((today - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+    return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
+  }
+  function render() {
+    var q = $('q').value.trim();
+    items = JSON.parse(Fm.list(q));
+    var h = '';
+    if (!q) {
+      var cl = JSON.parse(Fm.closed());
+      if (cl.length) h += '<div class="day">Recently closed tabs</div><div class="chips">' + cl.slice(0, 12).map(function (c, i) {
+        return '<button onclick="Fm.open(' + esc(JSON.stringify(c.url)) + ',\'new\')"><span class="fa" style="color:var(--accent)">&#xf2f9;</span> ' + esc(c.title) + '</button>'; }).join('') + '</div>';
+    }
+    var last = '';
+    items.forEach(function (v, i) {
+      var d = dayLabel(v.at);
+      if (d !== last) { last = d; h += '<div class="day">' + esc(d) + '</div>'; }
+      h += '<div class="item" data-i="' + i + '"><div class="ic">' + esc((host(v.url) || '?')[0]) + '</div><div class="txt"><div class="t">' + esc(v.title) + '</div><div class="s">' + esc(host(v.url)) + '</div></div>' +
+        '<span class="tm">' + new Date(v.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '</span><button class="fa more" aria-label="Options">&#xf142;</button></div>';
+    });
+    $('list').innerHTML = h || '<div class="empty">' + (q ? 'Nothing matches.' : 'No history yet. Pages you visit appear here.') + '</div>';
+    $('list').querySelectorAll('.item').forEach(function (el) {
+      var v = items[+el.dataset.i];
+      el.onclick = function (e) { if (e.target.closest('.more')) return options(v); Fm.open(v.url, 'tab'); };
+    });
+  }
+  function sheet(h) { $('sb').innerHTML = h; $('sheet').classList.add('on'); }
+  function closeSheet() { $('sheet').classList.remove('on'); }
+  function opt(icon, label, fn, danger) { return '<div class="opt' + (danger ? ' danger' : '') + '" onclick="closeSheet();' + fn + '"><span class="fa">' + icon + '</span><span>' + label + '</span></div>'; }
+  function options(v) {
+    window._v = v;
+    sheet('<h3>' + esc(v.title) + '<div style="font-weight:normal;font-size:12px;color:var(--muted)">' + esc(v.url) + '</div></h3>' +
+      opt('&#xf35d;', 'Open', 'Fm.open(_v.url,"tab")') + opt('&#xf067;', 'Open in new tab', 'Fm.open(_v.url,"new")') +
+      opt('&#xf21b;', 'Open in new logged-out tab', 'Fm.open(_v.url,"session")') + opt('&#xf02e;', 'Bookmark', 'Fm.bookmark(_v.url,_v.title)') +
+      opt('&#xf0c5;', 'Copy address', 'Fm.copyText(_v.url,false);Fm.toastMsg("Copied")') + opt('&#xf2ed;', 'Remove from history', 'Fm.remove(_v.id);render()', true));
+  }
+  function clearMenu() {
+    var now = Date.now(), today = new Date(); today.setHours(0, 0, 0, 0);
+    sheet('<h3>Clear history</h3>' +
+      opt('&#xf017;', 'Last hour', 'clearSince(' + (now - 3600000) + ')') + opt('&#xf185;', 'Today', 'clearSince(' + today.getTime() + ')') +
+      opt('&#xf073;', 'Last 7 days', 'clearSince(' + (now - 7 * 86400000) + ')') + opt('&#xf2ed;', 'Everything (and recently closed tabs)', 'clearSince(0)', true) +
+      '<div style="color:var(--muted);font-size:12px;padding:10px 6px">This clears the list of pages visited. Logins and cookies are kept.</div>');
+  }
+  function clearSince(t) { if (t === 0 && !confirm('Clear all history?')) return; Fm.clear(t); render(); Fm.toastMsg('History cleared'); }
+  window.onAppBack = function () { if ($('sheet').classList.contains('on')) { closeSheet(); return 'stay'; } if ($('q').value) { $('q').value = ''; render(); return 'stay'; } return 'close'; };
+  window.addEventListener('focus', render);
+  render();
+</script>
+</body>
+</html>

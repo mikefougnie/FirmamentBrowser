@@ -70,6 +70,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         TextStore.init(this)
         DevServer.init(this)
         Bookmarks.init(this)
+        History.init(this)
         runCatching { Passwords.init(this) }
         Passwords.offerToSave = getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("offerPasswords", true)
         setContentView(buildUi())
@@ -96,7 +97,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         intent.dataString?.let { newTab(it, newSession = false) }
     }
 
-    override fun onPause() { super.onPause(); saveTabs() }
+    override fun onPause() { super.onPause(); saveTabs(); History.save() }
 
     /** System light/dark changed (or the Theme setting): redraw in the right Breeze palette, keeping tabs. */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -451,6 +452,22 @@ class MainActivity : AppCompatActivity(), TabHost {
             .show()
     }
 
+    /** ⋮ › Browse › History: recently closed tabs, the latest pages, and the full history. */
+    private fun historyChoices(): List<MenuChoice> {
+        val out = mutableListOf<MenuChoice>()
+        if (History.closed.isNotEmpty()) out += MenuChoice("Recently closed tabs", icon = "\uf2d3", children = {
+            History.closed.toList().take(20).map { c -> MenuChoice(c.title, icon = "\uf2f9") { reopenClosed(c) } }
+        })
+        History.recent(15).forEach { v -> out += MenuChoice(v.title, icon = "\uf017") { go(v.url) } }
+        out += MenuChoice("All history…", icon = "\uf1da") { start(HistoryActivity::class.java) }
+        return out
+    }
+
+    private fun reopenClosed(c: History.Closed) {
+        History.closed.remove(c); History.save()
+        newTab(c.url, newSession = false, engine = c.engine, session = c.session.takeIf { s -> tabs.any { it.session == s } })
+    }
+
     /** Bookmarks as menu levels: folders open as submenus, links open in this tab. */
     private fun bookmarkChoices(folder: Long): List<MenuChoice> = Bookmarks.children(folder).take(60).map { n ->
         if (n.isFolder) MenuChoice(n.title, icon = "\uf07b", children = { bookmarkChoices(n.id) })
@@ -527,7 +544,14 @@ class MainActivity : AppCompatActivity(), TabHost {
             .setMessage(msg).setPositiveButton("OK", null).show()
     }
 
+    private val visitedKey = HashMap<String, String>()
+
     override fun onTabChanged(tab: BrowserTab) {
+        // History: one visit per finished page load; the title is filled in when it arrives.
+        if (tab.progress >= 100 && tab.url.startsWith("http")) {
+            if (visitedKey[tab.id] != tab.url) { visitedKey[tab.id] = tab.url; History.visit(tab.url, tab.title) }
+            else History.title(tab.url, tab.title)
+        }
         if (tab === tab()) {
             if (!urlBar.hasFocus()) urlBar.setText(tab.url)
             showProgress(tab.progress)
@@ -577,6 +601,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     override fun closeTab(tab: BrowserTab) {
         val i = tabs.indexOf(tab); if (i < 0) return
         tabs.removeAt(i)
+        History.closedTab(tab.url, tab.title, tab.session, tab.engine)
         frame.removeView(tab.view); tab.destroy()
         if (tabs.isEmpty()) { newTab(home, newSession = true); return }
         current = -1
@@ -728,6 +753,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                                 MenuChoice("New tab in this session", icon = "\uf067") { newTab(home, false, session = sess) } })
                     }
                 }),
+                MenuEntry("History", icon = "\uf1da", hint = "Ctrl+H", choices = { historyChoices() }),
                 MenuEntry("Find in page", icon = "\uf002", hint = "Ctrl+F") { showFind() },
                 MenuEntry("Hard reload (keep login)", icon = "\uf021", hint = "⇧Ctrl+R") { t?.reload(hard = true) },
                 MenuEntry("Print", icon = "\uf02f", hint = "Ctrl+P") { t?.print() },
@@ -934,6 +960,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 KeyEvent.KEYCODE_L -> { urlBar.requestFocus(); urlBar.selectAll(); return true }
                 KeyEvent.KEYCODE_R -> { t?.reload(e.isShiftPressed); return true }
                 KeyEvent.KEYCODE_F -> { showFind(); return true }
+                KeyEvent.KEYCODE_H -> { start(HistoryActivity::class.java); return true }
                 KeyEvent.KEYCODE_D -> { if (e.isShiftPressed) start(BookmarksActivity::class.java) else toggleBookmark(); return true }
                 KeyEvent.KEYCODE_U -> { t?.let { showSources(it) }; return true }
                 KeyEvent.KEYCODE_P -> { t?.print(); return true }
