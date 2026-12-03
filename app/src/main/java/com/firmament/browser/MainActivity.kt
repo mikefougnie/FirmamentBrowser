@@ -289,7 +289,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     // ---------------- App icon background colour ----------------
     private val ICON_COLORS = listOf(Triple("white", "White", "#FFFFFF"),Triple("sky", "Sky", "#DCEEFF"),Triple("navy", "Navy", "#041239"),Triple("midnight", "Midnight", "#101418"),Triple("purple", "Purple", "#2B1055"),Triple("gold", "Gold", "#F6C945"),Triple("crimson", "Crimson", "#7F1D1D"),Triple("rich", "Full space logo (HTML · CSS · JS · PHP · SQL)", "#3DAEE9"))
-    private fun appIconColor() = getSharedPreferences("prefs", MODE_PRIVATE).getString("appIcon", "white") ?: "white"
+    private fun appIconColor() = getSharedPreferences("prefs", MODE_PRIVATE).getString("appIcon", "midnight") ?: "midnight"
     /** Switch the launcher icon by enabling one colour's launcher entry and disabling the rest. */
     private fun setAppIconColor(k: String) {
         if (k == appIconColor()) return
