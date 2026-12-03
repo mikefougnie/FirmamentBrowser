@@ -124,9 +124,38 @@ open class ProjectsActivity : WebToolActivity() {
             val dir = DevServer.projectFile(name, rel)
             val a = JSONArray()
             dir.listFiles()?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))?.forEach {
-                a.put(JSONObject().put("name", it.name).put("dir", it.isDirectory).put("size", it.length()))
+                a.put(JSONObject().put("name", it.name).put("dir", it.isDirectory).put("size", it.length())
+                    .put("mtime", it.lastModified()).put("items", if (it.isDirectory) (it.list()?.size ?: 0) else 0))
             }
             return a.toString()
+        }
+        /** Every folder in a site (relative paths), for the folder tree and "Move to". */
+        @JavascriptInterface fun listFolders(name: String): String {
+            val root = DevServer.projectDir(name).canonicalFile
+            val a = JSONArray()
+            root.walkTopDown().onEnter { a.length() < 5000 }.filter { it.isDirectory && it != root }
+                .forEach { a.put(it.relativeTo(root).path) }
+            return a.toString()
+        }
+        /** A small JPEG preview of an image file, as a data: URL ("" if it isn't one). */
+        @JavascriptInterface fun thumb(name: String, rel: String, cb: String) = async(cb) {
+            val f = DevServer.projectFile(name, rel)
+            if (f.extension.lowercase() == "svg") {
+                if (f.length() > 300_000) "" else "data:image/svg+xml;base64," + android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP)
+            } else {
+                val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeFile(f.path, o)
+                if (o.outWidth <= 0) "" else {
+                    var n = 1; while (o.outWidth / (n * 2) >= 192 && o.outHeight / (n * 2) >= 192) n *= 2
+                    val bmp = android.graphics.BitmapFactory.decodeFile(f.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = n })
+                    if (bmp == null) "" else {
+                        val out = java.io.ByteArrayOutputStream()
+                        bmp.compress(if (o.outMimeType == "image/png" || o.outMimeType == "image/gif" || o.outMimeType == "image/webp") android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG, 75, out)
+                        bmp.recycle()
+                        (if (o.outMimeType == "image/jpeg") "data:image/jpeg;base64," else "data:image/png;base64,") + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+                    }
+                }
+            }
         }
         @JavascriptInterface fun openFile(name: String, rel: String) {
             val f = DevServer.projectFile(name, rel)
