@@ -243,6 +243,7 @@
 <p><b>Open site</b> starts PHP and the database, then opens <code>http://127.0.0.1:8080</code> in a tab. A notification keeps it running, with a <b>Stop</b> button.</p>
 <ul>
   <li><b>Pretty URLs</b> (WordPress, Laravel and similar) work: anything that isn't a real file goes to the nearest <code>index.php</code>, which is what their <code>.htaccess</code> files normally do.</li>
+  <li><b>404 on the front page?</b> The page now says why. If the site sits one folder down (an import with an extra folder around it), it offers a button to use that folder as the web root.</li>
   <li><b>Start page</b>: a folder's <code>DirectoryIndex</code> line in <code>.htaccess</code> is honoured (for example <code>home.php index.php</code>), then <code>index.php</code>, <code>index.html</code> and <code>index.htm</code>.</li>
   <li><b>Imported sites</b> (Textpattern, WordPress and others): import the <code>.sql</code> under the database name the site's config uses, then create that config's database user and password under <b>Database user</b>.</li>
   <li><b>Web root:</b> Laravel's <code>public/</code> folder is used automatically. Otherwise, open a folder in <b>Files</b> and tap <b>Use this folder as web root</b>.</li>
@@ -392,7 +393,7 @@
 <p><b>F › Developer › Toolbox › Color Studio</b>.</p>
 <ul>
   <li><b>Pick a colour</b> on the wheel, with the H, S and L sliders, by typing any HEX, <code>rgb()</code>, <code>hsl()</code> or color name, or by tapping the big swatch for Android's picker.</li>
-  <li><b>Readouts:</b> under the hex box you get RGB, HSL and CMYK (written C0 M12 Y22 K46). Tap any line to copy it. You can also type a colour in any of these forms, including <code>C0 M50 Y100 K0</code> or <code>cmyk(0, 50, 100, 0)</code>. The CMYK is a straight conversion with no colour profile, so for a print job ask the printer for their profile or a proof.</li>
+  <li><b>CMYK everywhere:</b> the readouts under the hex box show RGB, HSL and CMYK (written C0 M12 Y22 K46). Tap a line to copy it. The sliders switch between <b>HSL</b>, <b>RGB</b> and <b>CMYK</b>. Each harmony swatch shows its CMYK, the CSS export adds it as a comment, the contrast check shows it under both colours, and copied palettes include it. You can type CMYK anywhere a colour is accepted, such as <code>C0 M50 Y100 K0</code> or <code>cmyk(0, 50, 100, 0)</code>. The CMYK is a straight conversion with no colour profile, so for a print job ask the printer for their profile or a proof.</li>
   <li><b>Sample with camera:</b> point at anything and the crosshair reads its color live (averaged over a small spot, so it's steady). Tap to sample a different point, <b>Freeze</b> to hold the picture, <b>Use</b> to make it the base color.</li>
   <li><b>Harmony:</b> complementary, analogous, triadic, split complementary, tetradic, square, monochromatic, shades, tints and tones, shown on the wheel and as swatches. Each swatch shows whether white or black text reads better on it. Tap a swatch to build from it, or ⧉ to copy its HEX.</li>
   <li><b>Contrast check:</b> the WCAG ratio for any text and background, with AA/AAA results for normal and large text. <b>Fix contrast</b> adjusts the text colour until it passes AA.</li>

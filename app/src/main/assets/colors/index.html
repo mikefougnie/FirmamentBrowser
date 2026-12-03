@@ -26,6 +26,12 @@
   .sl input[type=range] { width: 100%; height: 22px; -webkit-appearance: none; appearance: none; border-radius: 11px; outline: none; }
   .sl input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 2px solid #0008; box-shadow: 0 1px 4px #0006; }
   .sl output { text-align: right; color: var(--text); }
+  .smode { margin: 10px 0 2px; }
+  .smode button { padding: 5px 12px; font-size: 12px; }
+  .sg { display: none; }
+  .sg.on { display: block; }
+  .sw .k { padding: 0 8px 6px; font: 10.5px ui-monospace, monospace; color: var(--muted); cursor: pointer; }
+  .pk { font: 11px ui-monospace, monospace; color: var(--muted); margin-top: 3px; cursor: pointer; min-height: 1em; }
   .modes { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
   .modes button { flex: none; border-radius: 999px; padding: 7px 12px; }
   .modes button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -63,6 +69,7 @@
   #camTop button { background: #000a; border-color: #fff4; color: #fff; }
   #camMsg { position: absolute; left: 0; right: 0; top: 45%; text-align: center; color: #fff; padding: 20px; }
   .fmt { padding: 2px 0; cursor: pointer; }
+  .fmt.k { white-space: nowrap; }
   .fmt:active { color: var(--accent); }
 </style>
 </head>
@@ -83,9 +90,23 @@
         <button onclick="camOpen()"><span class="fa">&#xf030;</span> Sample with camera</button>
       </div>
     </div>
-    <div class="sl"><span>H</span><input type="range" id="h" min="0" max="360"><output id="ho"></output></div>
-    <div class="sl"><span>S</span><input type="range" id="s" min="0" max="100"><output id="so"></output></div>
-    <div class="sl"><span>L</span><input type="range" id="l" min="0" max="100"><output id="lo"></output></div>
+    <div class="modes smode" id="smode"><button data-g="hsl">HSL</button><button data-g="rgb">RGB</button><button data-g="cmyk">CMYK</button></div>
+    <div class="sg" id="g-hsl">
+      <div class="sl"><span>H</span><input type="range" id="h" min="0" max="360"><output id="ho"></output></div>
+      <div class="sl"><span>S</span><input type="range" id="s" min="0" max="100"><output id="so"></output></div>
+      <div class="sl"><span>L</span><input type="range" id="l" min="0" max="100"><output id="lo"></output></div>
+    </div>
+    <div class="sg" id="g-rgb">
+      <div class="sl"><span>R</span><input type="range" id="cr" min="0" max="255"><output id="cro"></output></div>
+      <div class="sl"><span>G</span><input type="range" id="cg" min="0" max="255"><output id="cgo"></output></div>
+      <div class="sl"><span>B</span><input type="range" id="cb" min="0" max="255"><output id="cbo"></output></div>
+    </div>
+    <div class="sg" id="g-cmyk">
+      <div class="sl"><span>C</span><input type="range" id="kc" min="0" max="100"><output id="kco"></output></div>
+      <div class="sl"><span>M</span><input type="range" id="km" min="0" max="100"><output id="kmo"></output></div>
+      <div class="sl"><span>Y</span><input type="range" id="ky" min="0" max="100"><output id="kyo"></output></div>
+      <div class="sl"><span>K</span><input type="range" id="kk" min="0" max="100"><output id="kko"></output></div>
+    </div>
   </div>
 
   <div class="card">
@@ -103,8 +124,8 @@
   <div class="card">
     <h3><span class="fa">&#xf042;</span>Contrast check (WCAG)</h3>
     <div class="pair">
-      <div><label>Text</label><div class="row"><input type="color" id="fgc"><input class="in" id="fg" style="flex:1;width:auto"></div></div>
-      <div><label>Background</label><div class="row"><input type="color" id="bgc"><input class="in" id="bg" style="flex:1;width:auto"></div></div>
+      <div><label>Text</label><div class="row"><input type="color" id="fgc"><input class="in" id="fg" style="flex:1;width:auto"></div><div class="pk" id="fgk" onclick="Fm.copyText(this.textContent, false)"></div></div>
+      <div><label>Background</label><div class="row"><input type="color" id="bgc"><input class="in" id="bg" style="flex:1;width:auto"></div><div class="pk" id="bgk" onclick="Fm.copyText(this.textContent, false)"></div></div>
     </div>
     <div class="row" style="margin-top:8px"><button onclick="swapPair()"><span class="fa">&#xf362;</span> Swap</button><button onclick="fixPair()"><span class="fa">&#xf0d0;</span> Fix contrast</button></div>
     <div id="preview"><div class="big">The quick brown fox</div><div class="small">Body text at 14px. Is this easy to read?</div></div>
@@ -139,8 +160,8 @@
   }
   function cmykToRgb(c, m, y, k) { return [c, m, y].map(function (v) { return Math.round(255 * (1 - v / 100) * (1 - k / 100)); }); }
   /** rgb / hsl / cmyk lines; each one copies itself when tapped. */
-  function formats(box, rgb) {
-    var hsl = rgbToHsl(rgb[0], rgb[1], rgb[2]), c = cmyk(rgb);
+  function formats(box, rgb, k) {
+    var hsl = rgbToHsl(rgb[0], rgb[1], rgb[2]), c = k || cmyk(rgb);
     box.innerHTML = '';
     ['rgb(' + rgb.join(', ') + ')', 'hsl(' + hsl[0] + ', ' + hsl[1] + '%, ' + hsl[2] + '%)', 'C' + c[0] + ' M' + c[1] + ' Y' + c[2] + ' K' + c[3]].forEach(function (t, i) {
       var d = document.createElement('div'); d.textContent = t; d.className = 'fmt';
@@ -231,7 +252,21 @@
   $('native').oninput = function () { setRgb(parse(this.value)); };
   // A colour typed, picked or sampled is kept exactly; HSL is whole numbers, which can shift RGB by 1.
   var EXACT = null;
-  function setRgb(c) { var hsl = rgbToHsl(c[0], c[1], c[2]); H = hsl[0]; S = hsl[1]; L = hsl[2]; EXACT = { h: H, s: S, l: L, rgb: c.slice(0, 3) }; update(); }
+  function setRgb(c, k) { var hsl = rgbToHsl(c[0], c[1], c[2]); H = hsl[0]; S = hsl[1]; L = hsl[2]; EXACT = { h: H, s: S, l: L, rgb: c.slice(0, 3), cmyk: k || null }; update(); }
+  function exactCmyk(rgb) { return EXACT && EXACT.cmyk && curRgb() === EXACT.rgb ? EXACT.cmyk : cmyk(rgb); }
+  function kTxt(c) { return 'C' + c[0] + ' M' + c[1] + ' Y' + c[2] + ' K' + c[3]; }
+  // Slider sets: HSL, RGB or CMYK.
+  var GROUP = localStorage.getItem('fm.color.sliders') || 'hsl';
+  function showGroup(g) {
+    GROUP = g; try { localStorage.setItem('fm.color.sliders', g); } catch (e) {}
+    ['hsl', 'rgb', 'cmyk'].forEach(function (x) { $('g-' + x).classList.toggle('on', x === g); });
+    document.querySelectorAll('#smode button').forEach(function (b) { b.classList.toggle('on', b.dataset.g === g); });
+  }
+  document.querySelectorAll('#smode button').forEach(function (b) { b.onclick = function () { showGroup(b.dataset.g); }; });
+  ['cr', 'cg', 'cb'].forEach(function (id) { $(id).oninput = function () { setRgb([+$('cr').value, +$('cg').value, +$('cb').value]); }; });
+  ['kc', 'km', 'ky', 'kk'].forEach(function (id) { $(id).oninput = function () {
+    var k = [+$('kc').value, +$('km').value, +$('ky').value, +$('kk').value]; setRgb(cmykToRgb(k[0], k[1], k[2], k[3]), k); }; });
+  showGroup(GROUP);
   function curRgb() { return EXACT && EXACT.h === H && EXACT.s === S && EXACT.l === L ? EXACT.rgb : hslToRgb(H, S, L); }
 
   var cur = [];
@@ -239,18 +274,29 @@
     var rgb = curRgb(), hx = hex(rgb);
     $('big').style.background = hx; $('native').value = hx;
     if (document.activeElement !== $('hex')) $('hex').value = hx;
-    formats($('formats'), rgb);
+    var kk = exactCmyk(rgb); formats($('formats'), rgb, kk);
+    $('cr').value = rgb[0]; $('cg').value = rgb[1]; $('cb').value = rgb[2]; $('cro').textContent = rgb[0]; $('cgo').textContent = rgb[1]; $('cbo').textContent = rgb[2];
+    $('cr').style.background = 'linear-gradient(90deg,' + hex([0, rgb[1], rgb[2]]) + ',' + hex([255, rgb[1], rgb[2]]) + ')';
+    $('cg').style.background = 'linear-gradient(90deg,' + hex([rgb[0], 0, rgb[2]]) + ',' + hex([rgb[0], 255, rgb[2]]) + ')';
+    $('cb').style.background = 'linear-gradient(90deg,' + hex([rgb[0], rgb[1], 0]) + ',' + hex([rgb[0], rgb[1], 255]) + ')';
+    ['kc', 'km', 'ky', 'kk'].forEach(function (id, i) {
+      $(id).value = kk[i]; $(id + 'o').textContent = kk[i] + '%';
+      var lo = kk.slice(), hi = kk.slice(); lo[i] = 0; hi[i] = 100;
+      $(id).style.background = 'linear-gradient(90deg,' + hex(cmykToRgb.apply(null, lo)) + ',' + hex(cmykToRgb.apply(null, hi)) + ')';
+    });
     $('h').value = H; $('s').value = S; $('l').value = L; $('ho').textContent = H + '°'; $('so').textContent = S + '%'; $('lo').textContent = L + '%';
     $('h').style.background = 'linear-gradient(90deg,' + [0, 60, 120, 180, 240, 300, 360].map(function (h) { return hex(hslToRgb(h, S, L)); }).join(',') + ')';
     $('s').style.background = 'linear-gradient(90deg,' + hex(hslToRgb(H, 0, L)) + ',' + hex(hslToRgb(H, 100, L)) + ')';
     $('l').style.background = 'linear-gradient(90deg,#000,' + hex(hslToRgb(H, S, 50)) + ',#fff)';
     document.querySelectorAll('#modes button').forEach(function (b) { b.classList.toggle('on', b.dataset.m === mode); });
     var pts = harmony(); cur = pts.map(function (p) { return hex(hslToRgb(p[0], p[1], p[2])); });
+    if (pts[0] && pts[0][0] === H && pts[0][1] === S && pts[0][2] === L) cur[0] = hx;   // the base colour, exactly
     drawWheel(mode === 'mono' || mode === 'shades' || mode === 'tints' || mode === 'tones' ? [[H, S, L]] : pts);
     $('sw').innerHTML = cur.map(function (c, i) {
       var t = textOn(parse(c));
       return '<div class="sw"><div class="c" style="background:' + c + ';color:' + t + '" onclick="pickSwatch(\'' + c + '\')">' + (contrast(parse(c), parse(t)) >= 4.5 ? 'Aa' : '') + '</div>' +
-        '<div class="l"><span>' + c + '</span><button class="fa" onclick="Fm.scratchSet(\'' + c + '\')" aria-label="Copy">&#xf0c5;</button></div></div>';
+        '<div class="l"><span>' + c + '</span><button class="fa" onclick="Fm.scratchSet(\'' + c + '\')" aria-label="Copy">&#xf0c5;</button></div>' +
+        '<div class="k" onclick="Fm.copyText(this.textContent, false)" title="Tap to copy">' + kTxt(cmyk(parse(c))) + '</div></div>';
     }).join('');
     if ($('css').style.display !== 'none') exportCss(true);
     try { localStorage.setItem('fm.color', JSON.stringify({ h: H, s: S, l: L, mode: mode })); } catch (e) {}
@@ -258,7 +304,7 @@
   function pickSwatch(c) { setRgb(parse(c)); }
   function exportCss(keep) {
     var names = ['primary', 'secondary', 'accent', 'accent-2', 'accent-3', 'accent-4'];
-    var txt = ':root {\n' + cur.map(function (c, i) { return '  --' + (names[i] || 'c' + i) + ': ' + c + ';\n  --on-' + (names[i] || 'c' + i) + ': ' + textOn(parse(c)) + ';'; }).join('\n') + '\n}';
+    var txt = ':root {\n' + cur.map(function (c, i) { return '  --' + (names[i] || 'c' + i) + ': ' + c + ';  /* ' + kTxt(cmyk(parse(c))) + ' */\n  --on-' + (names[i] || 'c' + i) + ': ' + textOn(parse(c)) + ';'; }).join('\n') + '\n}';
     $('css').textContent = txt; $('css').style.display = '';
     if (keep !== true) Fm.scratchSet(txt);
   }
@@ -270,6 +316,7 @@
     var f = parse(FG), b = parse(BG); if (!f || !b) return;
     $('fg').value = FG; $('bg').value = BG; $('fgc').value = hex(f); $('bgc').value = hex(b);
     $('preview').style.color = hex(f); $('preview').style.background = hex(b);
+    $('fgk').textContent = kTxt(cmyk(f)); $('bgk').textContent = kTxt(cmyk(b));
     var r = contrast(f, b); $('ratio').textContent = r.toFixed(2) + ' : 1';
     $('verdict').textContent = r >= 7 ? 'Excellent' : r >= 4.5 ? 'Good for all text' : r >= 3 ? 'Large text only' : 'Too low';
     $('grades').innerHTML = [['AA', 'normal', 4.5], ['AA', 'large', 3], ['AAA', 'normal', 7], ['AAA', 'large', 4.5]].map(function (g) {
@@ -301,9 +348,10 @@
     $('savedCard').style.display = p.length ? '' : 'none';
     $('saved').innerHTML = p.map(function (x, i) {
       return '<div class="p"><div class="strip" onclick="loadPal(' + i + ')">' + x.colors.map(function (c) { return '<i style="background:' + c + '"></i>'; }).join('') + '</div>' +
-        '<button class="fa" onclick="Fm.scratchSet(palettes()[' + i + '].colors.join(\' \'))" aria-label="Copy">&#xf0c5;</button><button class="fa" onclick="delPal(' + i + ')" aria-label="Delete">&#xf2ed;</button></div>';
+        '<button class="fa" onclick="copyPal(' + i + ')" aria-label="Copy">&#xf0c5;</button><button class="fa" onclick="delPal(' + i + ')" aria-label="Delete">&#xf2ed;</button></div>';
     }).join('');
   }
+  function copyPal(i) { Fm.scratchSet(palettes()[i].colors.map(function (c) { return c + '  ' + kTxt(cmyk(parse(c))); }).join('\n')); }
   function loadPal(i) { setRgb(parse(palettes()[i].colors[0])); }
   function delPal(i) { var p = palettes(); p.splice(i, 1); localStorage.setItem('fm.palettes', JSON.stringify(p)); renderSaved(); }
   function toBuilder() { localStorage.setItem('fm.builder.palette', JSON.stringify(cur)); Fm.openBuilder ? Fm.openBuilder() : Fm.toastMsg('Palette ready for the Site Builder'); }

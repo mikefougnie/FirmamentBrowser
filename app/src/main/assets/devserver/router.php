@@ -21,7 +21,7 @@ function fm_h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 function fm_site_ok($www, $s) { return $s !== '' && $s[0] !== '.' && strpos($s, '/') === false && is_dir("$www/$s"); }
 
 // ---------------- Firmament tools ----------------
-if (strpos($uri, '/__firmament/') === 0) {
+if (strpos($uri, '/__firmament/') === 0 && strpos($uri, '/__firmament/webroot/') !== 0) {   // webroot/ is per site: handled below
     $tool = trim(substr($uri, strlen('/__firmament/')), '/');
     if ($tool === 'pen' || strpos($tool, 'pen/') === 0) {          // playground PHP pen
         $pen = getenv('FM_PEN') . '/index.php';
@@ -77,6 +77,16 @@ if ($site === '') {
 // ---------------- the site's web root ----------------
 $siteDir = "$www/$site";
 $cfg = @json_decode((string)@file_get_contents("$siteDir/.firmament.json"), true) ?: [];
+// /__firmament/webroot/<folder> (from the 404 page below): serve this site from that folder.
+if (strpos($uri, '/__firmament/webroot/') === 0) {
+    $want = trim(substr($uri, strlen('/__firmament/webroot/')), '/');
+    $real = realpath("$siteDir/$want");
+    if ($want === '' || ($real && is_dir($real) && strpos($real, realpath($siteDir) . '/') === 0)) {
+        $cfg['docroot'] = $want === '' ? '.' : $want;
+        @file_put_contents("$siteDir/.firmament.json", json_encode($cfg, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    }
+    header('Location: /'); return true;
+}
 $root = !empty($cfg['docroot']) ? "$siteDir/" . trim($cfg['docroot'], '/') : (is_file("$siteDir/public/index.php") ? "$siteDir/public" : $siteDir);
 $root = rtrim(realpath($root) ?: $siteDir, '/');
 $_SERVER['DOCUMENT_ROOT'] = $root;
@@ -89,6 +99,36 @@ function fm_run($file, $scriptName) {
     $_SERVER['SCRIPT_FILENAME'] = $file;
     $_SERVER['SCRIPT_NAME'] = $_SERVER['PHP_SELF'] = $scriptName;
     return $file;
+}
+/** A 404 that explains itself: what the web root holds, and any folder below that looks like the real site. */
+function fm_not_found($uri, $site, $siteDir, $root) {
+    $rel = trim(substr($root, strlen(rtrim(realpath($siteDir) ?: $siteDir, '/'))), '/');
+    echo '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:15px system-ui,sans-serif;margin:16px;line-height:1.45;color:#222}',
+         'code{background:#eee;padding:1px 4px;border-radius:3px}a.b{display:inline-block;background:#3daee9;color:#fff;padding:9px 14px;border-radius:8px;text-decoration:none;margin:4px 0}',
+         'li{margin:3px 0}.m{color:#777;font-size:13px}</style>';
+    echo '<h1>404</h1><p>Not found: <code>', fm_h($uri), '</code> in <code>/www/', fm_h($site), '/', $rel === '' ? '' : fm_h($rel) . '/', '</code></p>';
+    if ($uri !== '/' && $uri !== '') return;
+    // The front page is missing: look for the folder that really holds the site.
+    $found = [];
+    $scan = function ($dir, $depth) use (&$scan, &$found, $siteDir) {
+        foreach (@scandir($dir) ?: [] as $d) {
+            if ($d[0] === '.' || $d === '__MACOSX' || !is_dir("$dir/$d")) continue;
+            foreach (['index.php', 'home.php', 'index.html', 'index.htm'] as $ix)
+                if (is_file("$dir/$d/$ix")) { $found[] = [trim(substr("$dir/$d", strlen($siteDir)), '/'), $ix]; continue 2; }
+            if ($depth < 2) $scan("$dir/$d", $depth + 1);
+        }
+    };
+    $scan($root, 0);
+    echo '<p>There is no <code>index.php</code>, <code>home.php</code> or <code>index.html</code> in this folder, so the site has no front page.</p>';
+    if ($found) {
+        echo '<p><b>The site looks like it is one folder down.</b> This happens when a zip or folder is imported with an extra folder around it. Tap to serve the site from there:</p>';
+        foreach (array_slice($found, 0, 6) as $f)
+            echo '<a class="b" href="/__firmament/webroot/', implode('/', array_map('rawurlencode', explode('/', $f[0]))), '">Use /', fm_h($f[0]), '/ as the web root</a> <span class="m">(has ', fm_h($f[1]), ')</span><br>';
+        echo '<p class="m">Or tidy it up: in Sites › Files, long-press that folder, tap ⋯ and choose <b>Move its contents up here</b>, then reload.</p>';
+    }
+    $items = array_values(array_filter(@scandir($root) ?: [], function ($d) { return $d !== '.' && $d !== '..' && $d !== '.firmament.json'; }));
+    echo '<p class="m">This folder holds: ', $items ? fm_h(implode(', ', array_slice($items, 0, 40))) . (count($items) > 40 ? ', …' : '') : '<i>nothing</i>', '</p>';
+    if ($rel !== '') echo '<p class="m">The web root is set to <code>/', fm_h($rel), '/</code>. <a href="/__firmament/webroot/">Serve from the top folder instead</a>.</p>';
 }
 /** Apache's DirectoryIndex from the nearest .htaccess (e.g. "home.php index.php"), else the usual names. */
 function fm_indexes($dir, $root) {
@@ -148,7 +188,7 @@ do {
 } while ($dir !== '');
 
 http_response_code(404);
-echo '<h1>404</h1><p>Not found: ' . fm_h($uri) . ' in /www/' . fm_h($site) . '/</p>';
+fm_not_found($uri, $site, $siteDir, $root);
 return true;
 
 run:
