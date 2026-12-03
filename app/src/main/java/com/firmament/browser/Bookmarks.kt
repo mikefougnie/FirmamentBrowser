@@ -30,6 +30,14 @@ object Bookmarks {
         root = Node(ROOT, "Bookmarks", null)
         runCatching { file!!.takeIf { it.exists() }?.readText()?.let { load(JSONObject(it)) } }
         if (root!!.children.isEmpty() && file?.exists() != true) seed()
+        // One-time additions for existing users (kept separate from the first-run set).
+        val prefs = c.getSharedPreferences("prefs", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("bm_added_v2", false)) {
+            listOf("God's Kingdom Now" to "https://www.godskingdomnow.com/", "CodePen" to "https://www.codepen.io/").forEach { (t, u) ->
+                if (findByUrl(u) == null) { val n = Node(nextId++, t, u); n.parent = root; root!!.children += n }
+            }
+            save(); prefs.edit().putBoolean("bm_added_v2", true).apply()
+        }
     }
 
     private fun seed() {
@@ -39,6 +47,8 @@ object Bookmarks {
         add(dev.id, "MySQL reference", "https://dev.mysql.com/doc/refman/8.4/en/")
         add(dev.id, "Can I use", "https://caniuse.com/")
         add(dev.id, "Firmament on GitHub", "https://github.com/mikefougnie/FirmamentBrowser")
+        add(dev.id, "CodePen", "https://www.codepen.io/")
+        add(ROOT, "God's Kingdom Now", "https://www.godskingdomnow.com/")
         save()
     }
 

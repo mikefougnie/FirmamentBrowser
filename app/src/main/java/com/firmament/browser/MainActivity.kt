@@ -208,7 +208,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             addView(starIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(31) })
             addView(keyIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(61) })
         }
-        bar.addView(urlBox, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        bar.addView(urlBox, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(10); marginEnd = dp(2) })
         // Your toolbar shortcuts (⋮ › Settings & Help › Toolbar buttons, or long-press one).
         backBtn = null; fwdBtn = null
         toolbarIds().forEach { id ->
