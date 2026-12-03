@@ -208,11 +208,13 @@ class MainActivity : AppCompatActivity(), TabHost {
             addView(starIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(31) })
             addView(keyIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(61) })
         }
-        bar.addView(urlBox, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(10); marginEnd = dp(2) })
-        // Your toolbar shortcuts (⋮ › Settings & Help › Toolbar buttons, or long-press one).
+        // Your toolbar shortcuts (F › Settings & Help › Toolbar buttons, or long-press one):
+        // the ones placed before the address bar go on its left, the rest on its right.
         backBtn = null; fwdBtn = null
-        toolbarIds().forEach { id ->
-            val it = TOOLBAR[id] ?: return@forEach
+        val layout = toolbarLayout()
+        val split = layout.indexOf(ADDR)
+        fun addTool(id: String) {
+            val it = TOOLBAR[id] ?: return
             val b = iconButton(it.glyph, it.label) { it.action() }
             if (id == "sandbox") b.setTextColor(pal.accent)
             if (id == "back") backBtn = b
@@ -220,9 +222,12 @@ class MainActivity : AppCompatActivity(), TabHost {
             b.setOnLongClickListener { customizeToolbar(); true }
             bar.addView(b)
         }
+        layout.take(split).forEach(::addTool)
+        bar.addView(urlBox, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = if (split > 0) dp(2) else dp(10); marginEnd = dp(2) })
+        layout.drop(split + 1).forEach(::addTool)
         // Menu button: the Firmament "F" (simple drawing, or the full logo; see Settings).
         menuBtn = android.widget.ImageView(this).apply {
-            if (getSharedPreferences("prefs", MODE_PRIVATE).getString("menuIcon", "simple") == "rich") { setImageResource(R.drawable.menu_logo); setPadding(dp(6), dp(7), dp(8), dp(7)) }
+            if (getSharedPreferences("prefs", MODE_PRIVATE).getString("menuIcon", "rich") == "rich") { setImageResource(R.drawable.menu_logo); setPadding(dp(6), dp(7), dp(8), dp(7)) }
             else { setImageDrawable(FLogoDrawable(p.text, p.accent)); setPadding(dp(6), dp(8), dp(8), dp(8)) }
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             contentDescription = "Menu"; setOnClickListener { if (tabs.isNotEmpty()) DropdownMenu.show(this@MainActivity, menuBtn, menu(), quickActions()) }
@@ -323,30 +328,46 @@ class MainActivity : AppCompatActivity(), TabHost {
         "screen" to ToolItem("\uf390", "Fake screen") { if (tab()?.screen == FakeScreen.OFF) setScreen(FakeScreen.PRESETS.first { it != FakeScreen.OFF }) else setScreen(FakeScreen.OFF) },
         "print" to ToolItem("\uf02f", "Print") { tab()?.print() },
     ) }
-    private fun toolbarIds(): List<String> =
-        (getSharedPreferences("prefs", MODE_PRIVATE).getString("toolbar", "sandbox") ?: "sandbox").split(',').filter { it in TOOLBAR }
+    private val ADDR = "@"
+    /** Shown buttons and where the address bar sits among them ("@"); older saves had none, so all go right. */
+    private fun toolbarLayout(): List<String> {
+        val raw = (getSharedPreferences("prefs", MODE_PRIVATE).getString("toolbar", "sandbox") ?: "sandbox").split(',').filter { it in TOOLBAR || it == ADDR }.distinct()
+        return if (ADDR in raw) raw else listOf(ADDR) + raw
+    }
+    private fun toolbarIds(): List<String> = toolbarLayout().filter { it != ADDR }
 
     /** Choose and order the toolbar shortcuts. */
     private fun customizeToolbar() {
         val p = pal
-        val order = (toolbarIds() + TOOLBAR.keys.filter { it !in toolbarIds() }).toMutableList()
+        val order = (toolbarLayout() + TOOLBAR.keys.filter { it !in toolbarIds() }).toMutableList()
         val on = toolbarIds().toMutableSet()
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(6), dp(8), dp(6)) }
         lateinit var draw: () -> Unit
         draw = {
             list.removeAllViews()
-            list.addView(TextView(this).apply { text = "Tick the buttons to show; use the arrows to reorder. The address bar and the F menu are always there."; setTextColor(p.muted); textSize = 12f; setPadding(dp(8), 0, dp(8), dp(8)) })
+            list.addView(TextView(this).apply { text = "Tick the buttons to show and use the arrows to reorder. Buttons above the Address bar row go on its left; buttons below it go on its right. The F menu always stays at the far right."; setTextColor(p.muted); textSize = 12f; setPadding(dp(8), 0, dp(8), dp(8)) })
             order.forEachIndexed { i, id ->
+                fun arrow(g: String, d: Int) = TextView(this@MainActivity).apply {
+                    text = g; typeface = Fa.font(this@MainActivity); textSize = 14f; setTextColor(p.muted); gravity = Gravity.CENTER; setPadding(dp(10), dp(8), dp(10), dp(8))
+                    val j = i + d; if (j < 0 || j >= order.size) alpha = 0.2f else setOnClickListener { order.add(j, order.removeAt(i)); draw() }
+                }
+                if (id == ADDR) {
+                    list.addView(LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(44)
+                        background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(p.alt); setStroke(dp(1), p.accent) }
+                        setPadding(dp(12), 0, 0, 0)
+                        addView(TextView(this@MainActivity).apply { text = "\uf0ac"; typeface = Fa.font(this@MainActivity); textSize = 16f; setTextColor(p.accent); gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(30), WRAP_CONTENT))
+                        addView(TextView(this@MainActivity).apply { text = "Address bar"; textSize = 15f; setTextColor(p.text); setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(dp(8), 0, 0, 0) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                        addView(arrow("\uf062", -1)); addView(arrow("\uf063", 1))
+                    }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4); bottomMargin = dp(4) })
+                    return@forEachIndexed
+                }
                 val it = TOOLBAR[id]!!
                 list.addView(LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(44)
                     addView(android.widget.CheckBox(this@MainActivity).apply { isChecked = id in on; setOnCheckedChangeListener { _, c -> if (c) on += id else on -= id } })
                     addView(TextView(this@MainActivity).apply { text = it.glyph; typeface = Fa.font(this@MainActivity); textSize = 16f; setTextColor(p.accent); gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(30), WRAP_CONTENT))
                     addView(TextView(this@MainActivity).apply { text = it.label; textSize = 15f; setTextColor(p.text); setPadding(dp(8), 0, 0, 0) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-                    fun arrow(g: String, d: Int) = TextView(this@MainActivity).apply {
-                        text = g; typeface = Fa.font(this@MainActivity); textSize = 14f; setTextColor(p.muted); gravity = Gravity.CENTER; setPadding(dp(10), dp(8), dp(10), dp(8))
-                        val j = i + d; if (j < 0 || j >= order.size) alpha = 0.2f else setOnClickListener { order.add(j, order.removeAt(i)); draw() }
-                    }
                     addView(arrow("\uf062", -1)); addView(arrow("\uf063", 1))
                 })
             }
@@ -355,7 +376,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         android.app.AlertDialog.Builder(this).setTitle("Toolbar buttons")
             .setView(android.widget.ScrollView(this).apply { addView(list) })
             .setPositiveButton("Save") { _, _ ->
-                getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("toolbar", order.filter { it in on }.joinToString(",")).apply()
+                getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("toolbar", order.filter { it in on || it == ADDR }.joinToString(",")).apply()
                 applyTheme()
             }
             .setNeutralButton("Reset") { _, _ -> getSharedPreferences("prefs", MODE_PRIVATE).edit().remove("toolbar").apply(); applyTheme() }
@@ -1074,9 +1095,9 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Help & guide", icon = "\uf059") { start(HelpActivity::class.java) },
             ) + (if (Support.links().isNotEmpty()) listOf(MenuEntry("Buy me a coffee", icon = "\uf7b6") { Support.show(this, fromMenu = true) }) else emptyList()) + listOf(
                 MenuEntry("Toolbar buttons…", icon = "\uf0ca", hint = "or long-press the toolbar") { customizeToolbar() },
-                MenuEntry("Menu button icon", icon = "\uf111", value = { if (getSharedPreferences("prefs", MODE_PRIVATE).getString("menuIcon", "simple") == "rich") "Full logo" else "Simple" }, choices = {
-                    val cur = getSharedPreferences("prefs", MODE_PRIVATE).getString("menuIcon", "simple")
-                    listOf("simple" to "Simple F", "rich" to "Full logo").map { (k, l) -> MenuChoice(l, cur == k) { getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("menuIcon", k).apply(); applyTheme() } }
+                MenuEntry("Menu button icon", icon = "\uf111", value = { if (getSharedPreferences("prefs", MODE_PRIVATE).getString("menuIcon", "rich") == "rich") "Full logo" else "Simple" }, choices = {
+                    val cur = getSharedPreferences("prefs", MODE_PRIVATE).getString("menuIcon", "rich")
+                    listOf("rich" to "Full logo (default)", "simple" to "Simple F").map { (k, l) -> MenuChoice(l, cur == k) { getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("menuIcon", k).apply(); applyTheme() } }
                 }),
                 MenuEntry("App icon", icon = "\uf5fd", value = { ICON_COLORS.firstOrNull { it.first == appIconColor() }?.second }, choices = {
                     ICON_COLORS.map { (k, label, hex) -> MenuChoice(label, appIconColor() == k, "\uf111", iconColor = android.graphics.Color.parseColor(hex)) { setAppIconColor(k) } }
