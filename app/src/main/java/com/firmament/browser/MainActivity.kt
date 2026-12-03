@@ -953,10 +953,10 @@ class MainActivity : AppCompatActivity(), TabHost {
                     when (val m = tabBarMode()) { "theme" -> "Theme"; "accent" -> "Accent"; "page" -> "Page"; else -> TAB_COLORS.entries.firstOrNull { it.value == m }?.key ?: "Custom" }
                 }, choices = {
                     listOf(MenuChoice("Theme (default)", tabBarMode() == "theme", "\uf042") { setTabBarMode("theme") },
-                        MenuChoice("Accent colour", tabBarMode() == "accent", "\uf111") { setTabBarMode("accent") },
+                        MenuChoice("Accent colour", tabBarMode() == "accent", "\uf111", iconColor = darken(pal.accent, 0.82f)) { setTabBarMode("accent") },
                         MenuChoice("Match the page (site colour)", tabBarMode() == "page", "\uf0ac") { setTabBarMode("page") }) +
-                    TAB_COLORS.map { (n, hex) -> MenuChoice(n, tabBarMode() == hex, "\uf111") { setTabBarMode(hex) } } +
-                    MenuChoice("Custom colour…", icon = "\uf53f") {
+                    TAB_COLORS.map { (n, hex) -> MenuChoice(n, tabBarMode() == hex, "\uf111", iconColor = android.graphics.Color.parseColor(hex)) { setTabBarMode(hex) } } +
+                    MenuChoice("Custom colour…", icon = "\uf53f", iconColor = tabBarMode().takeIf { it.startsWith("#") && it !in TAB_COLORS.values }?.let { runCatching { android.graphics.Color.parseColor(it) }.getOrNull() }) {
                         textDialog("Tab bar colour (#rrggbb)", tabBarMode().takeIf { it.startsWith("#") } ?: "#2c5f8a", "#2c5f8a") { v ->
                             val h = v.trim().let { if (it.startsWith("#")) it else "#$it" }
                             if (runCatching { android.graphics.Color.parseColor(h) }.isSuccess) setTabBarMode(h) else notice("Use a colour like #2c5f8a", true)

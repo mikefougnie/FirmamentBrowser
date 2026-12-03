@@ -26,7 +26,9 @@ object Fa {
 /** One option inside an option list. */
 class MenuChoice(val label: String, val selected: Boolean = false, val icon: String? = null,
                  /** Set to open a further level (e.g. a bookmarks folder) instead of running [action]. */
-                 val children: (() -> List<MenuChoice>)? = null, val action: () -> Unit = {})
+                 val children: (() -> List<MenuChoice>)? = null,
+                 /** Colour for the icon (e.g. a colour swatch); null = the accent colour. */
+                 val iconColor: Int? = null, val action: () -> Unit = {})
 
 /**
  * A menu item. Exactly one kind: [action] (tap), [toggle] (checkmark when on; tap runs action),
@@ -56,7 +58,7 @@ class MenuCategory(val icon: String, val title: String, val entries: List<MenuEn
 object DropdownMenu {
     private class Row(val icon: String?, val label: String, val value: String? = null, val trailing: String? = null,
                       val checked: Boolean = false, val enabled: Boolean = true,
-                      val step: Pair<() -> Unit, () -> Unit>? = null, val onTap: () -> Unit)
+                      val step: Pair<() -> Unit, () -> Unit>? = null, val iconColor: Int? = null, val onTap: () -> Unit)
     private class Level(val title: String?, val icon: String?, val rows: () -> List<Row>)
 
     fun show(a: Activity, anchor: View, cats: List<MenuCategory>) {
@@ -81,7 +83,7 @@ object DropdownMenu {
             else if (r.checked) background = ColorDrawable(pal.selected and 0x55ffffff)
             addView(TextView(a).apply {
                 text = r.icon ?: ""; typeface = Fa.font(a); textSize = 15f; gravity = Gravity.CENTER
-                setTextColor(if (header || r.icon != null) pal.accent else pal.muted)
+                setTextColor(r.iconColor ?: if (header || r.icon != null) pal.accent else pal.muted)
             }, LinearLayout.LayoutParams(dp(28), WRAP_CONTENT))
             addView(TextView(a).apply {
                 text = r.label; textSize = 15f; setTextColor(if (r.enabled) pal.text else pal.muted)
@@ -121,7 +123,7 @@ object DropdownMenu {
         fun choiceRows(path: String, list: List<MenuChoice>): List<Row> = list.map { ch ->
             if (ch.children != null) Row(ch.icon, ch.label, trailing = Fa.MORE) {
                 open(Level("$path › ${ch.label}".let { if (it.length > 42) "… › ${ch.label}" else it }, ch.icon) { choiceRows("$path › ${ch.label}", ch.children!!()) })
-            } else Row(ch.icon, ch.label, trailing = if (ch.selected) Fa.CHECK else null, checked = ch.selected) { popup.dismiss(); ch.action() }
+            } else Row(ch.icon, ch.label, trailing = if (ch.selected) Fa.CHECK else null, checked = ch.selected, iconColor = ch.iconColor) { popup.dismiss(); ch.action() }
         }
 
         fun entryRows(c: MenuCategory): List<Row> = c.entries.map { e ->
