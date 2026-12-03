@@ -1,0 +1,140 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Notes</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<script src="../shared/theme.js"></script>
+<style>
+  @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
+  .fa { font-family: FA; font-style: normal; font-weight: 900; }
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; margin: 0; }
+  body > .bar { min-height: 52px; gap: 8px; }
+  .title { flex: 1; min-width: 0; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .title .fa { color: var(--accent); }
+  main { flex: 1; overflow-y: auto; padding: 10px 10px 80px; }
+  .search { display: flex; align-items: center; gap: 8px; background: var(--input); border: 1px solid var(--border); border-radius: 10px; padding: 0 10px; margin-bottom: 10px; }
+  .search input { flex: 1; background: transparent; border: 0; color: var(--text); font: inherit; padding: 10px 0; outline: none; }
+  .search .fa { color: var(--muted); }
+  h3 { display: flex; align-items: center; gap: 8px; margin: 14px 2px 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  h3::after { content: ''; flex: 1; height: 1px; background: repeating-linear-gradient(to right, var(--border) 0 3px, transparent 3px 6px); }
+  .note { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .note:active { background: var(--panel2); }
+  .note b { display: block; font-size: 15px; margin-bottom: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .note .snip { color: var(--muted); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .note .meta { color: var(--muted); font-size: 11.5px; margin-top: 6px; display: flex; gap: 6px; align-items: center; overflow: hidden; white-space: nowrap; }
+  .note .meta .fa { color: var(--accent); }
+  .empty { text-align: center; color: var(--muted); padding: 50px 20px; }
+  .fab { position: fixed; right: 16px; bottom: 18px; display: flex; gap: 8px; flex-direction: column; align-items: flex-end; }
+  .fab button { border-radius: 999px; padding: 12px 18px; background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+  .fab button.alt { background: var(--panel2); border-color: var(--border); color: var(--text); }
+  /* editor */
+  #ed { display: none; flex: 1; flex-direction: column; padding: 10px; gap: 8px; min-height: 0; }
+  body.editing #ed { display: flex; } body.editing main, body.editing .fab { display: none; }
+  #edTitle { background: transparent; border: 0; border-bottom: 1px solid var(--line); color: var(--text); font: 600 19px system-ui, sans-serif; padding: 6px 2px; outline: none; }
+  #edBody { flex: 1; min-height: 200px; background: transparent; border: 0; color: var(--text); font: 15.5px/1.55 system-ui, sans-serif; resize: none; outline: none; padding: 4px 2px; }
+  .link { display: none; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+  .link.on { display: flex; }
+  .link span { text-align: left; }
+  .link #edLinkText { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .link .fa { color: var(--accent); }
+  .saved { color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button class="fa" id="close" aria-label="Back">&#xf060;</button>
+  <div class="title"><span class="fa">&#xf249;</span><span id="heading">Notes</span></div>
+  <span class="saved" id="saved"></span>
+  <button class="fa" id="share" aria-label="Share" style="display:none">&#xf1e0;</button>
+  <button class="fa" id="del" aria-label="Delete" style="display:none">&#xf2ed;</button>
+</div>
+<main>
+  <div class="search"><span class="fa">&#xf002;</span><input id="q" type="search" placeholder="Search notes"></div>
+  <div id="list"></div>
+</main>
+<div class="fab">
+  <button class="alt" id="forPage"><span class="fa">&#xf0c1;</span>&nbsp; Note for this page</button>
+  <button id="add"><span class="fa">&#xf067;</span>&nbsp; New note</button>
+</div>
+<div id="ed">
+  <input id="edTitle" placeholder="Title">
+  <div class="link" id="edLink"><span class="fa">&#xf0c1;</span><span id="edLinkText"></span><button id="edUnlink" class="fa" aria-label="Remove link">&#xf00d;</button></div>
+  <textarea id="edBody" placeholder="Write here…"></textarea>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let notes = [], cur = null, timer = 0;
+function load() { try { notes = JSON.parse(Fm.list()); } catch (e) { notes = []; } }
+function when(t) {
+  const d = new Date(t), now = new Date();
+  return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+}
+function host(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } }
+function render() {
+  const q = $('#q').value.trim().toLowerCase();
+  const list = notes.filter(n => !q || (n.title + ' ' + n.body + ' ' + (n.url || '')).toLowerCase().includes(q)).sort((a, b) => b.updated - a.updated);
+  const page = JSON.parse(Fm.currentPage() || '{}');
+  $('#forPage').style.display = page.url ? '' : 'none';
+  const box = $('#list'); box.innerHTML = '';
+  if (!list.length) { box.innerHTML = '<div class="empty">' + (q ? 'No notes match.' : 'No notes yet. Tap <b>New note</b> to start.') + '</div>'; return; }
+  const here = page.url ? list.filter(n => n.url && host(n.url) === host(page.url)) : [];
+  const rest = list.filter(n => !here.includes(n));
+  const section = (title, arr) => {
+    if (!arr.length) return;
+    if (here.length) { const h = document.createElement('h3'); h.textContent = title; box.appendChild(h); }
+    for (const n of arr) {
+      const d = document.createElement('div'); d.className = 'note';
+      d.innerHTML = '<b>' + esc(n.title || firstLine(n.body) || 'Untitled') + '</b><div class="snip">' + esc(n.body.slice(0, 300)) + '</div>' +
+        '<div class="meta">' + esc(when(n.updated)) + (n.url ? ' · <span class="fa">&#xf0c1;</span>' + esc(host(n.url)) : '') + '</div>';
+      d.onclick = () => edit(n);
+      box.appendChild(d);
+    }
+  };
+  section('On this site', here); section('All notes', rest);
+}
+function firstLine(s) { return (s || '').split('\n').find(l => l.trim()) || ''; }
+function edit(n) {
+  cur = n; document.body.classList.add('editing');
+  $('#edTitle').value = n.title || ''; $('#edBody').value = n.body || '';
+  $('#edLink').classList.toggle('on', !!n.url); $('#edLinkText').textContent = n.pageTitle || n.url || '';
+  $('#heading').textContent = 'Note'; $('#share').style.display = ''; $('#del').style.display = ''; $('#saved').textContent = '';
+  if (!n.body && !n.title) setTimeout(() => $('#edTitle').focus(), 50);
+}
+function persist() {
+  if (!cur) return;
+  cur.title = $('#edTitle').value; cur.body = $('#edBody').value; cur.updated = Date.now();
+  if (!cur.title.trim() && !cur.body.trim()) return;
+  if (!notes.includes(cur)) notes.push(cur);
+  Fm.save(JSON.stringify(cur)); $('#saved').textContent = 'Saved';
+}
+function changed() { $('#saved').textContent = ''; clearTimeout(timer); timer = setTimeout(persist, 600); }
+function closeEditor() {
+  clearTimeout(timer); persist();
+  cur = null; document.body.classList.remove('editing');
+  $('#heading').textContent = 'Notes'; $('#share').style.display = 'none'; $('#del').style.display = 'none'; $('#saved').textContent = '';
+  render();
+}
+const newNote = extra => Object.assign({ id: 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: '', body: '', url: '', pageTitle: '', updated: Date.now() }, extra || {});
+$('#add').onclick = () => edit(newNote());
+$('#forPage').onclick = () => { const p = JSON.parse(Fm.currentPage() || '{}'); edit(newNote({ url: p.url, pageTitle: p.title, title: p.title })); };
+$('#edTitle').oninput = changed; $('#edBody').oninput = changed;
+$('#edLinkText').onclick = () => { if (cur && cur.url) { persist(); Fm.openUrl(cur.url); } };
+$('#edUnlink').onclick = () => { if (cur) { cur.url = ''; cur.pageTitle = ''; $('#edLink').classList.remove('on'); changed(); } };
+$('#del').onclick = () => {
+  if (!cur || !confirm('Delete this note?')) return;
+  Fm.remove(cur.id); notes = notes.filter(n => n !== cur && n.id !== cur.id); cur = null;
+  document.body.classList.remove('editing'); $('#heading').textContent = 'Notes'; $('#share').style.display = 'none'; $('#del').style.display = 'none'; render();
+};
+$('#share').onclick = () => { if (cur) { persist(); Fm.share(cur.title, (cur.title ? cur.title + '\n\n' : '') + cur.body + (cur.url ? '\n\n' + cur.url : '')); } };
+$('#close').onclick = () => { if (cur) closeEditor(); else Fm.close(); };
+$('#q').oninput = render;
+window.onAppBack = () => { if (cur) { closeEditor(); return 'stay'; } persist(); return 'close'; };
+addEventListener('pagehide', persist);
+load(); render();
+</script>
+</body>
+</html>

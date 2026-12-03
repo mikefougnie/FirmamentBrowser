@@ -361,7 +361,50 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     override fun screenshot(cb: (Bitmap?) -> Unit) {
         if (web.width == 0 || web.height == 0) return cb(null)
         val b = Bitmap.createBitmap(web.width, web.height, Bitmap.Config.ARGB_8888)
-        web.draw(Canvas(b)); cb(b)
+        // WebView draws in page coordinates; the parent normally shifts by the scroll position.
+        Canvas(b).apply { translate(-web.scrollX.toFloat(), -web.scrollY.toFloat()) }.let { web.draw(it) }; cb(b)
+    }
+
+    /**
+     * The whole page as one picture: scroll through it a screen at a time and stitch. Fixed and
+     * sticky bars are hidden after the first screen so they don't repeat. Width is scaled to at
+     * most 1080 px and height capped so it fits in memory.
+     */
+    fun captureWhole(cb: (Bitmap?) -> Unit) {
+        val w = web.width; val h = web.height
+        if (w == 0 || h == 0) return cb(null)
+        web.evaluateJavascript("[scrollY, Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0), innerHeight]") { r ->
+            val a = runCatching { org.json.JSONArray(r) }.getOrNull() ?: return@evaluateJavascript cb(null)
+            val startY = a.getDouble(0); val totalCss = a.getDouble(1); val vh = a.getDouble(2).coerceAtLeast(1.0)
+            val pxPerCss = h / vh
+            val out = (1080.0 / w).coerceAtMost(1.0)
+            val maxH = 16000
+            val outH = (totalCss * pxPerCss * out).toInt().coerceIn(1, maxH)
+            val bmp = runCatching { Bitmap.createBitmap((w * out).toInt(), outH, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return@evaluateJavascript cb(null)
+            val canvas = Canvas(bmp)
+            val hide = "(function(){var n=0;document.querySelectorAll('body *').forEach(function(e){var p=getComputedStyle(e).position;if(p=='fixed'||p=='sticky'){e.dataset.fmCapHide=e.style.visibility||'-';e.style.visibility='hidden';n++}});return n})()"
+            val unhide = "document.querySelectorAll('[data-fm-cap-hide]').forEach(function(e){e.style.visibility=e.dataset.fmCapHide=='-'?'':e.dataset.fmCapHide;delete e.dataset.fmCapHide})"
+            fun finish() {
+                web.evaluateJavascript("$unhide;window.scrollTo({top:$startY,behavior:'instant'})", null)
+                cb(bmp)
+            }
+            fun step(k: Int) {
+                val y = k * vh
+                if (y >= totalCss || y * pxPerCss * out >= maxH) return finish()
+                web.evaluateJavascript("${if (k == 1) "$hide;" else ""}window.scrollTo({top:$y,behavior:'instant'});scrollY") { sy ->
+                    val actual = sy?.toDoubleOrNull() ?: y
+                    web.postDelayed({
+                        runCatching {
+                            canvas.save(); canvas.translate(0f, (actual * pxPerCss * out).toFloat()); canvas.scale(out.toFloat(), out.toFloat())
+                            canvas.translate(-web.scrollX.toFloat(), -web.scrollY.toFloat())
+                            web.draw(canvas); canvas.restore()
+                        }
+                        step(k + 1)
+                    }, 350)
+                }
+            }
+            step(0)
+        }
     }
 
     // ---------------- Passwords ----------------

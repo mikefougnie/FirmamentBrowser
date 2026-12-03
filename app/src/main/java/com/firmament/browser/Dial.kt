@@ -32,6 +32,7 @@ object Dial {
         "sql" to Triple("SQL Editor", "", SqlEditorActivity::class.java),
         "nettools" to Triple("Network Tools", "", NetToolsActivity::class.java),
         "extensions" to Triple("Extensions", "", ExtensionsActivity::class.java),
+        "notes" to Triple("Notes", "", NotesActivity::class.java),
         "bookmarks" to Triple("Bookmarks", "", BookmarksActivity::class.java),
         "history" to Triple("History", "", HistoryActivity::class.java),
         "passwords" to Triple("Passwords", "", PasswordsActivity::class.java),

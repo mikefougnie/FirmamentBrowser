@@ -636,6 +636,124 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
     }
 
+    // ---------------- Reading list ----------------
+    private fun readingChoices(): List<MenuChoice> {
+        val t = tab(); val out = mutableListOf<MenuChoice>()
+        t?.url?.takeIf { it.startsWith("http") && !Library.inReading(this, it) }?.let { u ->
+            out += MenuChoice("Add this page", icon = "\uf067") { Library.addReading(this, u, t.title); notice("Added to your reading list") }
+        }
+        Library.reading(this).forEach { r ->
+            out += MenuChoice(r.title.ifBlank { r.url }, icon = if (r.read) "\uf00c" else "\uf02d", iconColor = if (r.read) pal.muted else null, children = { listOf(
+                MenuChoice("Open", icon = "\uf0ac") { Library.markRead(this, r.url, true); newTab(r.url, false) },
+                MenuChoice(if (r.read) "Mark as unread" else "Mark as read", icon = "\uf00c") { Library.markRead(this, r.url, !r.read) },
+                MenuChoice("Remove", icon = "\uf2ed") { Library.removeReading(this, r.url); notice("Removed") }) })
+        }
+        if (out.isEmpty()) out += MenuChoice("Nothing saved yet. Open a page, then Add this page.", icon = "\uf05a") {}
+        return out
+    }
+
+    // ---------------- Saved sessions ----------------
+    private fun openTabsJson(): JSONArray = JSONArray(tabs.filter { !it.isPrivate && (it.url.startsWith("http") || Dial.isDial(it.url)) }.map { t ->
+        JSONObject().put("url", t.url).put("title", t.title).put("engine", t.engine.name)
+            .put("group", t.group?.let { groups[it]?.name } ?: "").put("color", t.group?.let { groups[it]?.color } ?: 0)
+    })
+    private fun sessionChoices(): List<MenuChoice> {
+        val out = mutableListOf(MenuChoice("Save open tabs as a session…", icon = "\uf0c7") {
+            val n = openTabsJson().length()
+            if (n == 0) { notice("No tabs to save"); return@MenuChoice }
+            textDialog("Session name", java.text.SimpleDateFormat("EEE d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date()), "Name") { name ->
+                Library.saveSession(this, name.trim().ifBlank { "Session" }, openTabsJson()); notice("Saved $n tab" + (if (n == 1) "" else "s"))
+            }
+        })
+        Library.sessions(this).forEach { s ->
+            val n = s.tabs.length()
+            out += MenuChoice("${s.name} · $n tab" + (if (n == 1) "" else "s"), icon = "\uf2d2", children = { listOf(
+                MenuChoice("Open these tabs", icon = "\uf067") { openSaved(s, replace = false) },
+                MenuChoice("Replace open tabs with these", icon = "\uf362") { openSaved(s, replace = true) },
+                MenuChoice("Update with the open tabs", icon = "\uf0c7") { Library.saveSession(this, s.name, openTabsJson()); notice("Updated ${s.name}") },
+                MenuChoice("Delete", icon = "\uf2ed") { Library.deleteSession(this, s.name); notice("Deleted ${s.name}") }) })
+        }
+        return out
+    }
+    private fun openSaved(s: Library.Saved, replace: Boolean) {
+        val old = if (replace) tabs.filter { !it.isPrivate } else emptyList()
+        val groupIds = HashMap<String, String>()
+        var first: BrowserTab? = null
+        for (i in 0 until s.tabs.length()) {
+            val j = s.tabs.getJSONObject(i)
+            val engine = runCatching { Engine.valueOf(j.getString("engine")) }.getOrNull()
+            val t = newTab(j.getString("url"), newSession = false, engine = engine)
+            val gName = j.optString("group")
+            if (gName.isNotBlank()) t.group = groupIds.getOrPut(gName) {
+                val id = "g${nextGroup++}"; groups[id] = TabGroup(gName, j.optInt("color").takeIf { it != 0 } ?: GROUP_COLORS[groups.size % GROUP_COLORS.size]); id
+            }
+            if (first == null) first = t
+        }
+        old.forEach { closeTab(it) }
+        first?.let { switchTo(tabs.indexOf(it)) }
+        renderTabs(); saveTabs()
+        notice("Opened ${s.name}")
+    }
+
+    // ---------------- Screenshot & share ----------------
+    private fun capture(whole: Boolean) {
+        val t = tab() ?: return
+        val done: (android.graphics.Bitmap?) -> Unit = { b -> if (b == null) notice("Couldn't take a screenshot of this page") else saveShot(b, t.title) }
+        if (whole && t is BlinkTab) { notice("Capturing the whole page…"); t.captureWhole(done) }
+        else { if (whole) notice("Whole-page screenshots work in Blink tabs. Taking the visible part."); t.screenshot(done) }
+    }
+    private fun saveShot(b: android.graphics.Bitmap, title: String) {
+        val name = "Firmament " + java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date()) + ".png"
+        kotlin.concurrent.thread {
+            val uri = runCatching {
+                val v = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
+                    put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    if (android.os.Build.VERSION.SDK_INT >= 29) put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Firmament")
+                }
+                val u = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v)!!
+                contentResolver.openOutputStream(u)!!.use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                u
+            }.getOrNull()
+            runOnUiThread {
+                if (uri == null) { notice("Couldn't save the screenshot"); return@runOnUiThread }
+                android.app.AlertDialog.Builder(this).setTitle("Screenshot saved")
+                    .setMessage("Saved to Pictures › Firmament (${b.width} × ${b.height}).")
+                    .setPositiveButton("Share") { _, _ ->
+                        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri)
+                            .putExtra(Intent.EXTRA_SUBJECT, title).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share screenshot"))
+                    }
+                    .setNeutralButton("Open") { _, _ -> runCatching { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/png").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } }
+                    .setNegativeButton("OK", null).show()
+            }
+        }
+    }
+    private fun sharePageChoices(): List<MenuChoice> {
+        val t = tab(); val u = t?.url.orEmpty()
+        if (!u.startsWith("http")) return listOf(MenuChoice("Open a web page first", icon = "\uf05a") {})
+        return listOf(
+            MenuChoice("Share link…", icon = "\uf1e0") { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, u).putExtra(Intent.EXTRA_SUBJECT, t?.title), null)) },
+            MenuChoice("QR code", icon = "\uf029") { showQr(u, t?.title.orEmpty()) },
+            MenuChoice("Copy link", icon = "\uf0c5") {
+                (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Link", u)); notice("Link copied")
+            })
+    }
+    private fun showQr(text: String, title: String) {
+        val bmp = runCatching {
+            val m = com.google.zxing.qrcode.QRCodeWriter().encode(text, com.google.zxing.BarcodeFormat.QR_CODE, 720, 720,
+                mapOf(com.google.zxing.EncodeHintType.MARGIN to 2))
+            android.graphics.Bitmap.createBitmap(m.width, m.height, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+                for (y in 0 until m.height) for (x in 0 until m.width) b.setPixel(x, y, if (m.get(x, y)) 0xFF000000.toInt() else 0xFFFFFFFF.toInt())
+            }
+        }.getOrNull() ?: return notice("That link is too long for a QR code")
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), 0); gravity = Gravity.CENTER_HORIZONTAL }
+        box.addView(android.widget.ImageView(this).apply { setImageBitmap(bmp); adjustViewBounds = true }, LinearLayout.LayoutParams(dp(260), dp(260)))
+        box.addView(TextView(this).apply { this.text = text; textSize = 12f; setTextColor(pal.muted); maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, dp(10), 0, 0) })
+        android.app.AlertDialog.Builder(this).setTitle(title.ifBlank { "QR code" }).setView(box)
+            .setPositiveButton("Save image") { _, _ -> saveShot(bmp, title) }
+            .setNegativeButton("Close", null).show()
+    }
+
     // ---------------- Translate ----------------
     private val LANGS = linkedMapOf("en" to "English", "es" to "Spanish", "fr" to "French", "de" to "German", "pt" to "Portuguese",
         "it" to "Italian", "nl" to "Dutch", "ru" to "Russian", "uk" to "Ukrainian", "pl" to "Polish", "el" to "Greek", "he" to "Hebrew",
@@ -1126,7 +1244,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun groupEntries(c: MenuCategory): List<MenuEntry> {
         val (groups, fallback) = when (c.title) {
             "Browse" -> linkedMapOf("Tabs" to listOf("New tab", "New tab · separate login", "New private tab", "Login session", "History"),
-                "This page" to listOf("Reader view", "Translate page", "Find in page", "Hard reload (keep login)", "Print", "Save page"),
+                "This page" to listOf("Reader view", "Translate page", "Find in page", "Screenshot", "Share page", "Hard reload (keep login)", "Print", "Save page"),
+                "Library" to listOf("Reading list", "Notes", "Saved sessions"),
                 "Protection" to listOf("Block ads & trackers") + listOfNotNull(pageHost()?.let { "Allow ads on $it" }),
                 "Elsewhere" to listOf("Downloads", "Open in installed browser")) to null
             "Bookmarks" -> linkedMapOf("This page" to listOf("Edit this bookmark", "Bookmark this page"), "Manage" to listOf("Manage bookmarks")) to "Your bookmarks"
@@ -1177,6 +1296,10 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Reader view", icon = "\uf518", hint = "article only · read aloud") { openReader() },
                 MenuEntry("Translate page", icon = "\uf1ab", value = { langName(translateLang()) }, choices = { translateChoices() }),
                 MenuEntry("Find in page", icon = "\uf002", hint = "Ctrl+F") { showFind() },
+                MenuEntry("Screenshot", icon = "\uf030", choices = { listOf(
+                    MenuChoice("Visible part", icon = "\uf3fa") { capture(false) },
+                    MenuChoice("Whole page" + if (t !is BlinkTab) " (Blink tabs)" else "", icon = "\uf15b") { capture(true) }) }),
+                MenuEntry("Share page", icon = "\uf1e0", choices = { sharePageChoices() }),
                 MenuEntry("Hard reload (keep login)", icon = "\uf021", hint = "⇧Ctrl+R") { t?.reload(hard = true) },
                 MenuEntry("Print", icon = "\uf02f", hint = "Ctrl+P") { t?.print() },
                 MenuEntry("Save page", icon = "\uf0c7", hint = "Ctrl+S") { t?.save() },
@@ -1191,6 +1314,9 @@ class MainActivity : AppCompatActivity(), TabHost {
                         notice(if (allow) "Ads allowed on $h" else "Blocking on $h again"); t?.reload(false)
                     }
                 },
+                MenuEntry("Reading list", icon = "\uf02d", value = { Library.unreadCount(this).takeIf { it > 0 }?.let { "$it unread" } }, choices = { readingChoices() }),
+                MenuEntry("Notes", icon = "\uf249") { startActivity(Intent(this, NotesActivity::class.java)) },
+                MenuEntry("Saved sessions", icon = "\uf2d2", choices = { sessionChoices() }),
                 MenuEntry("Downloads", icon = "\uf019") { runCatching { startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) }.onFailure { notice("No downloads app found") } },
                 MenuEntry("Open in installed browser", icon = "\uf08e", choices = {
                     installedBrowsers().map { (label, pkg) -> MenuChoice(label) { openIn(pkg, t?.url.orEmpty()) } }
