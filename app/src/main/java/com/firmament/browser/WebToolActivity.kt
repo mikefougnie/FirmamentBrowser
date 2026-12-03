@@ -94,6 +94,10 @@ abstract class WebToolActivity : AppCompatActivity() {
         web = WebView(this)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
+        // Previews (the Sandbox's frame of http://127.0.0.1) are third-party to these https pages. WebView
+        // blocks third-party cookies *and storage* by default, so a site reading localStorage at load would
+        // throw and stop its scripts. Allow them, as Chrome does, so local sites behave as they do online.
+        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
         // Tools are https://appassets…; let them frame http://127.0.0.1 (local server previews).
         web.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         web.webViewClient = object : WebViewClient() {
