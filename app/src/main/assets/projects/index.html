@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
-<title>Projects</title>
+<title>Sites</title>
 <link rel="stylesheet" href="../shared/tool.css">
 <script src="../shared/theme.js"></script>
 <style>
@@ -107,7 +107,7 @@
 <div id="busy"></div>
 <div class="bar">
   <button onclick="Fm.close()">✕</button>
-  <b style="flex:1">Projects</b>
+  <b style="flex:1">Sites</b>
   <button onclick="Fm.help('projects')" title="Help">?</button>
   <span id="status"></span>
 </div>
@@ -124,18 +124,9 @@
 
   <!-- Project list -->
   <section id="listView">
-    <h2>Sites in /www</h2>
-    <div class="s">Each folder in /www is a site, e.g. /www/example1.com/. One local server runs them all: http://127.0.0.1:8080/ shows the site you opened last, and each site also has its own address such as http://example1.com.localhost:8080/.</div>
-    <div id="projects"></div>
-    <div class="btns">
-      <button class="go" onclick="newSample()">+ New sample (simple form)</button>
-      <button onclick="fromTemplate()">+ New from template…</button>
-      <button onclick="newProject()">+ New site (folder)</button>
-      <button onclick="importZip()">New from .zip…</button>
-      <button onclick="importFolder()">New from folder…</button>
-      <button onclick="importLoose()">New from files…</button>
-    </div>
-
+    <div class="btns" style="margin-top:4px"><button class="go" onclick="openFiles('', '')">&#8249; Sites</button></div>
+    <h2>Server &amp; databases</h2>
+    <div id="projects" class="hidden"></div>
     <h2>Databases</h2>
     <div id="dbs"><small>Start the server to see databases.</small></div>
     <div class="btns">
@@ -165,13 +156,14 @@
   <!-- File browser: laid out like a media pool (folder tree | grid or list) -->
   <section id="filesView" class="hidden">
     <div class="mpBar">
-      <button class="ib" onclick="backToList()" title="All sites"><i class="fa">&#xf053;</i></button>
+      <button class="ib" id="upBtn" onclick="upDir()" title="Up"><i class="fa">&#xf053;</i></button>
+      <button class="ib" id="srvBtn" onclick="backToList()" title="Server &amp; databases"><i class="fa">&#xf233;</i></button>
       <button class="ib" id="treeBtn" onclick="toggleTree()" title="Folder tree"><i class="fa">&#xf802;</i></button>
       <div class="crumbs" id="crumbs"></div>
       <button class="ib" id="viewBtn" onclick="toggleView()" title="Grid or list"><i class="fa"></i></button>
       <button class="ib" onclick="sortMenu()" title="Sort"><i class="fa">&#xf161;</i></button>
       <button class="ib" onclick="addMenu()" title="New and import"><i class="fa">&#xf067;</i></button>
-      <button class="ib go" onclick="openSite(cur.name)" title="Open site"><i class="fa">&#xf0ac;</i></button>
+      <button class="ib go" id="siteBtn" onclick="openSite(cur.name)" title="Open site"><i class="fa">&#xf0ac;</i></button>
     </div>
     <div class="mpSearch"><i class="fa">&#xf002;</i><input id="mpQ" placeholder="Search this folder" oninput="renderFiles()" autocomplete="off"><button class="ib x hidden" id="mpQx" onclick="clearSearch()"><i class="fa">&#xf00d;</i></button></div>
     <div class="mpBody">
@@ -183,7 +175,7 @@
       <span id="selN"></span>
       <button class="ib" id="selAll" onclick="selectAll()" title="Select all"><i class="fa">&#xf14a;</i></button>
       <button class="ib" id="selRen" onclick="renameSel()" title="Rename"><i class="fa">&#xf304;</i></button>
-      <button class="ib" onclick="moveSel()" title="Move to…"><i class="fa">&#xf0b2;</i></button>
+      <button class="ib" id="selMove" onclick="moveSel()" title="Move to…"><i class="fa">&#xf0b2;</i></button>
       <button class="ib danger" onclick="deleteSel()" title="Delete"><i class="fa">&#xf1f8;</i></button>
       <button class="ib" id="selMore" onclick="moreSel()" title="More"><i class="fa">&#xf142;</i></button>
     </div>
@@ -258,6 +250,7 @@
       '<span class="dot ' + (st.db ? 'on' : '') + '"></span>DB  <span class="dot ' + (st.web ? 'on' : '') + '"></span>' + (st.project || 'Web');
     document.getElementById('stopBtn').style.display = (st.db || st.web) ? '' : 'none';
     document.getElementById('port').textContent = st.dbPort;
+    if (!document.getElementById('filesView').classList.contains('hidden') && !cur.name && !fv.selecting && !document.querySelector('.sheetBg')) setTimeout(function () { openFiles('', ''); });
     var box = document.getElementById('projects'); box.innerHTML = '';
     var list = JSON.parse(Fm.list());
     if (!list.length) box.appendChild(el('div', { className: 's' }, 'No sites yet. Start with the sample (a simple form using PHP, SQL, JavaScript and CSS), or import a site.'));
@@ -379,7 +372,7 @@
   function human(n) { return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
   function when(t) { if (!t) return ''; var d = new Date(t), now = new Date();
     return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }); }
-  function relOf(n) { return (cur.dir ? cur.dir + '/' : '') + n; }
+  function relOf(n) { return cur.name ? (cur.dir ? cur.dir + '/' : '') + n : n; }
 
   function openFiles(name, dir) {
     if (fv.site !== name) { fv.site = name; fv.thumbs = {}; fv.open = {}; }
@@ -387,8 +380,17 @@
     document.getElementById('filesView').style.setProperty('--hdr', document.querySelector('body > .bar').getBoundingClientRect().bottom + 'px');
     endSelect(true);
     document.getElementById('mpQ').value = ''; document.getElementById('mpQx').classList.add('hidden');
-    try { fv.items = JSON.parse(Fm.listDir(name, cur.dir)); } catch (e) { fv.items = []; }
-    try { fv.folders = JSON.parse(Fm.listFolders(name)); } catch (e) { fv.folders = []; }
+    fv.sites = JSON.parse(Fm.list());
+    if (!name) {   // /www: every site is a folder
+      fv.items = fv.sites.map(function (p) { return { name: p.name, dir: true, site: true, database: p.database || '', size: 0, mtime: p.mtime || 0, items: p.items || 0 }; });
+      fv.folders = [];
+    } else {
+      try { fv.items = JSON.parse(Fm.listDir(name, cur.dir)); } catch (e) { fv.items = []; }
+      try { fv.folders = JSON.parse(Fm.listFolders(name)); } catch (e) { fv.folders = []; }
+    }
+    document.getElementById('upBtn').style.display = name ? '' : 'none';
+    document.getElementById('srvBtn').style.display = name ? 'none' : '';
+    document.getElementById('siteBtn').style.display = name ? '' : 'none';
     var parts = cur.dir ? cur.dir.split('/') : [];
     for (var i = 1; i <= parts.length; i++) fv.open[parts.slice(0, i).join('/')] = true;
     var treeOn = localStorage.getItem('fm.files.tree'); if (treeOn === null) treeOn = innerWidth >= 600 ? '1' : '0';
@@ -399,9 +401,13 @@
   function renderCrumbs() {
     var box = document.getElementById('crumbs'); box.innerHTML = '';
     var parts = cur.dir ? cur.dir.split('/') : [];
-    var a = el('a', { href: '#' }, cur.name); a.onclick = function (e) { e.preventDefault(); openFiles(cur.name, ''); }; box.appendChild(a);
+    var w = el('a', { href: '#' }, 'www'); w.onclick = function (e) { e.preventDefault(); openFiles('', ''); }; box.appendChild(w);
+    if (cur.name) {
+      box.appendChild(el('span', { className: 'sep' }, '\uf054'));
+      var a = el('a', { href: '#' }, cur.name); a.onclick = function (e) { e.preventDefault(); openFiles(cur.name, ''); }; box.appendChild(a);
+    }
     parts.forEach(function (p, i) {
-      box.appendChild(el('span', { className: 'sep' }, ''));
+      box.appendChild(el('span', { className: 'sep' }, '\uf054'));
       var b = el('a', { href: '#' }, p); b.onclick = function (e) { e.preventDefault(); openFiles(cur.name, parts.slice(0, i + 1).join('/')); }; box.appendChild(b);
     });
     setTimeout(function () { box.scrollLeft = box.scrollWidth; });
@@ -413,17 +419,25 @@
     });
     function node(path, label, depth) {
       var has = !!kids[path], open = path === '' || fv.open[path];
-      var n = el('div', { className: 'tn' + (path === cur.dir ? ' cur' : '') }); n.style.setProperty('--d', depth);
-      var tw = el('span', { className: 'tw' }, has && path !== '' ? (open ? '' : '') : '');
+      var n = el('div', { className: 'tn' + (cur.name && path === cur.dir ? ' cur' : '') }); n.style.setProperty('--d', depth);
+      var tw = el('span', { className: 'tw' }, has && path !== '' ? (open ? '\uf0d7' : '\uf0da') : '');
       tw.onclick = function (e) { e.stopPropagation(); if (has) { fv.open[path] = !fv.open[path]; renderTree(); } };
       n.appendChild(tw);
-      n.appendChild(el('span', { className: 'ti' }, path === '' ? '' : (open && has ? '' : '')));
+      n.appendChild(el('span', { className: 'ti' }, path === '' ? '\uf0ac' : (open && has ? '\uf07c' : '\uf07b')));
       n.appendChild(el('span', {}, label));
       n.onclick = function () { openFiles(cur.name, path); };
       t.appendChild(n);
       if (has && open) kids[path].forEach(function (k) { node(k, k.slice(k.lastIndexOf('/') + 1), depth + 1); });
     }
-    node('', cur.name, 0);
+    var top = el('div', { className: 'tn' + (cur.name ? '' : ' cur') }); top.style.setProperty('--d', 0);
+    top.appendChild(el('span', { className: 'tw' }, '')); top.appendChild(el('span', { className: 'ti' }, '\uf233')); top.appendChild(el('span', {}, 'www'));
+    top.onclick = function () { openFiles('', ''); }; t.appendChild(top);
+    (fv.sites || []).forEach(function (p) {
+      if (p.name === cur.name) return node('', p.name, 1);
+      var n = el('div', { className: 'tn' }); n.style.setProperty('--d', 1);
+      n.appendChild(el('span', { className: 'tw' }, '')); n.appendChild(el('span', { className: 'ti' }, '\uf0ac')); n.appendChild(el('span', {}, p.name));
+      n.onclick = function () { openFiles(p.name, ''); }; t.appendChild(n);
+    });
     var c = t.querySelector('.cur'); if (c) c.scrollIntoView({ block: 'nearest' });
   }
   function toggleTree() {
@@ -445,13 +459,13 @@
   }
   function renderFiles() {
     var pane = document.getElementById('pane'); pane.innerHTML = '';
-    document.getElementById('viewBtn').firstChild.textContent = fv.view === 'grid' ? '' : '';
+    document.getElementById('viewBtn').firstChild.textContent = fv.view === 'grid' ? '\uf03a' : '\uf00a';
     var list = sorted(), box = el('div', { className: fv.view === 'grid' ? 'grid' : 'list' });
     if (fv.selecting) box.classList.add('selecting');
-    if (!list.length) pane.appendChild(el('div', { className: 'empty' }, fv.items.length ? 'Nothing matches.' : 'This folder is empty. Tap + to add or import files.'));
+    if (!list.length) pane.appendChild(el('div', { className: 'empty' }, fv.items.length ? 'Nothing matches.' : cur.name ? 'This folder is empty. Tap + to add or import files.' : 'No sites yet. Tap + › Import site to bring in a site\'s .zip and its .sql, or start a new one.'));
     list.forEach(function (f) {
       var rel = relOf(f.name), ty = typeOf(f), item;
-      var meta = f.dir ? f.items + (f.items === 1 ? ' item' : ' items') : human(f.size);
+      var meta = f.site ? (f.database ? 'DB ' + f.database : 'no database') : f.dir ? f.items + (f.items === 1 ? ' item' : ' items') : human(f.size);
       if (fv.view === 'grid') {
         item = el('div', { className: 'tile' + (f.dir ? ' dir' : '') });
         var th = el('div', { className: 'th' }); th.style.setProperty('--c', ty[1]); th.appendChild(fa(ty[0]));
@@ -465,7 +479,7 @@
         item.appendChild(el('span', { className: 'sz' }, meta));
         if (IMG.test(f.name)) thumbInto(ic, rel);
       }
-      item.appendChild(el('span', { className: 'chk' }, ''));
+      item.appendChild(el('span', { className: 'chk' }, '\uf00c'));
       if (fv.sel[rel]) item.classList.add('sel');
       press(item, function () { tap(f, rel); }, function () { startSelect(rel); });
       box.appendChild(item);
@@ -473,6 +487,7 @@
     pane.appendChild(box);
     var nd = fv.items.filter(function (f) { return f.dir; }).length, nf = fv.items.length - nd;
     var tot = fv.items.reduce(function (s, f) { return s + (f.dir ? 0 : f.size); }, 0);
+    if (!cur.name) { var st = JSON.parse(Fm.status()); document.getElementById('mpFoot').textContent = nd + (nd === 1 ? ' site' : ' sites') + ' in /www · database ' + (st.db ? 'running' : 'stopped') + ' · web ' + (st.web ? 'running' : 'stopped'); updateSelBar(); return; }
     document.getElementById('mpFoot').textContent = nd + (nd === 1 ? ' folder' : ' folders') + ' · ' + nf + (nf === 1 ? ' file' : ' files') + (nf ? ' · ' + human(tot) : '') + ' · sorted by ' + fv.sort + (fv.desc ? ' ↓' : '');
     updateSelBar();
   }
@@ -487,6 +502,7 @@
   }
   function tap(f, rel) {
     if (fv.selecting) { if (fv.sel[rel]) delete fv.sel[rel]; else fv.sel[rel] = f; if (!Object.keys(fv.sel).length) endSelect(); else renderFiles(); return; }
+    if (f.site) return openFiles(f.name, '');
     if (f.dir) return openFiles(cur.name, rel);
     if (BINARY.test(f.name)) return itemSheet(f, rel);
     Fm.openFile(cur.name, rel);
@@ -513,16 +529,17 @@
     document.getElementById('selN').textContent = n + ' selected';
     document.getElementById('selRen').style.display = n === 1 ? '' : 'none';
     document.getElementById('selMore').style.display = n === 1 ? '' : 'none';
+    document.getElementById('selMove').style.display = cur.name ? '' : 'none';
   }
   function selRels() { return Object.keys(fv.sel); }
   function reload(errs) { if (errs && errs.length) alert(errs.join('\n')); openFiles(cur.name, cur.dir); }
-  function renameSel() { var r = selRels()[0]; renameItem(fv.sel[r], r); }
+  function renameSel() { var r = selRels()[0]; if (fv.sel[r].site) return renameSite(r); renameItem(fv.sel[r], r); }
   function moreSel() { var r = selRels()[0]; itemSheet(fv.sel[r], r); }
   function deleteSel() {
     var rs = selRels(); if (!rs.length) return;
     var dirs = rs.filter(function (r) { return fv.sel[r].dir; }).length;
     if (!confirm('Delete ' + (rs.length === 1 ? rs[0] : rs.length + ' items') + (dirs ? ' (folders with everything in them)' : '') + '? This can\'t be undone.')) return;
-    rs.forEach(function (r) { Fm.deletePath(cur.name, r); }); reload();
+    rs.forEach(function (r) { if (cur.name) Fm.deletePath(cur.name, r); else Fm.remove(r); }); reload();
   }
   function moveSel() { var rs = selRels(); if (rs.length) pickFolder('Move ' + (rs.length === 1 ? rs[0].split('/').pop() : rs.length + ' items') + ' to…', function (to) { moveItems(rs, to); }); }
   function moveItems(rs, to) {
@@ -535,11 +552,11 @@
     reload(errs);
   }
   function pickFolder(title, done) {
-    var rows = [[' ' + cur.name + ' (top)', function () { done(''); }, cur.dir === '' ? 'picked' : '']];
+    var rows = [['\uf015 ' + cur.name + ' (top)', function () { done(''); }, cur.dir === '' ? 'picked' : '']];
     fv.folders.slice().sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; }).forEach(function (f) {
       if (Object.keys(fv.sel).some(function (r) { return f === r || f.indexOf(r + '/') === 0; })) return;   // not into itself
       var d = f.split('/').length;
-      rows.push([new Array(d).join(' ') + ' ' + f.split('/').pop(), function () { done(f); }, f === cur.dir ? 'picked' : '']);
+      rows.push([new Array(d).join(' ') + '\uf07b ' + f.split('/').pop(), function () { done(f); }, f === cur.dir ? 'picked' : '']);
     });
     sheet(title, rows, true);
   }
@@ -550,17 +567,45 @@
   }
   // Actions for one item (the ⋯ button while selecting, or a tap on an image, zip or other binary file).
   function itemSheet(f, rel) {
+    if (f.site) return siteSheet(f.name);
     var acts = [];
-    if (!f.dir && !BINARY.test(f.name)) acts.push([' Open in editor', function () { Fm.openFile(cur.name, rel); }]);
-    if (f.dir) acts.push([' Open folder', function () { openFiles(cur.name, rel); }]);
-    acts.push([' Rename', function () { renameItem(f, rel); }]);
-    acts.push([' Move to…', function () { fv.sel = {}; fv.sel[rel] = f; pickFolder('Move ' + f.name + ' to…', function (to) { moveItems([rel], to); }); }]);
+    if (!f.dir && !BINARY.test(f.name)) acts.push(['\uf121 Open in editor', function () { Fm.openFile(cur.name, rel); }]);
+    if (f.dir) acts.push(['\uf07c Open folder', function () { openFiles(cur.name, rel); }]);
+    acts.push(['\uf304 Rename', function () { renameItem(f, rel); }]);
+    acts.push(['\uf0b2 Move to…', function () { fv.sel = {}; fv.sel[rel] = f; pickFolder('Move ' + f.name + ' to…', function (to) { moveItems([rel], to); }); }]);
     if (f.dir) {
-      acts.push([' Move its contents up here', function () { contentsUp(rel); }]);
-      acts.push([' Use as web root', function () { Fm.setDocroot(cur.name, rel); Fm.toastMsg('Web root: /' + rel + ' (restart the site to apply)'); }]);
+      acts.push(['\uf062 Move its contents up here', function () { contentsUp(rel); }]);
+      acts.push(['\uf0ac Use as web root', function () { Fm.setDocroot(cur.name, rel); Fm.toastMsg('Web root: /' + rel + ' (restart the site to apply)'); }]);
     }
-    acts.push([' Delete', function () { if (confirm('Delete ' + rel + (f.dir ? ' and everything in it' : '') + '? This can\'t be undone.')) { Fm.deletePath(cur.name, rel); reload(); } }, 'danger']);
+    acts.push(['\uf1f8 Delete', function () { if (confirm('Delete ' + rel + (f.dir ? ' and everything in it' : '') + '? This can\'t be undone.')) { Fm.deletePath(cur.name, rel); reload(); } }, 'danger']);
     sheet(rel + (f.dir ? '' : '  ·  ' + human(f.size)), acts, false, IMG.test(f.name) ? fv.thumbs[rel] : null);
+  }
+  // Everything you can do with one site.
+  function siteSheet(name) {
+    var p = (fv.sites || []).filter(function (x) { return x.name === name; })[0] || { name: name };
+    sheet('/www/' + name + '/' + (p.database ? '  ·  database ' + p.database : ''), [
+      ['\uf0ac Open in browser', function () { openSite(name); }],
+      ['\uf07c Browse files', function () { openFiles(name, ''); }],
+      ['\uf56e Export site (.zip' + (p.database ? ' + ' + p.database + '.sql' : '') + ')', function () { exportSite(name, true); }],
+      ['\uf1c0 Import database (.sql)…', function () { importSiteSql(name); }],
+      ['\uf093 Deploy…', function () { openDeploy(name); }],
+      ['\uf304 Rename', function () { renameSite(name); }],
+      ['\uf1f8 Delete', function () { if (confirm('Delete /www/' + name + '/ and all its files? This can\'t be undone.')) { Fm.remove(name); reload(); } }, 'danger']
+    ]);
+  }
+  function exportSite(name, withDb) { call('exportSite', [name, withDb], function (m) { Fm.toastMsg(m, true); }); }
+  function importSiteSql(name) { call('importSiteSql', [name], function (m) { Fm.toastMsg(m, true); openFiles(cur.name, cur.dir); }); }
+  /** The one-step import: the site's .zip and its .sql, picked together. */
+  function importSite() {
+    call('importSite', [], function (r) {
+      var lines = [];
+      if (r.site) lines.push('Site: /www/' + r.site + '/');
+      if (r.database) lines.push('Database: ' + r.database);
+      (r.users || []).forEach(function (u) { lines.push('Database user from its config: ' + u); });
+      (r.notes || []).forEach(function (n) { lines.push('• ' + n); });
+      alert('Imported\n\n' + lines.join('\n'));
+      if (r.site) { openFiles(r.site, ''); siteSheet(r.site); } else openFiles('', '');
+    });
   }
   function contentsUp(rel) {
     var parent = rel.indexOf('/') < 0 ? '' : rel.slice(0, rel.lastIndexOf('/'));
@@ -576,23 +621,33 @@
   function sortMenu() {
     var opts = [['name', 'Name'], ['type', 'Type'], ['size', 'Size'], ['date', 'Date modified']];
     sheet('Sort by (tap again to reverse)', opts.map(function (o) {
-      return [(fv.sort === o[0] ? (fv.desc ? ' ' : ' ') : '  ') + o[1], function () {
+      return [(fv.sort === o[0] ? (fv.desc ? '\uf063 ' : '\uf062 ') : '  ') + o[1], function () {
         if (fv.sort === o[0]) fv.desc = !fv.desc; else { fv.sort = o[0]; fv.desc = o[0] === 'date' || o[0] === 'size'; }
         localStorage.setItem('fm.files.sort', fv.sort); localStorage.setItem('fm.files.desc', fv.desc ? '1' : '0'); renderFiles();
       }, fv.sort === o[0] ? 'picked' : ''];
     }));
   }
   function addMenu() {
+    if (!cur.name) return sheet('New site in /www', [
+      ['\uf56f Import site (.zip and .sql)…', importSite],
+      ['\uf07b New empty site…', function () { newProject(); }],
+      ['\uf15b New sample (simple form)…', function () { newSample(); }],
+      ['\uf0e8 New from template…', function () { fromTemplate(); }],
+      ['\uf07c New from a folder…', function () { importFolder(); }],
+      ['\uf15c New from files…', function () { importLoose(); }]
+    ]);
     sheet('Add to /' + cur.dir, [
-      [' New file', function () { newPath(false); }],
-      [' New folder', function () { newPath(true); }],
-      [' Import files…', function () { pickInto('importFilesHere'); }],
-      [' Import folder…', function () { pickInto('importFolderHere'); }],
-      [' Extract .zip here…', function () { pickInto('importZipHere'); }],
-      [' Use this folder as web root', setRoot]
+      ['\uf15b New file', function () { newPath(false); }],
+      ['\uf07b New folder', function () { newPath(true); }],
+      ['\uf56f Import files…', function () { pickInto('importFilesHere'); }],
+      ['\uf07c Import folder…', function () { pickInto('importFolderHere'); }],
+      ['\uf1c6 Extract .zip here…', function () { pickInto('importZipHere'); }],
+      ['\uf0ac Use this folder as web root', setRoot],
+      ['\uf1c0 Import database (.sql)…', function () { importSiteSql(cur.name); }],
+      ['\uf56e Export site (.zip + .sql)…', function () { exportSite(cur.name, true); }]
     ]);
   }
-  function upDir() { if (fv.selecting) return endSelect(); if (!cur.dir) return backToList(); openFiles(cur.name, cur.dir.split('/').slice(0, -1).join('/')); }
+  function upDir() { if (fv.selecting) return endSelect(); if (!cur.name) return; if (!cur.dir) return openFiles('', ''); openFiles(cur.name, cur.dir.split('/').slice(0, -1).join('/')); }
   function renameSite(name) {
     var n = prompt('New name for /www/' + name + '/ (it becomes the address, e.g. ' + name + '.localhost)', name);
     if (n === null || !n.trim() || n === name) return;
@@ -604,7 +659,7 @@
     if (img) box.appendChild(el('img', { className: 'sheetImg', src: img }));
     box.appendChild(el('div', { className: 'sheetT' }, title));
     acts.forEach(function (a) {
-      var b = el('button', { className: 'sheetB' + (a[2] ? ' ' + a[2] : '') }), lab = a[0], m = /^([\s ]*)([-]) (.*)$/.exec(lab);
+      var b = el('button', { className: 'sheetB' + (a[2] ? ' ' + a[2] : '') }), lab = a[0], m = /^([\s ]*)([\uf000-\uf8ff]) (.*)$/.exec(lab);
       if (m) { b.appendChild(document.createTextNode(m[1])); b.appendChild(el('i', { className: 'fa' }, m[2])); b.appendChild(document.createTextNode(m[3])); } else b.textContent = lab;
       b.onclick = function () { bg.remove(); a[1](); }; box.appendChild(b);
     });
@@ -666,14 +721,16 @@
   function log(n) { document.getElementById('logText').textContent = Fm.log(n) || '(empty)\n\n' + Fm.diag(); }
 
   window.onAppBack = function () {
-    if (!document.getElementById('listView').classList.contains('hidden')) return 'close';
-    if (!document.getElementById('filesView').classList.contains('hidden') && (cur.dir || fv.selecting || document.querySelector('.sheetBg'))) {
-      var sb = document.querySelector('.sheetBg'); if (sb) sb.remove(); else upDir(); return 'stay';
+    var sb = document.querySelector('.sheetBg'); if (sb) { sb.remove(); return 'stay'; }
+    if (!document.getElementById('filesView').classList.contains('hidden')) {
+      if (cur.name || fv.selecting) { upDir(); return 'stay'; }
+      return 'close';
     }
-    backToList(); return 'stay';
+    openFiles('', ''); return 'stay';
   };
   window.fmDoneError = null;
   refresh();
+  if (!location.hash) openFiles('', '');
   // Opened from the drawer at a section: #logs or #deploy
   (function () {
     var h = location.hash.slice(1);

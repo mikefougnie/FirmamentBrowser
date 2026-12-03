@@ -224,7 +224,7 @@ object DevServer {
     fun importSql(database: String, input: InputStream, gz: Boolean): String {
         start(null)
         query("CREATE DATABASE IF NOT EXISTS `${database.replace("`", "")}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
-        val p = client("--max-allowed-packet=256M", database).redirectErrorStream(true).start()
+        val p = client("--max-allowed-packet=256M", "--force", database).redirectErrorStream(true).start()
         val err = StringBuilder()
         val reader = Thread { err.append(p.inputStream.bufferedReader().readText()) }.apply { start() }
         (if (gz) GZIPInputStream(input) else input).use { i -> p.outputStream.use { o -> mysqlCompat(i, o) } }
@@ -453,11 +453,38 @@ object DevServer {
         unzip(input, d, stripTop = true)
     }
 
-    fun exportZip(name: String, out: OutputStream) {
+    /** The single top-level folder of a zip (e.g. "website.com"), or null. Reads names only. */
+    fun zipTopFolder(input: InputStream): String? {
+        val tops = HashSet<String>(); var nested = true
+        ZipInputStream(input.buffered()).use { z ->
+            var e = z.nextEntry
+            while (e != null) {
+                val n = e.name.trimStart('/')
+                if (!n.startsWith("__MACOSX")) { val i = n.indexOf('/'); if (i < 0) nested = false else tops += n.substring(0, i) }
+                e = z.nextEntry
+            }
+        }
+        return if (nested && tops.size == 1) tops.first() else null
+    }
+
+    /** Create (or update) a MySQL user with full rights on one database. */
+    fun dbUser(user: String, pass: String, db: String) {
+        fun q(s: String) = "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'"
+        val d = db.replace("`", "")
+        start(null)
+        query("CREATE DATABASE IF NOT EXISTS `$d`; " +
+            listOf("localhost", "127.0.0.1", "%").joinToString(" ") { h ->
+                "CREATE USER IF NOT EXISTS ${q(user)}@'$h' IDENTIFIED BY ${q(pass)}; " +
+                "ALTER USER ${q(user)}@'$h' IDENTIFIED BY ${q(pass)}; GRANT ALL PRIVILEGES ON `$d`.* TO ${q(user)}@'$h';"
+            } + " FLUSH PRIVILEGES;")
+    }
+
+    /** Zip a site. With [topFolder], entries sit under "<name>/" like most hosting backups. */
+    fun exportZip(name: String, out: OutputStream, topFolder: Boolean = false) {
         val root = projectDir(name)
         ZipOutputStream(out.buffered()).use { z ->
-            root.walkTopDown().filter { it.isFile }.forEach { f ->
-                z.putNextEntry(ZipEntry(f.relativeTo(root).path))
+            root.walkTopDown().filter { it.isFile && it.name != ".firmament.json" }.forEach { f ->
+                z.putNextEntry(ZipEntry((if (topFolder) "$name/" else "") + f.relativeTo(root).path.replace(File.separatorChar, '/')))
                 f.inputStream().use { it.copyTo(z) }
                 z.closeEntry()
             }
