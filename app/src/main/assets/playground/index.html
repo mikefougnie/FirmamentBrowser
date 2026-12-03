@@ -25,11 +25,13 @@
   /* Tools dropdown (Breeze menu) */
   .ddBg { position: fixed; inset: 0; z-index: 60; }
   .dd { position: fixed; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 22px rgba(0,0,0,.45); padding: 4px 0; overflow: auto; width: min(300px, calc(100vw - 16px)); }
-  .ddH { padding: 8px 14px 4px; font-size: 11px; font-weight: 600; color: var(--muted); }
+  .ddH { display: flex; align-items: center; gap: 10px; padding: 8px 22px 4px 14px; font-size: 11px; font-weight: 600; color: var(--muted); }
+  .ddH::after { content: ''; flex: 1; height: 1px; background: repeating-linear-gradient(to right, var(--border) 0 3px, transparent 3px 6px); }  /* dotted rule, as in the F menu */
   .ddS { height: 1px; background: var(--line, var(--border)); margin: 4px 0; }
   .ddI { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; border-radius: 0; padding: 0 14px; height: 40px; text-align: left; color: var(--text); font: 14px system-ui, sans-serif; }
   .ddI .fa { width: 18px; text-align: center; color: var(--muted); font-size: 14px; }
-  .ddI small { margin-left: auto; color: var(--muted); font-size: 11px; }
+  .ddI > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ddI small { flex: none; color: var(--muted); font-size: 11px; white-space: nowrap; }
   .ddI:active { background: var(--accent); color: #fff; }
   .ddI:active .fa, .ddI:active small { color: inherit; }
   @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
@@ -204,7 +206,7 @@
     item('f390', 'Fake screen…', pickScreen, screenNow === 'off' ? 'off' : screenNow.replace('x', '×'));
     item('f0e8', 'Site Builder', function () { Fm.openTool('builder'); });
     head('Inspect');
-    item('f35d', 'Open the preview in a tab', function () {
+    item('f35d', 'Preview in a tab', function () {
       if (mode === 'project') { if (projBase) Fm.openUrlInTab(url || projBase); else Fm.toastMsg('Open a site first'); } else openInTab();
     }, 'inspect · source');
     item('f120', 'Console', toggleConsole);
