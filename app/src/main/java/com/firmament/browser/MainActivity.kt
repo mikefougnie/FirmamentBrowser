@@ -282,6 +282,22 @@ class MainActivity : AppCompatActivity(), TabHost {
         return outer
     }
 
+    // ---------------- App icon background colour ----------------
+    private val ICON_COLORS = listOf(Triple("white", "White", "#FFFFFF"),Triple("sky", "Sky", "#DCEEFF"),Triple("navy", "Navy", "#041239"),Triple("midnight", "Midnight", "#101418"),Triple("purple", "Purple", "#2B1055"),Triple("gold", "Gold", "#F6C945"),Triple("crimson", "Crimson", "#7F1D1D"))
+    private fun appIconColor() = getSharedPreferences("prefs", MODE_PRIVATE).getString("appIcon", "white") ?: "white"
+    /** Switch the launcher icon by enabling one colour's launcher entry and disabling the rest. */
+    private fun setAppIconColor(k: String) {
+        if (k == appIconColor()) return
+        val pm = packageManager
+        ICON_COLORS.forEach { (key, _, _) ->
+            pm.setComponentEnabledSetting(android.content.ComponentName(this, "$packageName.Icon${key.replaceFirstChar { it.uppercase() }}"),
+                if (key == k) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                android.content.pm.PackageManager.DONT_KILL_APP)
+        }
+        getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("appIcon", k).apply()
+        notice("App icon updated. It can take a few seconds to change; if it disappears from your home screen, add it again from the app drawer.", true)
+    }
+
     // ---------------- Customisable toolbar ----------------
     private class ToolItem(val glyph: String, val label: String, val action: () -> Unit)
     private val TOOLBAR: LinkedHashMap<String, ToolItem> by lazy { linkedMapOf(
@@ -1061,6 +1077,9 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Menu button icon", icon = "\uf111", value = { if (getSharedPreferences("prefs", MODE_PRIVATE).getString("menuIcon", "simple") == "rich") "Full logo" else "Simple" }, choices = {
                     val cur = getSharedPreferences("prefs", MODE_PRIVATE).getString("menuIcon", "simple")
                     listOf("simple" to "Simple F", "rich" to "Full logo").map { (k, l) -> MenuChoice(l, cur == k) { getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("menuIcon", k).apply(); applyTheme() } }
+                }),
+                MenuEntry("App icon background", icon = "\uf5fd", value = { ICON_COLORS.firstOrNull { it.first == appIconColor() }?.second }, choices = {
+                    ICON_COLORS.map { (k, label, hex) -> MenuChoice(label, appIconColor() == k, "\uf111", iconColor = android.graphics.Color.parseColor(hex)) { setAppIconColor(k) } }
                 }),
                 MenuEntry("Tab bar colour", icon = "\uf1fc", value = {
                     when (val m = tabBarMode()) { "theme" -> "Theme"; "accent" -> "Accent"; "page" -> "Page"; else -> TAB_COLORS.entries.firstOrNull { it.value == m }?.key ?: "Custom" }
