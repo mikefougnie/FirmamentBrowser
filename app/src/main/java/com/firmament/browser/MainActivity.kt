@@ -319,7 +319,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         tabs.forEachIndexed { i, t ->
             val chip = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(10), 0, dp(4), 0)
+                setPadding(dp(10), 0, 0, 0)
                 val p = pal
                 background = tabBackground(i == this@MainActivity.current)
                 setOnClickListener { switchTo(i) }
@@ -339,10 +339,14 @@ class MainActivity : AppCompatActivity(), TabHost {
                 text = badge + t.title; setTextColor(if (i == current) pal.text else onStrip(true)); textSize = 12f
                 maxWidth = dp(150); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
             })
+            // Close: a big touch area (full tab height, wide to the left) but only a small gap on the right.
             chip.addView(TextView(this).apply {
-                text = " ✕ "; setTextColor(pal.muted); textSize = 13f
+                text = "✕"; setTextColor(if (i == current) pal.muted else onStrip(true)); textSize = 13f
+                gravity = Gravity.CENTER; setPadding(dp(12), 0, dp(7), 0); minWidth = dp(40)
+                contentDescription = "Close tab"
                 setOnClickListener { closeTab(t) }
-            })
+                foreground = android.util.TypedValue().let { tv -> theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true); getDrawable(tv.resourceId) }
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
             tabRow.addView(chip, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginEnd = dp(2) })
         }
         tabRow.post { tabRow.getChildAt(current)?.let { tabScroll.requestChildFocus(tabRow, it) } }
