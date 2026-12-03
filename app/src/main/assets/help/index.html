@@ -242,6 +242,8 @@
 <p><b>Open site</b> starts PHP and the database, then opens <code>http://127.0.0.1:8080</code> in a tab. A notification keeps it running, with a <b>Stop</b> button.</p>
 <ul>
   <li><b>Pretty URLs</b> (WordPress, Laravel and similar) work: anything that isn't a real file goes to the nearest <code>index.php</code>, which is what their <code>.htaccess</code> files normally do.</li>
+  <li><b>Start page</b>: a folder's <code>DirectoryIndex</code> line in <code>.htaccess</code> is honoured (for example <code>home.php index.php</code>), then <code>index.php</code>, <code>index.html</code> and <code>index.htm</code>.</li>
+  <li><b>Imported sites</b> (Textpattern, WordPress and others): import the <code>.sql</code> under the database name the site's config uses, then create that config's database user and password under <b>Database user</b>.</li>
   <li><b>Web root:</b> Laravel's <code>public/</code> folder is used automatically. Otherwise, open a folder in <b>Files</b> and tap <b>Use this folder as web root</b>.</li>
   <li><b>Edit:</b> tap a file to edit it, then <b>Save + reload site</b>.</li>
   <li><b>Logs:</b> the PHP server, PHP errors and the database. Check these first when something fails.</li>

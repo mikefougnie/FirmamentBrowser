@@ -82,12 +82,23 @@ $root = rtrim(realpath($root) ?: $siteDir, '/');
 $_SERVER['DOCUMENT_ROOT'] = $root;
 $_SERVER['FIRMAMENT_SITE'] = $site;
 
+// PHP scripts are not run here: the router hands their path back so the bottom of this file
+// can run them at the top level. Run inside a function, apps that use `global $x` at file
+// level (Textpattern, WordPress) would lose their variables and break.
 function fm_run($file, $scriptName) {
-    chdir(dirname($file));
     $_SERVER['SCRIPT_FILENAME'] = $file;
     $_SERVER['SCRIPT_NAME'] = $_SERVER['PHP_SELF'] = $scriptName;
-    require $file;
-    return true;
+    return $file;
+}
+/** Apache's DirectoryIndex from the nearest .htaccess (e.g. "home.php index.php"), else the usual names. */
+function fm_indexes($dir, $root) {
+    for ($d = $dir; ; $d = dirname($d)) {
+        $ht = @file_get_contents("$d/.htaccess");
+        if ($ht !== false && preg_match('/^\s*DirectoryIndex\s+(.+)$/mi', $ht, $m))
+            return array_values(array_unique(array_merge(preg_split('/\s+/', trim($m[1])), ['index.php', 'index.html', 'index.htm'])));
+        if ($d === $root || strlen($d) <= strlen($root)) break;
+    }
+    return ['index.php', 'index.html', 'index.htm'];
 }
 function fm_static($file) {
     static $types = [
@@ -113,17 +124,18 @@ function fm_serve($file, $uri) {
     return preg_match('/\.(php|phtml)$/i', $file) ? fm_run($file, $uri) : fm_static($file);
 }
 
+$fm_target = null;
 $path = realpath($root . $uri);
 if ($path !== false && ($path === $root || strpos($path, $root . '/') === 0)) {
     if (basename($path) === '.firmament.json') { http_response_code(403); echo 'Forbidden'; return true; }
-    if (is_file($path)) return fm_serve($path, $uri);
+    if (is_file($path)) { $fm_target = fm_serve($path, $uri); goto run; }
     if (is_dir($path)) {
         if (substr($uri, -1) !== '/') {                 // /dir → /dir/ so relative links work
             $q = parse_url($_SERVER['REQUEST_URI'], PHP_URL_QUERY);
             header('Location: ' . $uri . '/' . ($q ? "?$q" : ''), true, 301); return true;
         }
-        foreach (['index.php', 'index.html', 'index.htm'] as $ix)
-            if (is_file("$path/$ix")) return fm_serve("$path/$ix", rtrim($uri, '/') . "/$ix");
+        foreach (fm_indexes($path, $root) as $ix)
+            if ($ix !== '' && strpos($ix, '/') === false && is_file("$path/$ix")) { $fm_target = fm_serve("$path/$ix", rtrim($uri, '/') . "/$ix"); goto run; }
     }
 }
 
@@ -132,9 +144,17 @@ $dir = $uri;
 do {
     $dir = rtrim(str_replace('\\', '/', dirname($dir)), '/');
     $candidate = $root . $dir . '/index.php';
-    if (is_file($candidate)) return fm_run($candidate, $dir . '/index.php');
+    if (is_file($candidate)) { $fm_target = fm_run($candidate, $dir . '/index.php'); goto run; }
 } while ($dir !== '');
 
 http_response_code(404);
 echo '<h1>404</h1><p>Not found: ' . fm_h($uri) . ' in /www/' . fm_h($site) . '/</p>';
+return true;
+
+run:
+if (!is_string($fm_target)) return true;       // a static file, already sent
+chdir(dirname($fm_target));
+// Leave the app a clean global scope, as Apache would.
+unset($tools, $www, $uri, $port, $host, $site, $siteDir, $cfg, $root, $path, $dir, $candidate, $ix, $q, $d);
+require $fm_target;
 return true;
