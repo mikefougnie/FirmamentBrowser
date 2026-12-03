@@ -76,6 +76,10 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
 
         web.addJavascriptInterface(PickerBridge(), "FirmamentPicker")
         setupPasswords()
+        // Spell check in page text boxes (WebView leaves it off unless a page asks for it).
+        if (activity.getSharedPreferences("prefs", android.content.Context.MODE_PRIVATE).getBoolean("spellcheck", true) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
+            runCatching { WebViewCompat.addDocumentStartJavaScript(web, activity.assets.open("shared/spellcheck.js").bufferedReader().readText(), setOf("*")) }
 
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(v: WebView, u: String, favicon: Bitmap?) {

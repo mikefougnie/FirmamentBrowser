@@ -963,6 +963,10 @@ class MainActivity : AppCompatActivity(), TabHost {
                         }
                     }
                 }),
+                MenuEntry("Spell check in pages", icon = "\uf891", toggle = { getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("spellcheck", true) }) {
+                    val p = getSharedPreferences("prefs", MODE_PRIVATE); val on = !p.getBoolean("spellcheck", true)
+                    p.edit().putBoolean("spellcheck", on).apply(); notice(if (on) "Spell check on for new and reloaded tabs" else "Spell check off for new tabs (reload open ones)")
+                },
                 MenuEntry("Theme", icon = "\uf042", value = { mapOf("system" to "System", "dark" to "Breeze Dark", "light" to "Breeze Light")[Settings.theme(this)] }, choices = {
                     listOf("system" to "System default", "dark" to "Breeze Dark", "light" to "Breeze Light").map { (k, l) ->
                         MenuChoice(l, Settings.theme(this) == k) { Settings.setTheme(this, k); applyTheme() }

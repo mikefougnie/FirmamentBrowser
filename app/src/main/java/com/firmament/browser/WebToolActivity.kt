@@ -111,6 +111,9 @@ abstract class WebToolActivity : AppCompatActivity() {
             }
         }
         web.addJavascriptInterface(bridge(), "Fm")
+        // Firmament's own text boxes get spell check too (code editors are left alone).
+        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT))
+            runCatching { androidx.webkit.WebViewCompat.addDocumentStartJavaScript(web, assets.open("shared/spellcheck.js").bufferedReader().readText(), setOf("*")) }
         // A WebView ignores its own padding, so inset a container around it instead.
         val root = android.widget.FrameLayout(this).apply { setBackgroundColor(Breeze.pal(this@WebToolActivity).window) }
         web.setBackgroundColor(Breeze.pal(this).window)
