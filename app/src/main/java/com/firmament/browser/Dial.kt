@@ -53,25 +53,27 @@ object Dial {
         private val a get() = tab.activity
         /** Only the Speed Dial page may use this (checked on every call). */
         private fun ok() = isDial(tab.url)
-        @JavascriptInterface fun data(): String = if (!ok()) "{}" else Dial.data(a).toString()
-        @JavascriptInterface fun saveTiles(json: String) { if (ok()) prefs(a).edit().putString("tiles", JSONArray(json).toString()).apply() }
-        @JavascriptInterface fun saveFeatures(json: String) { if (ok()) prefs(a).edit().putString("features", JSONArray(json).toString()).apply() }
-        @JavascriptInterface fun setShowRecent(on: Boolean) { if (ok()) prefs(a).edit().putBoolean("showRecent", on).apply() }
-        @JavascriptInterface fun recent(): String = if (!ok()) "[]" else
+        @JavascriptInterface fun data(): String = safe("{}") { if (!ok()) "{}" else Dial.data(a).toString() }
+        @JavascriptInterface fun saveTiles(json: String) = safe(Unit) { if (ok()) prefs(a).edit().putString("tiles", JSONArray(json).toString()).apply() }
+        @JavascriptInterface fun saveFeatures(json: String) = safe(Unit) { if (ok()) prefs(a).edit().putString("features", JSONArray(json).toString()).apply() }
+        @JavascriptInterface fun setShowRecent(on: Boolean) = safe(Unit) { if (ok()) prefs(a).edit().putBoolean("showRecent", on).apply() }
+        @JavascriptInterface fun recent(): String = safe("[]") { if (!ok()) "[]" else
             JSONArray(History.recent(40).filter { it.url.startsWith("http") }.distinctBy { android.net.Uri.parse(it.url).host }.take(8)
-                .map { JSONObject().put("title", it.title).put("url", it.url) }).toString()
+                .map { JSONObject().put("title", it.title).put("url", it.url) }).toString() }
         @JavascriptInterface fun feature(id: String) {
             if (!ok()) return
             val f = FEATURES[id] ?: return
-            a.runOnUiThread { a.startActivity(Intent(a, f.third)) }
+            a.runOnUiThread { runCatching { a.startActivity(Intent(a, f.third)) } }
         }
         /** The site's cached icon, as a data: URL ("" if none yet). */
-        @JavascriptInterface fun icon(url: String): String {
-            if (!ok()) return ""
-            val b = Favicons.cached(url) ?: return ""
+        @JavascriptInterface fun icon(url: String): String = safe("") {
+            if (!ok()) return@safe ""
+            val b = Favicons.cached(url) ?: return@safe ""
             val out = java.io.ByteArrayOutputStream(); b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
-            return "data:image/png;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+            "data:image/png;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
         }
+        /** A bridge call must never take the app down (it runs on WebView's own thread). */
+        private inline fun <T> safe(fallback: T, f: () -> T): T = try { f() } catch (e: Throwable) { fallback }
         @JavascriptInterface fun currentPage(): String = if (!ok()) "{}" else JSONObject().toString()
     }
 }

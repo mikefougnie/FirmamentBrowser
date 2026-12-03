@@ -69,6 +69,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     // ---------------- lifecycle ----------------
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        CrashLog.install(this)
         Breeze.applyNightMode(this)
         super.onCreate(savedInstanceState)
         instance = this
@@ -79,6 +80,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         runCatching { Passwords.init(this) }
         Passwords.offerToSave = getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("offerPasswords", true)
         setContentView(buildUi())
+        window.decorView.post { CrashLog.offer(this) }
         if (savedInstanceState == null) window.decorView.postDelayed({ Support.maybeAsk(this) }, 3500)
         Breeze.systemBars(this); shownStripColor = 0; applyStripColor()
         onBackPressedDispatcher.addCallback(this) {
