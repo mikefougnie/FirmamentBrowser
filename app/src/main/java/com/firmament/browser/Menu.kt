@@ -43,13 +43,23 @@ class MenuEntry(
     val icon: String? = null,
     /** − and + buttons on the right, around [value]; the menu stays open while you step. */
     val stepper: Pair<() -> Unit, () -> Unit>? = null,
+    /** Items with the same group sit together under a small heading. */
+    val group: String? = null,
     val action: (() -> Unit)? = null,
-)
+) {
+    fun inGroup(g: String?) = MenuEntry(label, value, toggle, choices, hint, icon, stepper, g, action)
+}
 
 /** [icon] is a Font Awesome (Free, Solid) character, e.g. "" = globe. */
 class MenuCategory(val icon: String, val title: String, val entries: List<MenuEntry>,
                    /** A group of categories (e.g. "Developer"); opens a level listing them. */
-                   val children: List<MenuCategory>? = null)
+                   val children: List<MenuCategory>? = null,
+                   /** Categories with the same group sit together under a small heading. */
+                   val group: String? = null) {
+    fun inGroup(g: String?) = MenuCategory(icon, title, entries, children, g)
+    fun withEntries(e: List<MenuEntry>) = MenuCategory(icon, title, e, children, group)
+    fun withChildren(c: List<MenuCategory>) = MenuCategory(icon, title, entries, c, group)
+}
 
 /**
  * The ⋮ drop-down. Looks like a normal Android menu, but every level nests: categories →
@@ -58,7 +68,9 @@ class MenuCategory(val icon: String, val title: String, val entries: List<MenuEn
 object DropdownMenu {
     private class Row(val icon: String?, val label: String, val value: String? = null, val trailing: String? = null,
                       val checked: Boolean = false, val enabled: Boolean = true,
-                      val step: Pair<() -> Unit, () -> Unit>? = null, val iconColor: Int? = null, val onTap: () -> Unit)
+                      val step: Pair<() -> Unit, () -> Unit>? = null, val iconColor: Int? = null,
+                      /** A small group heading (Breeze menu section), not tappable. */
+                      val section: Boolean = false, val onTap: () -> Unit)
     private class Level(val title: String?, val icon: String?, val rows: () -> List<Row>)
 
     /** A round button in the row at the top of the menu (back, home, forward…). */
@@ -79,7 +91,11 @@ object DropdownMenu {
 
         lateinit var render: () -> Unit
 
-        fun rowView(r: Row, header: Boolean = false) = LinearLayout(a).apply {
+        fun sectionView(r: Row) = TextView(a).apply {
+            text = r.label; textSize = 11.5f; setTextColor(pal.muted); typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(16), dp(10), dp(16), dp(3)); isClickable = false
+        }
+        fun rowView(r: Row, header: Boolean = false) = if (r.section) sectionView(r) else LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(46); setPadding(dp(14), 0, dp(12), 0)
             if (header) setBackgroundColor(pal.alt)
@@ -129,7 +145,13 @@ object DropdownMenu {
             } else Row(ch.icon, ch.label, trailing = if (ch.selected) Fa.CHECK else null, checked = ch.selected, iconColor = ch.iconColor) { popup.dismiss(); ch.action() }
         }
 
-        fun entryRows(c: MenuCategory): List<Row> = c.entries.map { e ->
+        /** Insert a heading wherever the group changes. */
+        fun <T> grouped(items: List<T>, groupOf: (T) -> String?, row: (T) -> Row): List<Row> {
+            val out = ArrayList<Row>(); var last: String? = null
+            items.forEach { x -> val g = groupOf(x); if (g != null && g != last) out += Row(null, g, section = true) {}; last = g; out += row(x) }
+            return out
+        }
+        fun entryRows(c: MenuCategory): List<Row> = grouped(c.entries, { it.group }) { e ->
             val on = e.toggle?.invoke() == true
             Row(e.icon, e.label, e.value?.invoke() ?: e.hint,
                 trailing = when { e.choices != null -> Fa.MORE; e.toggle != null && on -> Fa.CHECK; else -> null }, checked = on, step = e.stepper) {
@@ -175,11 +197,11 @@ object DropdownMenu {
             val path = if (parent == null) c.title else "$parent › ${c.title}"
             return Row(c.icon, c.title, trailing = Fa.MORE) {
                 val kids = c.children
-                if (kids != null) open(Level(path, c.icon) { kids.map { catRow(it, path) } })
+                if (kids != null) open(Level(path, c.icon) { grouped(kids, { it.group }) { catRow(it, path) } })
                 else open(Level(path, c.icon) { entryRows(c) })
             }
         }
-        stack.addLast(Level(null, null) { cats.map { catRow(it, null) } })
+        stack.addLast(Level(null, null) { grouped(cats, { it.group }) { catRow(it, null) } })
         render()
         popup.showAsDropDown(anchor, 0, 0, Gravity.END)
     }

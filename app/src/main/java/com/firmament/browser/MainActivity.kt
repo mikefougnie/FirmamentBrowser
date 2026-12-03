@@ -923,12 +923,19 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private fun openLocal(path: String) = withServer { newTab("http://127.0.0.1:${DevServer.WEB_PORT}$path", false, Engine.BLINK) }
 
-    /** The ⋮ menu: everyday items at the top, the developer tools grouped under "Developer". */
+    /** The F menu: headed groups at every level, like a desktop (Breeze) menu. */
     private fun menu(): List<MenuCategory> {
-        val all = menuFlat()
-        val dev = listOf("Display", "Inspect", "Build Website", "Local Server", "Database", "Deploy", "Toolbox", "Network Tools")
-        val devCats = dev.mapNotNull { n -> all.firstOrNull { it.title == n } }
-            .map { if (it.title == "Toolbox") MenuCategory("\uf7d9", it.title, it.entries) else it }
+        val all = menuFlat().map { c -> c.withEntries(groupEntries(c)) }
+        val devGroups = linkedMapOf(
+            "Design" to listOf("Display", "Build Website"),
+            "Inspect" to listOf("Inspect", "Network Tools"),
+            "Server" to listOf("Local Server", "Database", "Deploy"),
+            "Utilities" to listOf("Toolbox"))
+        val dev = devGroups.values.flatten()
+        val devCats = devGroups.flatMap { (g, names) -> names.mapNotNull { n -> all.firstOrNull { it.title == n } }.map { c ->
+            (if (c.title == "Toolbox") MenuCategory("\uf7d9", c.title, c.entries) else c).inGroup(g) } }
+        val top = mapOf("Browse" to "Browse", "Bookmarks" to "Browse", "Passwords" to "Browse", "Extensions" to "Browse",
+                        "Developer" to "Develop", "AI Assistant" to "Develop", "Settings & Help" to "App")
         val out = mutableListOf<MenuCategory>()
         all.forEach { c ->
             when {
@@ -937,7 +944,38 @@ class MainActivity : AppCompatActivity(), TabHost {
                 else -> out += c
             }
         }
-        return out
+        val order = listOf("Browse", "Develop", "App")
+        return out.map { it.inGroup(top[it.title]) }.sortedBy { order.indexOf(it.group).let { i -> if (i < 0) order.size else i } }
+    }
+
+    /** Headings inside each submenu. Items not listed keep their place under [fallback]. */
+    private fun groupEntries(c: MenuCategory): List<MenuEntry> {
+        val (groups, fallback) = when (c.title) {
+            "Browse" -> linkedMapOf("Tabs" to listOf("New tab", "New tab · separate login", "Login session", "History"),
+                "This page" to listOf("Find in page", "Hard reload (keep login)", "Print", "Save page"),
+                "Elsewhere" to listOf("Downloads", "Open in installed browser")) to null
+            "Bookmarks" -> linkedMapOf("This page" to listOf("Edit this bookmark", "Bookmark this page"), "Manage" to listOf("Manage bookmarks")) to "Your bookmarks"
+            "Extensions" -> linkedMapOf("Manage" to listOf("Manage extensions", "Get Firefox add-ons", "Get userscripts")) to "Add-on buttons"
+            "Passwords" -> linkedMapOf("This page" to listOf("Fill login on this page"), "Manage" to listOf("Saved passwords", "Password maker"),
+                "Options" to listOf("Offer to save passwords")) to null
+            "Display" -> linkedMapOf("Engine" to listOf("Rendering engine", "Browser identity"),
+                "Screen" to listOf("Fake screen", "View mode", "Frame", "Precise mode"), "Page" to listOf("Text size", "Force dark pages")) to null
+            "Build Website" -> linkedMapOf("Build" to listOf("Full Stack Sandbox", "Site Builder"), "Blank pages" to listOf("Blank page · code editor", "Scratchpad")) to null
+            "Local Server" -> linkedMapOf("Sites" to listOf("Sites", "New site from template"), "Server" to listOf("Server", "Server logs")) to "Server"
+            "Network Tools" -> linkedMapOf("This network" to listOf("Identify network", "Speed test"),
+                "Reach a host" to listOf("Ping", "Traceroute", "DNS lookup", "Port check"),
+                "HTTP" to listOf("HTTP timing", "HTTP client"), "Watch" to listOf("Traffic capture")) to null
+            "Toolbox" -> linkedMapOf("Scan" to listOf("Barcode & QR scanner"), "Convert" to listOf("Encode / Decode", "Crypto", "Data"), "Design" to listOf("Design")) to null
+            "Settings & Help" -> linkedMapOf("Look" to listOf("Theme", "App icon", "Menu button icon", "Tab bar colour", "Toolbar buttons…"),
+                "Browsing" to listOf("Home page", "Search engine", "Spell check in pages"),
+                "About" to listOf("Help & guide", "About Firmament", "Buy me a coffee")) to null
+            else -> return c.entries
+        }
+        val names = groups.keys.toList()
+        fun groupOf(e: MenuEntry) = groups.entries.firstOrNull { (_, ls) -> e.label in ls }?.key ?: fallback
+        // Keep each group together, in the order above; unlisted items stay in their original order
+        return c.entries.withIndex().sortedWith(compareBy({ groupOf(it.value)?.let { g -> names.indexOf(g).takeIf { i -> i >= 0 } ?: names.size } ?: names.size }, { it.index }))
+            .map { it.value.inGroup(groupOf(it.value)) }
     }
 
     private fun menuFlat(): List<MenuCategory> {
