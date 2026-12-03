@@ -45,7 +45,9 @@ class MenuEntry(
 )
 
 /** [icon] is a Font Awesome (Free, Solid) character, e.g. "" = globe. */
-class MenuCategory(val icon: String, val title: String, val entries: List<MenuEntry>)
+class MenuCategory(val icon: String, val title: String, val entries: List<MenuEntry>,
+                   /** A group of categories (e.g. "Developer"); opens a level listing them. */
+                   val children: List<MenuCategory>? = null)
 
 /**
  * The ⋮ drop-down. Looks like a normal Android menu, but every level nests: categories →
@@ -145,9 +147,15 @@ object DropdownMenu {
             scroll.scrollTo(0, 0)
         }
 
-        stack.addLast(Level(null, null) {
-            cats.map { c -> Row(c.icon, c.title, trailing = Fa.MORE) { open(Level(c.title, c.icon) { entryRows(c) }) } }
-        })
+        fun catRow(c: MenuCategory, parent: String?): Row {
+            val path = if (parent == null) c.title else "$parent › ${c.title}"
+            return Row(c.icon, c.title, trailing = Fa.MORE) {
+                val kids = c.children
+                if (kids != null) open(Level(path, c.icon) { kids.map { catRow(it, path) } })
+                else open(Level(path, c.icon) { entryRows(c) })
+            }
+        }
+        stack.addLast(Level(null, null) { cats.map { catRow(it, null) } })
         render()
         popup.showAsDropDown(anchor, 0, 0, Gravity.END)
     }

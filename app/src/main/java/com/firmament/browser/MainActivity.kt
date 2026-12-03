@@ -692,7 +692,24 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private fun openLocal(path: String) = withServer { newTab("http://127.0.0.1:${DevServer.WEB_PORT}$path", false, Engine.BLINK) }
 
+    /** The ⋮ menu: everyday items at the top, the developer tools grouped under "Developer". */
     private fun menu(): List<MenuCategory> {
+        val all = menuFlat()
+        val dev = listOf("Display", "Inspect", "Code", "Local Server", "Database", "Deploy", "Toolbox", "Network Tools")
+        val devCats = dev.mapNotNull { n -> all.firstOrNull { it.title == n } }
+            .map { if (it.title == "Toolbox") MenuCategory("\uf7d9", it.title, it.entries) else it }
+        val out = mutableListOf<MenuCategory>()
+        all.forEach { c ->
+            when {
+                c.title == "Display" -> out += MenuCategory("\uf552", "Developer", emptyList(), children = devCats)
+                c.title in dev -> {}
+                else -> out += c
+            }
+        }
+        return out
+    }
+
+    private fun menuFlat(): List<MenuCategory> {
         val t = tab()
         fun blinkOnly(f: (BlinkTab) -> Unit) { val b = tab() as? BlinkTab; if (b == null) notice("Switch this tab to the Blink engine first") else f(b) }
         fun tool(id: String) = { start(ToolboxActivity::class.java, id) }
