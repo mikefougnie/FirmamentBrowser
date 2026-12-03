@@ -234,7 +234,7 @@
 <h3>Import, run, edit, export</h3>
 <p>Sites opens as a file browser of <code>/www</code>: each site is a folder. Tap one to browse its files; long-press it, then <b>⋯</b>, for everything you can do with it.</p>
 <ol>
-  <li><b>Import:</b> tap <b>+</b> › <b>Import site (.zip and .sql)…</b> and pick both files together, for example <code>website.com.zip</code> and <code>nameddatabase.sql</code>.
+  <li><b>Import:</b> tap <b>+</b> › <b>Import site…</b>. Pick the site's <code>.zip</code>, and its <code>.sql</code> too if it's a separate file. All of these work: <code>example.zip</code> with <code>index.php</code> at the top (the site becomes <code>/www/example/</code>), a zip with an <code>example.com/</code> folder inside (<code>/www/example.com/</code>), and a zip holding both <code>example.com/</code> and <code>database.sql</code>. A dump can also come later, whatever its name: <b>⋮</b> on the site › <b>Import database (.sql)…</b>.
     <ul>
       <li>The site is named after the folder inside the zip (or the zip itself), so it becomes <code>/www/website.com/</code>.</li>
       <li>The database takes the name the site's config uses (WordPress, Laravel <code>.env</code>, plain PHP arrays and <code>mysqli</code> calls are read). If no config names one, it takes the <code>.sql</code> file's name.</li>
@@ -242,7 +242,7 @@
       <li>You can also pick just the zip, and add the database later with <b>Import database (.sql)…</b>.</li>
     </ul></li>
   <li><b>Run:</b> <b>⋯</b> › <b>Open in browser</b>, or the globe button inside the site. Each site also has its own address, such as <code>http://website.com.localhost:8080/</code>.</li>
-  <li><b>Edit:</b> browse the files and tap one to edit it. The folder tree, grid or list, search and sort are at the top. Long-press to select files, then rename, move or delete them. <b>+</b> adds new files and folders or imports more.</li>
+  <li><b>Edit:</b> browse the files like a file manager: a details list (tap <b>Name</b>, <b>Size</b> or <b>Modified</b> to sort) or a grid. Every file and folder has a <b>⋮</b> menu: Edit, Open in browser, Rename, Move to, Copy to, Duplicate, Save to phone (folders as a .zip) and Delete. A <code>.zip</code> also has <b>Extract here</b>, a <code>.sql</code> has <b>Import into the site's database</b>, and a folder has <b>Move its contents up here</b> and <b>Use as web root</b>. Tap a text file to edit it. The folder tree, grid or list, search and sort are at the top. Long-press to select files, then rename, move or delete them. <b>+</b> adds new files and folders or imports more.</li>
   <li><b>Export:</b> <b>⋯</b> › <b>Export site</b> saves <code>website.com.zip</code> (with the <code>website.com/</code> folder inside, like a hosting backup) and then the database as <code>nameddatabase.sql</code>.</li>
 </ol>
 <ul>

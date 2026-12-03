@@ -61,6 +61,39 @@
   .selecting .chk { display: flex; }
   .sel .chk { background: var(--accent); border-color: var(--accent); }
   .tile.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  /* Breeze / Dolphin details view */
+  .lh { display: flex; align-items: center; gap: 10px; padding: 0 4px 0 48px; height: 30px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); position: sticky; top: -8px; background: var(--bg); z-index: 2; margin: -8px -8px 0; padding-left: 56px; padding-right: 12px; }
+  .lh span { cursor: pointer; white-space: nowrap; }
+  .lh .on { color: var(--text); }
+  .lh .h-name { flex: 1; }
+  .lh .h-size { width: 76px; text-align: right; }
+  .lh .h-date { width: 84px; text-align: right; }
+  .lh .h-kb { width: 36px; }
+  .list .row .sz { width: 76px; text-align: right; }
+  .list .row .dt { width: 84px; text-align: right; color: var(--muted); font-size: 12px; flex: none; }
+  .list .row .nm small { display: none; }
+  @media (max-width: 560px) {
+    .lh .h-size, .lh .h-date, .list .row .sz, .list .row .dt { display: none; }
+    .list .row .nm small { display: block; }
+  }
+  .list .row:active, .tile:active { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .kb { background: none; border: 0; color: var(--muted); width: 36px; height: 36px; flex: none; border-radius: 6px; padding: 0; font-size: 15px; }
+  .kb:active { background: var(--panel2); color: var(--text); }
+  .tile .kb { position: absolute; top: 4px; right: 2px; width: 30px; height: 30px; background: color-mix(in srgb, var(--bg) 55%, transparent); z-index: 1; }
+  .selecting .kb { visibility: hidden; }
+  .ddBg { position: fixed; inset: 0; z-index: 60; }
+  .dd { position: fixed; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 22px rgba(0,0,0,.45); padding: 4px 0; overflow: auto; }
+  .ddT { padding: 6px 14px 6px; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ddS { height: 1px; background: var(--line); margin: 4px 0; }
+  .ddI { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; border-radius: 0; padding: 0 14px; height: 40px; text-align: left; color: var(--text); font-size: 14px; }
+  .ddI .fa { width: 18px; text-align: center; color: var(--muted); font-size: 14px; }
+  .ddI:active, .ddI:hover { background: var(--accent); color: var(--on-accent); }
+  .ddI:active .fa, .ddI:hover .fa { color: inherit; }
+  button.ddI.danger { background: none; border: 0; color: #e5534b; }
+  .ddI span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ddI.danger .fa { color: inherit; }
+  .ddI.danger:active, .ddI.danger:hover { background: #da4453; color: #fff; }
+  .ddI.picked { color: var(--accent); }
   .list .row { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--line); position: relative; }
   .list .row.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
   .list .ic { width: 34px; height: 34px; flex: none; border-radius: 5px; background: var(--panel2); display: flex; align-items: center; justify-content: center; overflow: hidden; }
@@ -161,8 +194,8 @@
       <button class="ib" id="treeBtn" onclick="toggleTree()" title="Folder tree"><i class="fa">&#xf802;</i></button>
       <div class="crumbs" id="crumbs"></div>
       <button class="ib" id="viewBtn" onclick="toggleView()" title="Grid or list"><i class="fa"></i></button>
-      <button class="ib" onclick="sortMenu()" title="Sort"><i class="fa">&#xf161;</i></button>
-      <button class="ib" onclick="addMenu()" title="New and import"><i class="fa">&#xf067;</i></button>
+      <button class="ib" onclick="sortMenu(this)" title="Sort"><i class="fa">&#xf161;</i></button>
+      <button class="ib" onclick="addMenu(this)" title="New and import"><i class="fa">&#xf067;</i></button>
       <button class="ib go" id="siteBtn" onclick="openSite(cur.name)" title="Open site"><i class="fa">&#xf0ac;</i></button>
     </div>
     <div class="mpSearch"><i class="fa">&#xf002;</i><input id="mpQ" placeholder="Search this folder" oninput="renderFiles()" autocomplete="off"><button class="ib x hidden" id="mpQx" onclick="clearSearch()"><i class="fa">&#xf00d;</i></button></div>
@@ -351,7 +384,7 @@
 
   // ---- files: a media-pool style browser (folder tree | grid or list) ----
   var fv = { items: [], sel: {}, selecting: false, folders: [], open: {}, thumbs: {}, site: '',
-             view: localStorage.getItem('fm.files.view') || 'grid', sort: localStorage.getItem('fm.files.sort') || 'name',
+             view: localStorage.getItem('fm.files.view') || 'list', sort: localStorage.getItem('fm.files.sort') || 'name',
              desc: localStorage.getItem('fm.files.desc') === '1' };
   var TYPES = {
     php: ['f1c9', '#8993be'], phtml: ['f1c9', '#8993be'], html: ['f1c9', '#e8663d'], htm: ['f1c9', '#e8663d'],
@@ -462,6 +495,16 @@
     document.getElementById('viewBtn').firstChild.textContent = fv.view === 'grid' ? '\uf03a' : '\uf00a';
     var list = sorted(), box = el('div', { className: fv.view === 'grid' ? 'grid' : 'list' });
     if (fv.selecting) box.classList.add('selecting');
+    if (fv.view !== 'grid' && list.length) {
+      var lh = el('div', { className: 'lh' });
+      [['name', cur.name ? 'Name' : 'Site'], ['size', cur.name ? 'Size' : 'Database'], ['date', cur.name ? 'Modified' : '']].forEach(function (c) {
+        var h = el('span', { className: 'h-' + c[0] + (fv.sort === c[0] ? ' on' : '') }, c[1] + (fv.sort === c[0] && c[1] ? (fv.desc ? ' \u25be' : ' \u25b4') : ''));
+        if (c[1]) h.onclick = function () { setSort(c[0]); };
+        lh.appendChild(h);
+      });
+      lh.appendChild(el('span', { className: 'h-kb' }));
+      pane.appendChild(lh);
+    }
     if (!list.length) pane.appendChild(el('div', { className: 'empty' }, fv.items.length ? 'Nothing matches.' : cur.name ? 'This folder is empty. Tap + to add or import files.' : 'No sites yet. Tap + › Import site to bring in a site\'s .zip and its .sql, or start a new one.'));
     list.forEach(function (f) {
       var rel = relOf(f.name), ty = typeOf(f), item;
@@ -475,13 +518,19 @@
       } else {
         item = el('div', { className: 'row' + (f.dir ? ' dir' : '') });
         var ic = el('div', { className: 'ic' }); ic.style.setProperty('--c', ty[1]); ic.appendChild(fa(ty[0])); item.appendChild(ic);
-        var nm = el('div', { className: 'nm' }); nm.appendChild(el('div', {}, f.name)); nm.appendChild(el('small', {}, when(f.mtime))); item.appendChild(nm);
-        item.appendChild(el('span', { className: 'sz' }, meta));
+        var nm = el('div', { className: 'nm' }); nm.appendChild(el('div', {}, f.name));
+        nm.appendChild(el('small', {}, f.site ? meta : [when(f.mtime), meta].filter(Boolean).join('  ·  '))); item.appendChild(nm);
+        item.appendChild(el('span', { className: 'sz' }, f.site ? (f.database || '') : meta));
+        item.appendChild(el('span', { className: 'dt' }, f.site ? '' : when(f.mtime)));
         if (IMG.test(f.name)) thumbInto(ic, rel);
       }
+      var kb = el('button', { className: 'kb', title: 'Actions' }); kb.appendChild(fa('f142'));
+      kb.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+      kb.addEventListener('click', function (e) { e.stopPropagation(); if (fv.selecting) return; itemMenu(f, rel, kb); });
+      item.appendChild(kb);
       item.appendChild(el('span', { className: 'chk' }, '\uf00c'));
       if (fv.sel[rel]) item.classList.add('sel');
-      press(item, function () { tap(f, rel); }, function () { startSelect(rel); });
+      press(item, function () { tap(f, rel, item); }, function () { startSelect(rel); });
       box.appendChild(item);
     });
     pane.appendChild(box);
@@ -500,11 +549,11 @@
     node.addEventListener('click', function () { if (!longed) onTap(); longed = false; });
     node.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   }
-  function tap(f, rel) {
+  function tap(f, rel, node) {
     if (fv.selecting) { if (fv.sel[rel]) delete fv.sel[rel]; else fv.sel[rel] = f; if (!Object.keys(fv.sel).length) endSelect(); else renderFiles(); return; }
     if (f.site) return openFiles(f.name, '');
     if (f.dir) return openFiles(cur.name, rel);
-    if (BINARY.test(f.name)) return itemSheet(f, rel);
+    if (BINARY.test(f.name)) return itemMenu(f, rel, node);
     Fm.openFile(cur.name, rel);
   }
   function thumbInto(box, rel) {
@@ -534,7 +583,7 @@
   function selRels() { return Object.keys(fv.sel); }
   function reload(errs) { if (errs && errs.length) alert(errs.join('\n')); openFiles(cur.name, cur.dir); }
   function renameSel() { var r = selRels()[0]; if (fv.sel[r].site) return renameSite(r); renameItem(fv.sel[r], r); }
-  function moreSel() { var r = selRels()[0]; itemSheet(fv.sel[r], r); }
+  function moreSel() { var r = selRels()[0]; itemMenu(fv.sel[r], r, document.getElementById('selMore')); }
   function deleteSel() {
     var rs = selRels(); if (!rs.length) return;
     var dirs = rs.filter(function (r) { return fv.sel[r].dir; }).length;
@@ -607,6 +656,83 @@
       if (r.site) { openFiles(r.site, ''); siteSheet(r.site); } else openFiles('', '');
     });
   }
+  var WEB = /\.(php|phtml|html?|css|js|mjs|json|xml|txt|svg|png|jpe?g|gif|webp|ico|pdf|mp4|webm|mp3)$/i;
+  // The ⋮ menu for one file, folder or site.
+  function itemMenu(f, rel, anchor) {
+    var A = [];
+    if (f.site) {
+      A.push(['f0ac', 'Open in browser', function () { openSite(f.name); }]);
+      A.push(['f07c', 'Browse files', function () { openFiles(f.name, ''); }]);
+      A.push('-');
+      A.push(['f56e', 'Export site (.zip' + (f.database ? ' + ' + f.database + '.sql' : '') + ')', function () { exportSite(f.name, true); }]);
+      A.push(['f1c0', 'Import database (.sql)\u2026', function () { importSiteSql(f.name); }]);
+      A.push(['f093', 'Deploy\u2026', function () { openDeploy(f.name); }]);
+      A.push('-');
+      A.push(['f304', 'Rename\u2026', function () { renameSite(f.name); }]);
+      A.push(['f1f8', 'Delete', function () { if (confirm('Delete /www/' + f.name + '/ and all its files? This can\'t be undone.')) { Fm.remove(f.name); reload(); } }, 'danger']);
+      return dropdown(anchor, '/www/' + f.name + '/', A);
+    }
+    if (f.dir) A.push(['f07c', 'Open', function () { openFiles(cur.name, rel); }]);
+    else if (!BINARY.test(f.name)) A.push(['f044', 'Edit', function () { Fm.openFile(cur.name, rel); }]);
+    if (f.dir || WEB.test(f.name)) A.push(['f0ac', 'Open in browser', function () { call('openPage', [cur.name, rel]); }]);
+    if (/\.zip$/i.test(f.name)) A.push(['f1c6', 'Extract here', function () { call('extractHere', [cur.name, rel], function (m) { Fm.toastMsg(m); reload(); }); }]);
+    if (/\.sql(\.gz)?$/i.test(f.name)) A.push(['f1c0', 'Import into the site\'s database', function () { call('importSqlFile', [cur.name, rel], function (m) { Fm.toastMsg(m, true); reload(); }); }]);
+    A.push('-');
+    A.push(['f304', 'Rename\u2026', function () { renameItem(f, rel); }]);
+    A.push(['f0b2', 'Move to\u2026', function () { fv.sel = {}; fv.sel[rel] = f; pickFolder('Move ' + f.name + ' to\u2026', function (to) { moveItems([rel], to); }); }]);
+    A.push(['f0c5', 'Copy to\u2026', function () { fv.sel = {}; fv.sel[rel] = f; pickFolder('Copy ' + f.name + ' to\u2026', function (to) { copyItems([rel], to); }); }]);
+    A.push(['f24d', 'Duplicate', function () { duplicate(f, rel); }]);
+    A.push(['f019', f.dir ? 'Save to phone (.zip)' : 'Save to phone', function () { call('downloadPath', [cur.name, rel], function (m) { Fm.toastMsg(m); }); }]);
+    if (f.dir) {
+      A.push('-');
+      A.push(['f062', 'Move its contents up here', function () { contentsUp(rel); }]);
+      A.push(['f0ac', 'Use as web root', function () { Fm.setDocroot(cur.name, rel); Fm.toastMsg('Web root: /' + rel + ' (restart the site to apply)'); }]);
+    }
+    A.push('-');
+    A.push(['f1f8', 'Delete', function () { if (confirm('Delete ' + rel + (f.dir ? ' and everything in it' : '') + '? This can\'t be undone.')) { Fm.deletePath(cur.name, rel); reload(); } }, 'danger']);
+    dropdown(anchor, f.name + (f.dir ? '' : '  \u00b7  ' + human(f.size)), A);
+  }
+  function copyItems(rs, to) {
+    var errs = [];
+    rs.forEach(function (r) { var e = Fm.copyPath(cur.name, r, (to ? to + '/' : '') + r.split('/').pop()); if (e) errs.push(e); });
+    reload(errs);
+  }
+  function duplicate(f, rel) {
+    var parent = rel.indexOf('/') < 0 ? '' : rel.slice(0, rel.lastIndexOf('/')), dot = f.dir ? -1 : f.name.lastIndexOf('.');
+    var base = dot > 0 ? f.name.slice(0, dot) : f.name, ex = dot > 0 ? f.name.slice(dot) : '';
+    var names = fv.items.map(function (x) { return x.name; }), n = base + ' copy' + ex, i = 2;
+    while (names.indexOf(n) >= 0) n = base + ' copy ' + (i++) + ex;
+    var e = Fm.copyPath(cur.name, rel, (parent ? parent + '/' : '') + n); reload(e ? [e] : []);
+  }
+  /** A Breeze-style dropdown under (or above) the button that opened it. Items: [glyph hex, label, fn, cls] or '-'. */
+  function dropdown(anchor, title, items) {
+    closeMenus();
+    if (!anchor || !anchor.getBoundingClientRect) return sheet(title, items.filter(function (x) { return x !== '-'; }).map(function (x) { return [String.fromCharCode(parseInt(x[0], 16)) + ' ' + x[1], x[2], x[3]]; }));
+    var bg = el('div', { className: 'ddBg' }), m = el('div', { className: 'dd' });
+    if (title) m.appendChild(el('div', { className: 'ddT' }, title));
+    items.forEach(function (x) {
+      if (x === '-') return m.appendChild(el('div', { className: 'ddS' }));
+      var b = el('button', { className: 'ddI' + (x[3] ? ' ' + x[3] : '') });
+      var g = el('i', { className: 'fa' }, x[0] ? String.fromCharCode(parseInt(x[0], 16)) : ''); b.appendChild(g); b.appendChild(el('span', {}, x[1]));
+      b.onclick = function () { closeMenus(); x[2](); }; m.appendChild(b);
+    });
+    bg.onclick = function (e) { if (e.target === bg) closeMenus(); };
+    bg.appendChild(m); document.body.appendChild(bg);
+    var a = anchor.getBoundingClientRect(), w = Math.min(290, innerWidth - 16), h = m.offsetHeight;
+    var left = Math.max(8, Math.min(a.right - w, innerWidth - w - 8)), below = innerHeight - a.bottom - 8, above = a.top - 8;
+    m.style.width = w + 'px'; m.style.left = left + 'px';
+    if (h <= below || below >= above) { m.style.top = (a.bottom + 2) + 'px'; m.style.maxHeight = below + 'px'; }
+    else { m.style.top = Math.max(8, a.top - 2 - Math.min(h, above)) + 'px'; m.style.maxHeight = above + 'px'; }
+  }
+  function closeMenus() { document.querySelectorAll('.ddBg').forEach(function (x) { x.remove(); }); }
+  /** Sheet-format items ("<glyph> label", fn, cls) as a dropdown when there is a button to hang it from. */
+  function menuAt(anchor, title, acts) {
+    if (!anchor) return sheet(title, acts);
+    dropdown(anchor, title, acts.map(function (a) {
+      var m = /^([\s\u2003]*)([\uf000-\uf8ff\u2191\u2193]) (.*)$/.exec(a[0]);
+      return m ? [m[2].charCodeAt(0).toString(16), m[3], a[1], a[2]] : ['', a[0].replace(/^[\s\u2003]+/, ''), a[1], a[2]];
+    }));
+  }
   function contentsUp(rel) {
     var parent = rel.indexOf('/') < 0 ? '' : rel.slice(0, rel.lastIndexOf('/'));
     var kids = JSON.parse(Fm.listDir(cur.name, rel)), clash = [];
@@ -618,25 +744,30 @@
     Fm.toastMsg(clash.length ? 'Moved up; left behind (name already used): ' + clash.join(', ') : 'Moved ' + kids.length + ' items up and removed the empty folder');
     reload();
   }
-  function sortMenu() {
+  function setSort(k) {
+    if (fv.sort === k) fv.desc = !fv.desc; else { fv.sort = k; fv.desc = k === 'date' || k === 'size'; }
+    localStorage.setItem('fm.files.sort', fv.sort); localStorage.setItem('fm.files.desc', fv.desc ? '1' : '0'); renderFiles();
+  }
+  function sortMenu(anchor) {
     var opts = [['name', 'Name'], ['type', 'Type'], ['size', 'Size'], ['date', 'Date modified']];
-    sheet('Sort by (tap again to reverse)', opts.map(function (o) {
+    menuAt(anchor, 'Sort by (tap again to reverse)', opts.map(function (o) {
       return [(fv.sort === o[0] ? (fv.desc ? '\uf063 ' : '\uf062 ') : '  ') + o[1], function () {
         if (fv.sort === o[0]) fv.desc = !fv.desc; else { fv.sort = o[0]; fv.desc = o[0] === 'date' || o[0] === 'size'; }
         localStorage.setItem('fm.files.sort', fv.sort); localStorage.setItem('fm.files.desc', fv.desc ? '1' : '0'); renderFiles();
       }, fv.sort === o[0] ? 'picked' : ''];
     }));
   }
-  function addMenu() {
-    if (!cur.name) return sheet('New site in /www', [
-      ['\uf56f Import site (.zip and .sql)…', importSite],
+  function addMenu(anchor) {
+    if (!cur.name) return menuAt(anchor, 'New site in /www', [
+      ['\uf56f Import site (.zip, and its .sql if you have it)…', importSite],
+      ['\uf1c0 Import a database (.sql) only…', importSite],
       ['\uf07b New empty site…', function () { newProject(); }],
       ['\uf15b New sample (simple form)…', function () { newSample(); }],
       ['\uf0e8 New from template…', function () { fromTemplate(); }],
       ['\uf07c New from a folder…', function () { importFolder(); }],
       ['\uf15c New from files…', function () { importLoose(); }]
     ]);
-    sheet('Add to /' + cur.dir, [
+    menuAt(anchor, 'Add to /' + cur.dir, [
       ['\uf15b New file', function () { newPath(false); }],
       ['\uf07b New folder', function () { newPath(true); }],
       ['\uf56f Import files…', function () { pickInto('importFilesHere'); }],
@@ -721,7 +852,7 @@
   function log(n) { document.getElementById('logText').textContent = Fm.log(n) || '(empty)\n\n' + Fm.diag(); }
 
   window.onAppBack = function () {
-    var sb = document.querySelector('.sheetBg'); if (sb) { sb.remove(); return 'stay'; }
+    var sb = document.querySelector('.sheetBg, .ddBg'); if (sb) { sb.remove(); return 'stay'; }
     if (!document.getElementById('filesView').classList.contains('hidden')) {
       if (cur.name || fv.selecting) { upDir(); return 'stay'; }
       return 'close';

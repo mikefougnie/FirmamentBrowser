@@ -115,6 +115,14 @@ open class ProjectsActivity : WebToolActivity() {
         @JavascriptInterface fun openSite(name: String, cb: String) = async(cb) {
             DevServer.start(name); runOnUiThread { DevServerService.ensure(this@ProjectsActivity); openTab("http://127.0.0.1:${DevServer.WEB_PORT}/") }; null
         }
+        /** Open one file or folder of a site in a browser tab (it must be inside the web root). */
+        @JavascriptInterface fun openPage(name: String, rel: String, cb: String) = async(cb) {
+            val f = DevServer.projectFile(name, rel).canonicalFile; val root = DevServer.docRoot(name).canonicalFile
+            require(f == root || f.path.startsWith(root.path + java.io.File.separator)) { "${f.name} is outside the web root (/${root.relativeTo(DevServer.projectDir(name).canonicalFile).path}), so the server can't show it" }
+            val path = f.relativeTo(root).path.split(java.io.File.separatorChar).filter { it.isNotEmpty() }
+                .joinToString("/") { android.net.Uri.encode(it) } + if (f.isDirectory && f != root) "/" else ""
+            DevServer.start(name); runOnUiThread { DevServerService.ensure(this@ProjectsActivity); openTab("http://127.0.0.1:${DevServer.WEB_PORT}/$path") }; null
+        }
         @JavascriptInterface fun openTool(tool: String, cb: String) = async(cb) {
             DevServer.ensureWeb(); runOnUiThread { DevServerService.ensure(this@ProjectsActivity); openTab("http://127.0.0.1:${DevServer.WEB_PORT}/__firmament/$tool") }; null
         }
@@ -177,6 +185,49 @@ open class ProjectsActivity : WebToolActivity() {
             if (to.canonicalPath.startsWith(from.canonicalPath + "/")) return "Can't move a folder inside itself"
             to.parentFile?.mkdirs()
             return if (from.renameTo(to)) "" else "Couldn't move $rel"
+        }
+        /** Copy a file or folder inside a site. Never overwrites. Returns "" or why it failed. */
+        @JavascriptInterface fun copyPath(name: String, rel: String, newRel: String): String {
+            val from = DevServer.projectFile(name, rel); val to = DevServer.projectFile(name, newRel)
+            if (!from.exists()) return "$rel no longer exists"
+            if (to.exists()) return "${to.name} already exists there"
+            if (to.canonicalPath.startsWith(from.canonicalPath + "/")) return "Can't copy a folder into itself"
+            return try { from.copyRecursively(to, overwrite = false); "" } catch (e: Exception) { "Couldn't copy $rel: ${e.message}" }
+        }
+        /** Save a file from a site to the phone (a folder is saved as a .zip). */
+        @JavascriptInterface fun downloadPath(name: String, rel: String, cb: String) = runOnUiThread {
+            val f = DevServer.projectFile(name, rel)
+            onCreated = { u ->
+                if (u == null) cancelled(cb)
+                else async(cb) {
+                    contentResolver.openOutputStream(u)!!.use { out ->
+                        if (f.isDirectory) java.util.zip.ZipOutputStream(out.buffered()).use { z ->
+                            f.walkTopDown().filter { it.isFile }.forEach { x ->
+                                z.putNextEntry(java.util.zip.ZipEntry(f.name + "/" + x.relativeTo(f).path.replace(java.io.File.separatorChar, '/')))
+                                x.inputStream().use { it.copyTo(z) }; z.closeEntry()
+                            }
+                        } else f.inputStream().use { it.copyTo(out) }
+                    }
+                    "Saved ${f.name}${if (f.isDirectory) ".zip" else ""}"
+                }
+            }
+            createAny.launch(if (f.isDirectory) "${f.name}.zip" else f.name)
+        }
+        /** Unpack a .zip that is inside a site, into the folder it sits in. */
+        @JavascriptInterface fun extractHere(name: String, rel: String, cb: String) = async(cb) {
+            val f = DevServer.projectFile(name, rel)
+            f.inputStream().use { DevServer.unzipInto(it, f.parentFile!!, stripTop = false) }
+            "Extracted ${f.name}"
+        }
+        /** Import a .sql that is inside a site into the site's database. */
+        @JavascriptInterface fun importSqlFile(name: String, rel: String, cb: String) = async(cb) {
+            val f = DevServer.projectFile(name, rel)
+            val found = DbConfig.detect(DevServer.projectDir(name))
+            val db = DevServer.settings(name).optString("database").ifBlank { null } ?: DbConfig.databaseName(found) ?: sqlBaseName(f.name)
+            val msg = f.inputStream().use { DevServer.importSql(db, it, f.name.lowercase().endsWith(".gz")) }
+            DevServer.saveSettings(name, DevServer.settings(name).put("database", db))
+            found.forEach { c -> runCatching { DevServer.dbUser(c.user, c.pass, c.db ?: db) } }
+            "$msg · database \"$db\""
         }
         @JavascriptInterface fun setDocroot(name: String, rel: String) {
             DevServer.saveSettings(name, DevServer.settings(name).put("docroot", rel.trim('/')))
@@ -284,30 +335,33 @@ open class ProjectsActivity : WebToolActivity() {
                     if (zips.isEmpty() && sqls.isEmpty()) throw IllegalArgumentException("Pick the site's .zip and/or its .sql file")
                     val out = JSONObject(); val notes = JSONArray()
                     var site: String? = null
+                    // Every .sql to import: picked ones, and any found in the zip.
+                    val dumps = ArrayList<Pair<String, () -> java.io.InputStream>>()
+                    var bundle: DevServer.Bundle? = null
                     zips.firstOrNull()?.let { z ->
-                        val top = contentResolver.openInputStream(z)!!.use { DevServer.zipTopFolder(it) }
-                        val want = (top ?: nameOf(z).substringBeforeLast('.')).ifBlank { "site" }
-                        val s = DevServer.freeName(want)
-                        if (s != safeName(want).trim('.', ' ')) notes.put("/www/$want/ already exists, so this copy is /www/$s/")
-                        contentResolver.openInputStream(z)!!.use { DevServer.importZip(s, it) }
-                        out.put("site", s); site = s
+                        val b = contentResolver.openInputStream(z)!!.use { DevServer.importBundle(it, nameOf(z).substringBeforeLast('.')) }
+                        bundle = b; site = b.site; out.put("site", b.site)
+                        if (b.site != safeName(b.wanted).trim('.', ' ')) notes.put("/www/${b.wanted}/ already exists, so this copy is /www/${b.site}/")
+                        b.sql.forEach { f -> dumps += f.name to { f.inputStream() } }
                     }
                     if (zips.size > 1) notes.put("Only the first .zip was imported")
+                    sqls.forEach { u -> dumps += nameOf(u) to { contentResolver.openInputStream(u)!! } }
                     val found = site?.let { DbConfig.detect(DevServer.projectDir(it)) }.orEmpty()
                     val cfgDb = DbConfig.databaseName(found)
-                    sqls.forEachIndexed { i, u ->
-                        val fname = nameOf(u)
-                        val fromFile = sqlBaseName(fname)
-                        // One .sql and a config that names its database: use that name, so the site connects.
-                        val db = if (sqls.size == 1 && cfgDb != null) cfgDb else fromFile
-                        if (db != fromFile) notes.put("$fname was imported as database \"$db\", the name the site's config uses")
-                        val msg = contentResolver.openInputStream(u)!!.use { DevServer.importSql(db, it, fname.lowercase().endsWith(".gz")) }
-                        if (!msg.startsWith("Imported")) notes.put(msg)
-                        if (i == 0) {
-                            out.put("database", db)
-                            site?.let { s -> DevServer.saveSettings(s, DevServer.settings(s).put("database", db)) }
+                    try {
+                        dumps.forEachIndexed { i, (fname, open) ->
+                            val fromFile = sqlBaseName(fname)
+                            // One dump and a config that names its database: use that name, so the site connects.
+                            val db = if (dumps.size == 1 && cfgDb != null) cfgDb else fromFile
+                            if (db != fromFile) notes.put("$fname was imported as database \"$db\", the name the site's config uses")
+                            val msg = open().use { DevServer.importSql(db, it, fname.lowercase().endsWith(".gz")) }
+                            if (!msg.startsWith("Imported")) notes.put(msg)
+                            if (i == 0) {
+                                out.put("database", db)
+                                site?.let { s -> DevServer.saveSettings(s, DevServer.settings(s).put("database", db)) }
+                            }
                         }
-                    }
+                    } finally { bundle?.tmp?.deleteRecursively() }
                     // The config's own login, so the site connects as it does at the host.
                     val users = JSONArray()
                     for (f in found) {
@@ -315,7 +369,7 @@ open class ProjectsActivity : WebToolActivity() {
                         try { DevServer.dbUser(f.user, f.pass, db); users.put("${f.user} → $db") }
                         catch (e: Exception) { notes.put("Couldn't create user ${f.user}: ${e.message}") }
                     }
-                    if (site != null && found.isEmpty() && sqls.isNotEmpty())
+                    if (site != null && found.isEmpty() && dumps.isNotEmpty())
                         notes.put("No database login was found in the site's files. If it connects with its own user, add it under Server & databases › Database user.")
                     out.put("users", users).put("notes", notes)
                 }

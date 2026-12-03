@@ -501,6 +501,46 @@ object DevServer {
 
     fun unzipInto(input: InputStream, dest: File, stripTop: Boolean) { dest.mkdirs(); unzip(input, dest, stripTop) }
 
+    /** A site unpacked from a zip, and the .sql files found with it (in a temp folder: delete [tmp] when done). */
+    class Bundle(val site: String, val wanted: String, val sql: List<File>, val tmp: File)
+
+    /**
+     * Unpack a site zip into /www. Handles the usual backup shapes:
+     *  - website.com/ … and nameddatabase.sql side by side at the top (the .sql stays out of the site),
+     *  - a single website.com/ folder (a .sql inside its top level is used too),
+     *  - loose site files at the top (the site is named [fallback]).
+     */
+    fun importBundle(input: InputStream, fallback: String): Bundle {
+        val tmp = File(tmpDir, "bundle-${System.nanoTime()}"); tmp.mkdirs()
+        extract(input, tmp)
+        fun isSql(f: File) = f.isFile && f.name.lowercase().let { it.endsWith(".sql") || it.endsWith(".sql.gz") }
+        val top = tmp.listFiles().orEmpty().filter { it.name != "__MACOSX" && it.name != ".DS_Store" }
+        val rootSql = top.filter(::isSql)
+        val dirs = top.filter { it.isDirectory }
+        val loose = top.filter { it.isFile && !isSql(it) }
+        val sqlDir = File(tmp, ".sql-${System.nanoTime()}").apply { mkdirs() }
+        val sql = rootSql.map { f -> File(sqlDir, f.name).also { f.renameTo(it) } }.toMutableList()
+        val (src, wanted) = if (dirs.size == 1 && loose.isEmpty()) dirs[0] to dirs[0].name else tmp to fallback
+        if (sql.isEmpty()) src.listFiles().orEmpty().filter(::isSql).forEach { sql += it }   // a dump kept inside the site
+        val name = freeName(wanted.ifBlank { "site" })
+        val dest = projectDir(name); dest.mkdirs()
+        src.listFiles().orEmpty().filter { it != sqlDir && it.name != "__MACOSX" }.forEach { it.copyRecursively(File(dest, it.name), overwrite = true) }
+        return Bundle(name, wanted, sql, tmp)
+    }
+
+    private fun extract(input: InputStream, into: File) {
+        val canon = into.canonicalPath + File.separator
+        ZipInputStream(input.buffered()).use { z ->
+            var e = z.nextEntry
+            while (e != null) {
+                val f = File(into, e.name)
+                if (!f.canonicalPath.startsWith(canon)) throw SecurityException("Bad zip entry ${e.name}")
+                if (e.isDirectory) f.mkdirs() else { f.parentFile?.mkdirs(); f.outputStream().use { z.copyTo(it) } }
+                e = z.nextEntry
+            }
+        }
+    }
+
     private fun unzip(input: InputStream, dest: File, stripTop: Boolean) {
         // Read entries once; decide on stripping by the first entry's top folder.
         val tmp = File(tmpDir, "unzip-${System.nanoTime()}"); tmp.mkdirs()
