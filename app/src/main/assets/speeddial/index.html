@@ -1,0 +1,185 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Speed Dial</title>
+<style>
+  @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
+  :root { --bg: #1b1e20; --panel: #232629; --panel2: #31363b; --text: #fcfcfc; --muted: #a1a9b1; --border: #4d5257; --accent: #3daee9; }
+  @media (prefers-color-scheme: light) { :root { --bg: #eff0f1; --panel: #fcfcfc; --panel2: #e3e5e7; --text: #232629; --muted: #707d8a; --border: #bdc3c7; --accent: #2980b9; } }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); font: 14px system-ui, "Noto Sans", sans-serif; }
+  body { background: radial-gradient(120% 60% at 50% -10%, rgba(61,174,233,.16), transparent 60%), radial-gradient(80% 50% at 90% 10%, rgba(142,68,173,.12), transparent 60%), var(--bg); background-attachment: fixed; }
+  .fa { font-family: FA; font-weight: 900; font-style: normal; }
+  main { max-width: 760px; margin: 0 auto; padding: 22px 14px 40px; }
+  .top { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+  .logo { font-size: 20px; font-weight: 700; letter-spacing: .02em; flex: 1; }
+  .logo span { color: var(--accent); }
+  .gear { background: none; border: 0; color: var(--muted); font-size: 18px; width: 40px; height: 40px; border-radius: 8px; }
+  form { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 0 6px 0 14px; margin-bottom: 18px; }
+  form .fa { color: var(--muted); }
+  #q { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--text); font: 16px system-ui, sans-serif; padding: 13px 0; }
+  h2 { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 600; color: var(--muted); margin: 18px 2px 10px; }
+  h2::after { content: ''; flex: 1; height: 1px; background: repeating-linear-gradient(to right, var(--border) 0 3px, transparent 3px 6px); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 12px 10px; }
+  .tile { display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; color: var(--text); user-select: none; -webkit-user-select: none; }
+  .tile .sq { width: 58px; height: 58px; border-radius: 14px; background: var(--panel); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; }
+  .tile .sq img { width: 30px; height: 30px; }
+  .tile .sq .l { font: 700 22px system-ui; color: #fff; }
+  .tile .sq .fa { font-size: 22px; color: var(--accent); }
+  .tile .t { font-size: 11.5px; width: 100%; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile:active .sq { transform: scale(.94); }
+  .add .sq { border-style: dashed; background: transparent; }
+  .add .sq .fa { color: var(--muted); }
+  .feat .sq { background: linear-gradient(145deg, var(--panel), var(--panel2)); }
+  .recent a { display: flex; align-items: center; gap: 12px; padding: 9px 4px; border-bottom: 1px solid var(--panel2); text-decoration: none; color: var(--text); }
+  .recent img, .recent .ph { width: 18px; height: 18px; flex: none; border-radius: 4px; }
+  .recent .ph { background: var(--panel2); }
+  .recent .tx { min-width: 0; flex: 1; }
+  .recent .tt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .recent .u { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Breeze dropdown + sheet */
+  .ddBg { position: fixed; inset: 0; z-index: 9; }
+  .dd { position: fixed; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 22px rgba(0,0,0,.45); padding: 4px 0; min-width: 200px; }
+  .ddH { display: flex; align-items: center; gap: 10px; padding: 8px 22px 4px 14px; font-size: 11px; font-weight: 600; color: var(--muted); }
+  .ddH::after { content: ''; flex: 1; height: 1px; background: repeating-linear-gradient(to right, var(--border) 0 3px, transparent 3px 6px); }
+  .ddI { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; padding: 0 14px; height: 40px; text-align: left; color: var(--text); font: 14px system-ui, sans-serif; }
+  .ddI .fa { width: 18px; text-align: center; color: var(--muted); }
+  .ddI.danger { color: #e5534b; } .ddI.danger .fa { color: inherit; }
+  .ddI:active { background: var(--accent); color: #fff; }
+  .sheetBg { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 10; display: flex; align-items: flex-end; }
+  .sheet { width: 100%; max-height: 82vh; overflow: auto; background: var(--panel); border-radius: 14px 14px 0 0; padding: 14px 14px 18px; }
+  .sheet h3 { margin: 0 0 10px; font-size: 16px; }
+  .sheet label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  .sheet input[type=text], .sheet input[type=url] { width: 100%; padding: 10px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+  .sheet .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .sheet button, .btn { background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 14px; font: inherit; }
+  .sheet button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .chk { display: flex; align-items: center; gap: 12px; padding: 9px 2px; border-bottom: 1px solid var(--panel2); }
+  .chk .fa { color: var(--accent); width: 20px; text-align: center; }
+  .chk span:nth-child(2) { flex: 1; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div class="logo">Fir<span>mament</span></div>
+    <button class="gear fa" id="gear" aria-label="Customise">&#xf013;</button>
+  </div>
+  <form id="f"><span class="fa">&#xf002;</span><input id="q" type="search" placeholder="Search or type a web address" autocomplete="off" autocapitalize="off" enterkeyhint="go"></form>
+  <h2>Speed Dial</h2>
+  <div class="grid" id="tiles"></div>
+  <div id="featWrap"><h2>Firmament</h2><div class="grid" id="feats"></div></div>
+  <div id="recWrap"><h2>Recently visited</h2><div class="recent" id="recent"></div></div>
+</main>
+<script>
+  var B = window.FmDial, D = {};
+  try { D = JSON.parse(B ? B.data() : '{}'); } catch (e) {}
+  D.tiles = D.tiles || []; D.features = D.features || []; D.shown = D.shown || [];
+  function $(id) { return document.getElementById(id); }
+  function el(t, a, kids) { var e = document.createElement(t); for (var k in a || {}) { if (k.indexOf('on') === 0) e[k] = a[k]; else if (k === 'className' || k === 'textContent' || k === 'value' || k === 'href' || k === 'src' || k === 'type' || k === 'placeholder' || k === 'checked') e[k] = a[k]; else e.setAttribute(k, a[k]); } [].concat(kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); }); return e; }
+  function host(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } }
+  function hue(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; }
+  function iconFor(url, box) {
+    var cached = B && B.icon(url);
+    var img = el('img', { src: cached || ('https://icons.duckduckgo.com/ip3/' + host(url) + '.ico'), alt: '' });
+    img.onerror = function () { img.remove(); var h = host(url); box.style.background = 'hsl(' + hue(h) + ',55%,45%)'; box.appendChild(el('span', { className: 'l', textContent: (h[0] || '?').toUpperCase() })); };
+    box.appendChild(img);
+  }
+  function save() { if (B) B.saveTiles(JSON.stringify(D.tiles)); }
+
+  // long press → a Breeze dropdown
+  function hold(node, fn) {
+    var t = null, fired = false;
+    node.addEventListener('pointerdown', function (e) { fired = false; t = setTimeout(function () { fired = true; t = null; if (navigator.vibrate) navigator.vibrate(12); fn(); }, 480); });
+    ['pointerup', 'pointercancel', 'pointerleave', 'pointermove'].forEach(function (ev) { node.addEventListener(ev, function (e) { if (ev === 'pointermove' && e.movementX * e.movementX + e.movementY * e.movementY < 30) return; if (t) { clearTimeout(t); t = null; } }); });
+    node.addEventListener('click', function (e) { if (fired) { e.preventDefault(); fired = false; } });
+    node.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+  function dropdown(anchor, title, items) {
+    var bg = el('div', { className: 'ddBg' }), m = el('div', { className: 'dd' });
+    m.appendChild(el('div', { className: 'ddH', textContent: title }));
+    items.forEach(function (x) { var b = el('button', { className: 'ddI' + (x[3] ? ' danger' : '') }, [el('span', { className: 'fa', textContent: x[0] }), x[1]]); b.onclick = function () { bg.remove(); x[2](); }; m.appendChild(b); });
+    bg.onclick = function (e) { if (e.target === bg) bg.remove(); }; bg.appendChild(m); document.body.appendChild(bg);
+    var r = anchor.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+    m.style.top = (r.bottom + h + 8 < innerHeight ? r.bottom + 4 : Math.max(8, r.top - h - 4)) + 'px';
+  }
+  function sheet(build) { var bg = el('div', { className: 'sheetBg' }), s = el('div', { className: 'sheet' }); bg.appendChild(s); bg.onclick = function (e) { if (e.target === bg) bg.remove(); }; build(s, function () { bg.remove(); }); document.body.appendChild(bg); }
+
+  function editTile(i) {
+    var t = i == null ? { title: '', url: '' } : D.tiles[i];
+    sheet(function (s, close) {
+      var ti = el('input', { type: 'text', value: t.title, placeholder: 'Name' }), ur = el('input', { type: 'url', value: t.url, placeholder: 'https://…' });
+      s.appendChild(el('h3', { textContent: i == null ? 'Add to Speed Dial' : 'Edit tile' }));
+      s.appendChild(el('label', { textContent: 'Address' })); s.appendChild(ur);
+      s.appendChild(el('label', { textContent: 'Name' })); s.appendChild(ti);
+      s.appendChild(el('div', { className: 'btns' }, [el('button', { textContent: 'Cancel', onclick: close }), el('button', { className: 'go', textContent: 'Save', onclick: function () {
+        var u = ur.value.trim(); if (!u) return; if (!/^[a-z]+:/i.test(u)) u = 'https://' + u;
+        var n = { title: ti.value.trim() || host(u), url: u };
+        if (i == null) D.tiles.push(n); else D.tiles[i] = n; save(); close(); render();
+      } })]));
+      setTimeout(function () { (i == null ? ur : ti).focus(); }, 50);
+    });
+  }
+  function settings() {
+    sheet(function (s, close) {
+      s.appendChild(el('h3', { textContent: 'Customise the Speed Dial' }));
+      s.appendChild(el('label', { textContent: 'Firmament tiles' }));
+      D.features.forEach(function (f) {
+        var on = D.shown.indexOf(f.id) >= 0, c = el('input', { type: 'checkbox', checked: on });
+        c.onchange = function () { D.shown = D.features.map(function (x) { return x.id; }).filter(function (id) { return id === f.id ? c.checked : D.shown.indexOf(id) >= 0; }); if (B) B.saveFeatures(JSON.stringify(D.shown)); render(); };
+        s.appendChild(el('label', { className: 'chk' }, [el('span', { className: 'fa', textContent: f.glyph }), el('span', { textContent: f.title }), c]));
+      });
+      var rc = el('input', { type: 'checkbox', checked: D.showRecent !== false });
+      rc.onchange = function () { D.showRecent = rc.checked; if (B) B.setShowRecent(rc.checked); render(); };
+      s.appendChild(el('label', { textContent: 'More' }));
+      s.appendChild(el('label', { className: 'chk' }, [el('span', { className: 'fa', textContent: '' }), el('span', { textContent: 'Recently visited sites' }), rc]));
+      s.appendChild(el('div', { className: 'btns' }, [el('button', { className: 'go', textContent: 'Done', onclick: close })]));
+    });
+  }
+
+  function render() {
+    var g = $('tiles'); g.innerHTML = '';
+    D.tiles.forEach(function (t, i) {
+      var sq = el('div', { className: 'sq' }); iconFor(t.url, sq);
+      var a = el('a', { className: 'tile', href: t.url }, [sq, el('div', { className: 't', textContent: t.title || host(t.url) })]);
+      hold(a, function () { dropdown(a, t.title || host(t.url), [
+        ['', 'Edit', function () { editTile(i); }],
+        ['', 'Move left', function () { if (i > 0) { D.tiles.splice(i - 1, 0, D.tiles.splice(i, 1)[0]); save(); render(); } }],
+        ['', 'Move right', function () { if (i < D.tiles.length - 1) { D.tiles.splice(i + 1, 0, D.tiles.splice(i, 1)[0]); save(); render(); } }],
+        ['', 'Remove', function () { D.tiles.splice(i, 1); save(); render(); }, true]]); });
+      g.appendChild(a);
+    });
+    var add = el('a', { className: 'tile add', href: '#' }, [el('div', { className: 'sq' }, el('span', { className: 'fa', textContent: '' })), el('div', { className: 't', textContent: 'Add' })]);
+    add.onclick = function (e) { e.preventDefault(); editTile(null); }; g.appendChild(add);
+
+    var f = $('feats'); f.innerHTML = '';
+    var shown = D.features.filter(function (x) { return D.shown.indexOf(x.id) >= 0; });
+    $('featWrap').style.display = shown.length ? '' : 'none';
+    shown.forEach(function (x) {
+      var a = el('a', { className: 'tile feat', href: '#' }, [el('div', { className: 'sq' }, el('span', { className: 'fa', textContent: x.glyph })), el('div', { className: 't', textContent: x.title })]);
+      a.onclick = function (e) { e.preventDefault(); if (B) B.feature(x.id); };
+      f.appendChild(a);
+    });
+
+    var r = $('recent'); r.innerHTML = '';
+    var rec = []; try { rec = D.showRecent === false ? [] : JSON.parse(B ? B.recent() : '[]'); } catch (e) {}
+    $('recWrap').style.display = rec.length ? '' : 'none';
+    rec.forEach(function (v) {
+      var ic = B && B.icon(v.url), im = ic ? el('img', { src: ic, alt: '' }) : el('span', { className: 'ph' });
+      r.appendChild(el('a', { href: v.url }, [im, el('div', { className: 'tx' }, [el('div', { className: 'tt', textContent: v.title || host(v.url) }), el('div', { className: 'u', textContent: host(v.url) })])]));
+    });
+  }
+  $('gear').onclick = settings;
+  $('f').onsubmit = function (e) {
+    e.preventDefault(); var s = $('q').value.trim(); if (!s) return;
+    var url = /^[a-z][a-z0-9+.-]*:\S*$/i.test(s) ? s : (/\.\S/.test(s) && !/\s/.test(s)) ? 'https://' + s : (D.search || 'https://www.startpage.com/do/search?q=%s').replace('%s', encodeURIComponent(s));
+    location.href = url;
+  };
+  render();
+</script>
+</body>
+</html>

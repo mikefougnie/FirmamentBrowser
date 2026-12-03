@@ -49,6 +49,10 @@ interface TabHost {
 abstract class BrowserTab(val host: TabHost, val id: String, val session: String) {
     val activity: Activity get() = host.activity
     abstract val engine: Engine
+    /** Tab group (stack) this tab belongs to, or null. */
+    var group: String? = null
+    /** Private tabs use sessions named p1, p2…: their own cookie jar, no history, wiped on close. */
+    val isPrivate: Boolean get() = session.startsWith("p")
     abstract val view: View
 
     var title: String = "New tab"; protected set

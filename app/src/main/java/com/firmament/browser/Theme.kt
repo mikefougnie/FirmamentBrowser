@@ -32,12 +32,13 @@ object Settings {
 
     // ---- home page
     val HOMES = linkedMapOf(
+        "Speed Dial" to Dial.URL,
         "Startpage" to "https://www.startpage.com",
         "DuckDuckGo" to "https://duckduckgo.com",
         "Brave Search" to "https://search.brave.com",
         "Blank page" to "about:blank",
     )
-    fun home(c: Context) = p(c).getString("home", null) ?: HOMES.getValue("Startpage")
+    fun home(c: Context) = p(c).getString("home", null) ?: Dial.URL
     fun setHome(c: Context, url: String) = p(c).edit().putString("home", url).apply()
     fun homeName(c: Context) = HOMES.entries.firstOrNull { it.value == home(c) }?.key ?: home(c)
 

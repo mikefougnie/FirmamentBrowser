@@ -32,6 +32,7 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         val settings = GeckoSessionSettings.Builder()
             .contextId("s-$session")                                   // separate cookie jar per session
             .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_MOBILE)   // honour meta viewport (we rewrite it)
+            .usePrivateMode(session.startsWith("p"))                 // private tab: nothing kept after it closes
             .build()
         gs = GeckoSession(settings)
         gs.contentDelegate = object : GeckoSession.ContentDelegate {

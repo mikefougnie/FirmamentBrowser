@@ -39,6 +39,9 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     override val view: View get() = web
 
     private var startScript: ScriptHandler? = null
+    private val assetLoader by lazy {
+        androidx.webkit.WebViewAssetLoader.Builder().addPathHandler("/assets/", androidx.webkit.WebViewAssetLoader.AssetsPathHandler(activity)).build()
+    }
     private val extScripts = ArrayList<ScriptHandler>()
 
     /** Userscripts and Chrome content scripts (Extensions), re-registered when the set changes. */
@@ -83,6 +86,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         cookieManager().setAcceptThirdPartyCookies(web, true)
 
         web.addJavascriptInterface(PickerBridge(), "FirmamentPicker")
+        web.addJavascriptInterface(Dial.Bridge(this), "FmDial")   // answers only while this tab shows the Speed Dial
         setupPasswords()
         // Spell check in page text boxes (WebView leaves it off unless a page asks for it).
         if (activity.getSharedPreferences("prefs", android.content.Context.MODE_PRIVATE).getBoolean("spellcheck", true) &&
@@ -108,6 +112,8 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             }
             override fun doUpdateVisitedHistory(v: WebView, u: String, isReload: Boolean) { url = u; changed() }
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): android.webkit.WebResourceResponse? {
+                // The app's own pages (Speed Dial, reader view…) come from its assets.
+                if (r.url.host == "appassets.androidplatform.net") return assetLoader.shouldInterceptRequest(r.url)
                 // Fallback for the Network panel when DevTools isn't connected: log, don't intercept.
                 if (com.firmament.browser.net.NetLog.observing && cdp?.connected != true)
                     com.firmament.browser.net.NetLog.onBasic(id, r.method, r.url.toString(), r.requestHeaders ?: emptyMap())
@@ -392,7 +398,12 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         }
     }
 
-    override fun destroy() { Extensions.detach(this); cdp?.close(); web.stopLoading(); web.destroy() }
+    override fun destroy() {
+        Extensions.detach(this); cdp?.close(); web.stopLoading(); web.destroy()
+        // Private tab: wipe its cookie jar and storage once no other tab uses that session.
+        if (isPrivate && profilesSupported && (host as? MainActivity)?.sessionInUse(session) != true)
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ runCatching { ProfileStore.getInstance().deleteProfile(profileName(session)) } }, 600)
+    }
 
     companion object {
         val profilesSupported get() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)

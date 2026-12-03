@@ -52,6 +52,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.webkit:webkit:1.12.1")   // Profiles, document-start scripts, UA client hints
     implementation("androidx.browser:browser:1.8.0")
+    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0") // pull down to reload
     implementation("androidx.documentfile:documentfile:1.0.1")  // import whole folders  // Custom Tabs hand-off to installed browsers
     implementation("com.squareup.okhttp3:okhttp:4.12.0") // Claude connector relay WebSocket
     implementation("commons-net:commons-net:3.11.1")      // FTP / FTPS deploy

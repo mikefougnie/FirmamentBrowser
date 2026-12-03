@@ -1,5 +1,6 @@
 package com.firmament.browser
 
+import android.graphics.drawable.GradientDrawable
 import android.app.DownloadManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -259,9 +260,17 @@ class MainActivity : AppCompatActivity(), TabHost {
         findBar.addView(smallButton("✕") { hideFind() })
         root.addView(findBar, LinearLayout.LayoutParams(MATCH_PARENT, dp(44)))
 
+        attachTabSwipe(urlBar)
         frame = MonitorFrame(this)
         frame.setBackgroundColor(p.view)
-        root.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        // Pull down at the top of a page to reload (Blink tabs; Gecko pages report no scroll position here).
+        refresher = androidx.swiperefreshlayout.widget.SwipeRefreshLayout(this).apply {
+            setColorSchemeColors(p.accent); setProgressBackgroundColorSchemeColor(p.view)
+            setOnChildScrollUpCallback { _, _ -> val t = tab(); t !is BlinkTab || t.view.canScrollVertically(-1) || t.screen != FakeScreen.OFF }
+            setOnRefreshListener { tab()?.reload(false) ?: run { isRefreshing = false } }
+            addView(frame)
+        }
+        root.addView(refresher, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         // Status-bar strip in the tab bar's colour (tabs + status bar read as one band; the open
         // tab and the address bar as another). The rest stays the page/toolbar colour.
         val bg = android.graphics.drawable.LayerDrawable(arrayOf(
@@ -457,21 +466,61 @@ class MainActivity : AppCompatActivity(), TabHost {
         @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
     }
 
+    // ---------------- Tab groups (stacks), like Vivaldi; a group's tab opens a drop-down of its tabs ----------------
+    private class TabGroup(var name: String, var color: Int)
+    private val groups = LinkedHashMap<String, TabGroup>()
+    private var nextGroup = 1
+    private var nextPrivate = 1
+    private val GROUP_COLORS = listOf(0xFF3DAEE9.toInt(), 0xFF8E44AD.toInt(), 0xFF27AE60.toInt(), 0xFFE67E22.toInt(), 0xFFE5534B.toInt(), 0xFF16A085.toInt(), 0xFFF1C40F.toInt(), 0xFF7F8C8D.toInt())
+    private val GROUP_COLOR_NAMES = listOf("Blue", "Purple", "Green", "Orange", "Red", "Teal", "Yellow", "Grey")
+
+    fun sessionInUse(session: String) = tabs.any { it.session == session }
+
+    /** Swipe the address bar sideways to go to the next or previous tab (while it isn't being typed in). */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun attachTabSwipe(v: View) {
+        val gd = android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onFling(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, vx: Float, vy: Float): Boolean {
+                if (e1 == null || v.hasFocus()) return false
+                val dx = e2.x - e1.x; val dy = e2.y - e1.y
+                if (kotlin.math.abs(dx) < dp(60) || kotlin.math.abs(dx) < kotlin.math.abs(dy) * 2) return false
+                val n = current + if (dx < 0) 1 else -1
+                if (n in tabs.indices) { switchTo(n); v.cancelLongPress() } else notice(if (dx < 0) "Last tab" else "First tab")
+                return true
+            }
+        })
+        v.setOnTouchListener { _, e -> gd.onTouchEvent(e) && !v.hasFocus() }
+    }
+
+    private fun chipText(t: BrowserTab) = (if (t.isPrivate) "🕶 " else "") + (if (t.engine == Engine.GECKO) "🦊 " else "") +
+        (if (t.screen != FakeScreen.OFF) "🖥 " else "") + (if (McpServer.controlledTabId == t.id) "🤖 " else "") + t.title
+
     private fun renderTabs() {
         tabRow.removeAllViews()
+        val shown = HashSet<String>(); var curChip: View? = null
         tabs.forEachIndexed { i, t ->
+            val g = t.group?.takeIf { groups.containsKey(it) }
+            if (g != null && !shown.add(g)) return@forEachIndexed
+            val members = if (g == null) listOf(t) else tabs.filter { it.group == g }
+            val active = members.any { it === tab() }
+            val face = if (g != null) (members.firstOrNull { it === tab() } ?: members.last()) else t
             val chip = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), 0, 0, 0)
-                val p = pal
-                background = tabBackground(i == this@MainActivity.current)
-                setOnClickListener { switchTo(i) }
+                background = tabBackground(active)
+                if (g != null) {
+                    // A group: tap for its tabs, in a drop-down.
+                    setOnClickListener { v -> showGroup(g, v) }
+                    setOnLongClickListener { v -> showGroup(g, v); true }
+                } else {
+                    setOnClickListener { switchTo(i) }
+                    setOnLongClickListener { v -> tabMenu(t, v); true }
+                }
             }
-            val badge = (if (t.engine == Engine.GECKO) "🦊 " else "") +
-                (if (t.screen != FakeScreen.OFF) "🖥 " else "") +
-                (if (McpServer.controlledTabId == t.id) "🤖 " else "")
-            // Page icon in the usual spot, before the title; a globe until the site's icon arrives.
-            val ic = t.icon
+            if (g != null) chip.addView(View(this).apply {
+                background = GradientDrawable().apply { setColor(groups[g]!!.color); cornerRadius = dp(2).toFloat() }
+            }, LinearLayout.LayoutParams(dp(4), dp(18)).apply { marginEnd = dp(7) })
+            val ic = face.icon
             if (ic != null) chip.addView(android.widget.ImageView(this).apply {
                 setImageBitmap(ic); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             }, LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(6) })
@@ -479,21 +528,76 @@ class MainActivity : AppCompatActivity(), TabHost {
                 text = "\uf0ac"; typeface = Fa.font(this@MainActivity); textSize = 12f; setTextColor(pal.muted)
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(6) })
             chip.addView(TextView(this).apply {
-                text = badge + t.title; setTextColor(if (i == current) pal.text else onStrip(true)); textSize = 12f
-                maxWidth = dp(150); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
+                text = if (g != null) groups[g]!!.name + (if (active) " · " + face.title else "") else chipText(t)
+                setTextColor(if (active) pal.text else onStrip(true)); textSize = 12f
+                maxWidth = dp(if (g != null) 170 else 150); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
             })
-            // Close: a big touch area (full tab height, wide to the left) but only a small gap on the right.
-            chip.addView(TextView(this).apply {
-                text = "✕"; setTextColor(if (i == current) pal.muted else onStrip(true)); textSize = 13f
-                gravity = Gravity.CENTER; setPadding(dp(12), 0, dp(7), 0); minWidth = dp(40)
-                contentDescription = "Close tab"
-                setOnClickListener { closeTab(t) }
-                foreground = android.util.TypedValue().let { tv -> theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true); getDrawable(tv.resourceId) }
-            }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+            if (g != null) {
+                // Count and a caret: this tab opens a list.
+                chip.addView(TextView(this).apply {
+                    text = "${members.size}"; textSize = 10f; gravity = Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt())
+                    background = GradientDrawable().apply { setColor(groups[g]!!.color); cornerRadius = dp(8).toFloat() }
+                    setPadding(dp(5), 0, dp(5), 0); minWidth = dp(16)
+                }, LinearLayout.LayoutParams(WRAP_CONTENT, dp(16)).apply { marginStart = dp(6) })
+                chip.addView(TextView(this).apply {
+                    text = "\uf078"; typeface = Fa.font(this@MainActivity); textSize = 9f; gravity = Gravity.CENTER
+                    setTextColor(if (active) pal.muted else onStrip(true)); setPadding(dp(8), 0, dp(10), 0)
+                }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+            } else
+                // Close: a big touch area (full tab height, wide to the left) but only a small gap on the right.
+                chip.addView(TextView(this).apply {
+                    text = "✕"; setTextColor(if (active) pal.muted else onStrip(true)); textSize = 13f
+                    gravity = Gravity.CENTER; setPadding(dp(12), 0, dp(7), 0); minWidth = dp(40)
+                    contentDescription = "Close tab"
+                    setOnClickListener { closeTab(t) }
+                    foreground = android.util.TypedValue().let { tv -> theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true); getDrawable(tv.resourceId) }
+                }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
             tabRow.addView(chip, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginEnd = dp(2) })
+            if (active) curChip = chip
         }
-        tabRow.post { tabRow.getChildAt(current)?.let { tabScroll.requestChildFocus(tabRow, it) } }
+        tabRow.post { curChip?.let { tabScroll.requestChildFocus(tabRow, it) } }
     }
+
+    /** A group's drop-down: its tabs (tap to open, ✕ to close), then what you can do with the group. */
+    private fun showGroup(g: String, anchor: View) {
+        val grp = groups[g] ?: return
+        val members = tabs.filter { it.group == g }
+        val items = mutableListOf(ListPopup.header(grp.name + "  ·  " + members.size + " tab" + (if (members.size == 1) "" else "s")))
+        members.forEach { m ->
+            items += ListPopup.Item(m.title.ifBlank { m.url }, glyph = "\uf0ac", icon = m.icon, sub = m.url.removePrefix("https://").removePrefix("http://").take(60),
+                selected = m === tab(), onClose = { closeTab(m) }) { switchTo(tabs.indexOf(m)) }
+        }
+        items += ListPopup.header("Group")
+        items += ListPopup.Item("New tab in this group", "\uf067") { newTab(home, false, session = members.lastOrNull()?.session)?.let { it.group = g; renderTabs(); saveTabs() } }
+        items += ListPopup.Item("Rename group…", "\uf304") { textDialog("Group name", grp.name, "Name") { n -> if (n.isNotBlank()) { grp.name = n.trim(); renderTabs(); saveTabs() } } }
+        items += ListPopup.Item("Colour", "\uf53f", glyphColor = grp.color, sub = GROUP_COLOR_NAMES.getOrNull(GROUP_COLORS.indexOf(grp.color)) ?: "") {
+            val k = (GROUP_COLORS.indexOf(grp.color) + 1) % GROUP_COLORS.size; grp.color = GROUP_COLORS[k]; renderTabs(); saveTabs(); showGroup(g, anchor)
+        }
+        items += ListPopup.Item("Ungroup", "\uf248") { members.forEach { it.group = null }; groups.remove(g); renderTabs(); saveTabs() }
+        items += ListPopup.Item("Close all ${members.size} tabs", "\uf00d", danger = true) { members.forEach { closeTab(it) }; groups.remove(g); renderTabs(); saveTabs() }
+        ListPopup.show(this, anchor, items)
+    }
+
+    /** Long-press a tab: group it, duplicate, close others… */
+    private fun tabMenu(t: BrowserTab, anchor: View) {
+        val items = mutableListOf(ListPopup.header(t.title.ifBlank { "Tab" }))
+        items += ListPopup.Item("New group with this tab…", "\uf247") {
+            textDialog("Group name", "Group ${nextGroup}", "Name") { n ->
+                val id = "g${nextGroup++}"; groups[id] = TabGroup(n.ifBlank { "Group" }.trim(), GROUP_COLORS[(groups.size) % GROUP_COLORS.size])
+                t.group = id; renderTabs(); saveTabs()
+            }
+        }
+        groups.forEach { (id, grp) -> if (t.group != id) items += ListPopup.Item("Add to “${grp.name}”", "\uf0fe", glyphColor = grp.color) { t.group = id; renderTabs(); saveTabs() } }
+        if (t.group != null) items += ListPopup.Item("Remove from group", "\uf248") { val g = t.group; t.group = null; if (tabs.none { it.group == g }) groups.remove(g); renderTabs(); saveTabs() }
+        items += ListPopup.header("Tab")
+        items += ListPopup.Item("Duplicate", "\uf24d") { val n = newTab(t.url, false, t.engine, t.session); n.group = t.group; renderTabs() }
+        items += ListPopup.Item("Close other tabs", "\uf00d") { tabs.filter { it !== t }.forEach { closeTab(it) } }
+        items += ListPopup.Item("Close", "\uf00d", danger = true) { closeTab(t) }
+        ListPopup.show(this, anchor, items)
+    }
+
+    /** A private tab: its own cookie jar, no history, wiped when closed. */
+    fun newPrivateTab() { newTab(home, false, session = "p${nextPrivate++}"); notice("Private tab: nothing is kept after you close it") }
 
     // ---------------- Tabs ----------------
 
@@ -704,6 +808,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     private val visitedKey = HashMap<String, String>()
+    private lateinit var refresher: androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 
     // ---------------- Tab bar colour (like Vivaldi) ----------------
     private fun tabBarMode(): String = getSharedPreferences("prefs", MODE_PRIVATE).getString("tabBar", "theme") ?: "theme"
@@ -751,13 +856,14 @@ class MainActivity : AppCompatActivity(), TabHost {
     override fun onTabChanged(tab: BrowserTab) {
         if (tab === tab() && tabBarMode() == "page") applyStripColor()
         // History: one visit per finished page load; the title is filled in when it arrives.
-        if (tab.progress >= 100 && tab.url.startsWith("http")) {
+        if (tab.progress >= 100 && tab.url.startsWith("http") && !tab.isPrivate) {
             if (visitedKey[tab.id] != tab.url) { visitedKey[tab.id] = tab.url; History.visit(tab.url, tab.title) }
             else History.title(tab.url, tab.title)
         }
         if (tab === tab()) {
-            if (!urlBar.hasFocus()) urlBar.setText(tab.url)
+            if (!urlBar.hasFocus()) urlBar.setText(if (Dial.isDial(tab.url)) "" else tab.url)
             showProgress(tab.progress)
+            if (tab.progress >= 100 && ::refresher.isInitialized) refresher.isRefreshing = false
             showSecurity(tab.url)
             showStar(tab.url)
             showKey(tab)
@@ -772,7 +878,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     fun newTab(url: String?, newSession: Boolean, engine: Engine? = null, session: String? = null): BrowserTab {
         val s = session ?: if (newSession || tabs.isEmpty()) "${nextSession++}" else tab()!!.session
         val prev = tab()
-        val t = makeTab(engine ?: prev?.engine ?: Engine.BLINK, s)
+        // The Speed Dial is an app page, drawn by Blink.
+        val t = makeTab(if (Dial.isDial(url)) Engine.BLINK else engine ?: prev?.engine ?: Engine.BLINK, s)
         if (prev != null) { t.personality = prev.personality; t.screen = prev.screen; t.scrolled = prev.scrolled }
         tabs.add(t); switchTo(tabs.lastIndex)
         t.applySettings()
@@ -799,7 +906,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         frame.screen = t.screen; frame.fill = t.scrolled || Settings.fillPhone(this)
         (t.view.parent as? android.view.ViewGroup)?.removeView(t.view)
         frame.addView(t.view)
-        urlBar.setText(t.url)
+        urlBar.setText(if (Dial.isDial(t.url)) "" else t.url)
         onTabChanged(t)
         updateFrameWidth()
     }
@@ -807,7 +914,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     override fun closeTab(tab: BrowserTab) {
         val i = tabs.indexOf(tab); if (i < 0) return
         tabs.removeAt(i)
-        History.closedTab(tab.url, tab.title, tab.session, tab.engine)
+        if (!tab.isPrivate) History.closedTab(tab.url, tab.title, tab.session, tab.engine)
         frame.removeView(tab.view); tab.destroy()
         if (tabs.isEmpty()) { newTab(home, newSession = true); return }
         current = -1
@@ -864,7 +971,9 @@ class MainActivity : AppCompatActivity(), TabHost {
             s.startsWith("localhost") -> "http://$s"
             else -> Settings.searchUrl(this, s)
         }
-        tab()?.load(url)
+        // Gecko can't show app pages: the Speed Dial opens in a Blink tab with the same login.
+        if (Dial.isDial(url) && tab()?.engine == Engine.GECKO) newTab(url, false, Engine.BLINK, tab()?.session)
+        else tab()?.load(url)
         urlBar.clearFocus()
         hideKeyboard(urlBar)
     }
@@ -951,7 +1060,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** Headings inside each submenu. Items not listed keep their place under [fallback]. */
     private fun groupEntries(c: MenuCategory): List<MenuEntry> {
         val (groups, fallback) = when (c.title) {
-            "Browse" -> linkedMapOf("Tabs" to listOf("New tab", "New tab · separate login", "Login session", "History"),
+            "Browse" -> linkedMapOf("Tabs" to listOf("New tab", "New tab · separate login", "New private tab", "Login session", "History"),
                 "This page" to listOf("Find in page", "Hard reload (keep login)", "Print", "Save page"),
                 "Elsewhere" to listOf("Downloads", "Open in installed browser")) to null
             "Bookmarks" -> linkedMapOf("This page" to listOf("Edit this bookmark", "Bookmark this page"), "Manage" to listOf("Manage bookmarks")) to "Your bookmarks"
@@ -986,6 +1095,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             MenuCategory("\uf0ac", "Browse", listOf(
                 MenuEntry("New tab", icon = "\uf067", hint = "Ctrl+T") { newTab(home, false) },
                 MenuEntry("New tab · separate login", icon = "\uf21b", hint = "⇧Ctrl+T") { newTab(home, true) },
+                MenuEntry("New private tab", icon = "\uf070", hint = "no history · wiped on close") { newPrivateTab() },
                 MenuEntry("Login session", icon = "\uf2bd", value = {
                     t?.let { cur -> "#${cur.session} · ${tabs.count { it.session == cur.session }} tab" + (if (tabs.count { it.session == cur.session } == 1) "" else "s") }
                 }, choices = {
@@ -1485,23 +1595,25 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private fun saveTabs() {
         val arr = JSONArray()
-        tabs.filter { it.url.startsWith("http") }.forEach { t ->
-            arr.put(JSONObject().put("url", t.url).put("title", t.title).put("session", t.session)
+        tabs.filter { (it.url.startsWith("http") || it.url == Dial.URL) && !it.isPrivate }.forEach { t ->
+            arr.put(JSONObject().put("url", t.url).put("title", t.title).put("session", t.session).put("group", t.group ?: "")
                 .put("engine", t.engine.name).put("personality", t.personality.name)
                 .put("screen", JSONObject().put("name", t.screen.name).put("w", t.screen.physicalW)
                     .put("h", t.screen.physicalH).put("scale", t.screen.osScale).put("taskbar", t.screen.taskbarCss))
                 .put("scrolled", t.scrolled).put("precise", (t as? BlinkTab)?.precise == true)
                 .put("current", t === tab()))
         }
+        val gj = JSONObject(); groups.forEach { (id, g) -> if (tabs.any { it.group == id && !it.isPrivate }) gj.put(id, JSONObject().put("name", g.name).put("color", g.color)) }
         getSharedPreferences("tabs", MODE_PRIVATE).edit()
-            .putString("tabs", arr.toString()).putInt("nextSession", nextSession).apply()
+            .putString("tabs", arr.toString()).putString("groups", gj.toString()).putInt("nextSession", nextSession).putInt("nextGroup", nextGroup).apply()
     }
 
     private fun restoreTabs(): Boolean {
         val prefs = getSharedPreferences("tabs", MODE_PRIVATE)
         val arr = try { JSONArray(prefs.getString("tabs", "[]")) } catch (e: Exception) { JSONArray() }
         if (arr.length() == 0) return false
-        nextSession = prefs.getInt("nextSession", 1)
+        nextSession = prefs.getInt("nextSession", 1); nextGroup = prefs.getInt("nextGroup", 1)
+        runCatching { JSONObject(prefs.getString("groups", "{}")!!).let { gj -> gj.keys().forEach { k -> val o = gj.getJSONObject(k); groups[k] = TabGroup(o.optString("name", "Group"), o.optInt("color", GROUP_COLORS[0])) } } }
         var cur = 0
         for (i in 0 until arr.length()) {
             val j = arr.getJSONObject(i)
@@ -1514,6 +1626,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                     FakeScreen(s.optString("name"), w, s.optInt("h"), s.optDouble("scale", 1.0), s.optInt("taskbar", 48))
             }
             t.scrolled = j.optBoolean("scrolled")
+            t.group = j.optString("group").ifBlank { null }?.takeIf { groups.containsKey(it) }
             (t as? BlinkTab)?.precise = j.optBoolean("precise")
             tabs.add(t)
             t.applySettings(); t.load(j.getString("url"))

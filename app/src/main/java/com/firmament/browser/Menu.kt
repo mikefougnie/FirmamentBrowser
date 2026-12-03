@@ -216,3 +216,67 @@ object DropdownMenu {
         popup.showAsDropDown(anchor, 0, 0, Gravity.END)
     }
 }
+
+/**
+ * A Breeze drop-down list hung under a view (a tab group's tabs, a tab's long-press menu…):
+ * headings with a dotted rule, rows with an icon, a label, an optional note and close button.
+ */
+object ListPopup {
+    class Item(val label: String, val glyph: String? = null, val icon: android.graphics.Bitmap? = null, val sub: String? = null,
+               val selected: Boolean = false, val glyphColor: Int? = null, val danger: Boolean = false,
+               val onClose: (() -> Unit)? = null, val header: Boolean = false, val onTap: () -> Unit = {})
+    fun header(t: String) = Item(t, header = true)
+
+    fun show(a: Activity, anchor: View, items: List<Item>): PopupWindow {
+        val d = a.resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).roundToInt()
+        val pal = Breeze.pal(a)
+        val list = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(1), dp(4), dp(1), dp(4)) }
+        val scroll = ScrollView(a).apply { addView(list); isVerticalScrollBarEnabled = false }
+        val width = min((a.resources.displayMetrics.widthPixels * 0.86).toInt(), dp(320))
+        val popup = PopupWindow(scroll, width, WRAP_CONTENT, true).apply {
+            setBackgroundDrawable(GradientDrawable().apply { setColor(pal.view); setStroke(dp(1), pal.border); cornerRadius = dp(4).toFloat() })
+            elevation = dp(10).toFloat(); isOutsideTouchable = true
+        }
+        val fa = Fa.font(a)
+        items.forEach { it ->
+            if (it.header) {
+                list.addView(LinearLayout(a).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(10), dp(22), dp(3))
+                    addView(TextView(a).apply { text = it.label; textSize = 11.5f; setTextColor(pal.muted); typeface = Typeface.DEFAULT_BOLD; maxLines = 1; ellipsize = TextUtils.TruncateAt.END },
+                        LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { width = WRAP_CONTENT })
+                    addView(View(a).apply {
+                        setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+                        background = GradientDrawable().apply { shape = GradientDrawable.LINE; setStroke(dp(1), pal.border, dp(3).toFloat(), dp(3).toFloat()) }
+                    }, LinearLayout.LayoutParams(0, dp(3), 1f).apply { marginStart = dp(10) })
+                })
+                return@forEach
+            }
+            val row = LinearLayout(a).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(44); setPadding(dp(14), 0, if (it.onClose != null) 0 else dp(12), 0)
+                if (it.selected) background = ColorDrawable(pal.selected and 0x55ffffff)
+                foreground = android.util.TypedValue().let { tv -> a.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true); a.getDrawable(tv.resourceId) }
+                setOnClickListener { _ -> popup.dismiss(); it.onTap() }
+            }
+            if (it.icon != null) row.addView(android.widget.ImageView(a).apply { setImageBitmap(it.icon); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER },
+                LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(10); marginStart = dp(5) })
+            else row.addView(TextView(a).apply {
+                text = it.glyph ?: ""; typeface = fa; textSize = 14f; gravity = Gravity.CENTER
+                setTextColor(it.glyphColor ?: if (it.danger) 0xFFE5534B.toInt() else pal.accent)
+            }, LinearLayout.LayoutParams(dp(28), WRAP_CONTENT).apply { marginEnd = dp(4) })
+            row.addView(LinearLayout(a).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(a).apply { text = it.label; textSize = 14.5f; setTextColor(if (it.danger) 0xFFE5534B.toInt() else pal.text); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+                it.sub?.let { s -> addView(TextView(a).apply { text = s; textSize = 11.5f; setTextColor(pal.muted); maxLines = 1; ellipsize = TextUtils.TruncateAt.END }) }
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            it.onClose?.let { close -> row.addView(TextView(a).apply {
+                text = "✕"; textSize = 13f; setTextColor(pal.muted); gravity = Gravity.CENTER; contentDescription = "Close"
+                setOnClickListener { _ -> popup.dismiss(); close() }
+            }, LinearLayout.LayoutParams(dp(44), dp(44))) }
+            list.addView(row)
+        }
+        popup.showAsDropDown(anchor, 0, 0, Gravity.START)
+        return popup
+    }
+}
