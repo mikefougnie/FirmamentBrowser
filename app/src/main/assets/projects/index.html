@@ -186,6 +186,7 @@
       var b = el('div', { className: 'btns' });
       b.appendChild(button('Open site', function () { openSite(p.name); }, 'go'));
       b.appendChild(button('Files', function () { openFiles(p.name, ''); }));
+      b.appendChild(button('Import .sql', function () { importIntoSite(p); }));
       b.appendChild(button('Deploy…', function () { openDeploy(p.name); }));
       b.appendChild(button('Export .zip', function () { call('exportZip', [p.name]); }));
       b.appendChild(button('Delete', function () { if (confirm('Delete project ' + p.name + ' and all its files?')) { Fm.remove(p.name); refresh(); } }));
@@ -208,6 +209,15 @@
     } else if (!confirm('Create: ' + t[pick] + '?\n\nFiles are copied, a database is created and its tables are set up.')) return;
     var name = prompt('Project name', pick); if (name === null) return;
     call('createFromTemplate', [name, pick], function (m) { Fm.toastMsg(m, true); });
+  }
+  /** Pick a .sql file and import it into this site's database (created if the site has none yet). */
+  function importIntoSite(p) {
+    var db = p.database || p.name.toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 60);
+    if (!p.database) {
+      var n = prompt('Import into which database? (created if it doesn\'t exist, and remembered for /www/' + p.name + '/)', db);
+      if (!n) return; db = n.trim();
+    }
+    call('importSql', [db], function (msg) { if (!p.database) Fm.setDatabase(p.name, db); Fm.toastMsg(msg + ' · database "' + db + '"', true); refresh.dbLoaded = false; });
   }
   function newProject() { var n = prompt('Site folder name, e.g. example.com', 'example.com'); if (n) { Fm.create(n); refresh(); } }
   function importZip() { call('importZip', [], function (name) { Fm.toastMsg('Imported ' + name); }); }

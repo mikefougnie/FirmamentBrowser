@@ -142,6 +142,8 @@ abstract class WebToolActivity : AppCompatActivity() {
         @JavascriptInterface fun scratchSet(text: String) { TextStore.scratchpad = text; toast("Copied to scratchpad (${text.length / 1024} KB)") }
         @JavascriptInterface fun incoming(): String = incoming.also { incoming = "" }
         @JavascriptInterface fun toastMsg(s: String) = toast(s)
+        /** Pages call toastMsg(text, true) for a longer message; Android's JS bridge needs this overload. */
+        @JavascriptInterface fun toastMsg(s: String, long: Boolean) = runOnUiThread { notice(s, long) }
         @JavascriptInterface fun close() = runOnUiThread { finish() }
         /** "dark" or "light", for the page's Breeze colours. */
         @JavascriptInterface fun theme(): String = if (Breeze.isDark(this@WebToolActivity)) "dark" else "light"
