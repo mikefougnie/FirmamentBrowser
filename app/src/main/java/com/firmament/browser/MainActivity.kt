@@ -695,7 +695,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** The ⋮ menu: everyday items at the top, the developer tools grouped under "Developer". */
     private fun menu(): List<MenuCategory> {
         val all = menuFlat()
-        val dev = listOf("Display", "Inspect", "Code", "Local Server", "Database", "Deploy", "Toolbox", "Network Tools")
+        val dev = listOf("Display", "Inspect", "Build Website", "Local Server", "Database", "Deploy", "Toolbox", "Network Tools")
         val devCats = dev.mapNotNull { n -> all.firstOrNull { it.title == n } }
             .map { if (it.title == "Toolbox") MenuCategory("\uf7d9", it.title, it.entries) else it }
         val out = mutableListOf<MenuCategory>()
@@ -726,9 +726,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                         MenuChoice("Session #$sess · ${members.size} tab" + (if (members.size == 1) "" else "s"), sess == t?.session, icon = "\uf2bd",
                             children = { members.map { m -> MenuChoice(m.title.ifBlank { m.url }, m === tab(), icon = "\uf0ac") { switchTo(tabs.indexOf(m)) } } +
                                 MenuChoice("New tab in this session", icon = "\uf067") { newTab(home, false, session = sess) } })
-                    } + MenuChoice("New logged-out session", icon = "\uf21b") { newTab(home, true) }
+                    }
                 }),
-                MenuEntry("New blank page", icon = "\uf15b") { openBlankEditor() },
                 MenuEntry("Find in page", icon = "\uf002", hint = "Ctrl+F") { showFind() },
                 MenuEntry("Hard reload (keep login)", icon = "\uf021", hint = "⇧Ctrl+R") { t?.reload(hard = true) },
                 MenuEntry("Print", icon = "\uf02f", hint = "Ctrl+P") { t?.print() },
@@ -805,16 +804,12 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("View source", icon = "\uf121", hint = "</>") { t?.let { showSources(it) } },
                 MenuEntry("Inspector (Eruda)", icon = "\uf188", hint = "F12") { t?.toggleInspector((frame.width / density).roundToInt()) },
                 MenuEntry("Pick element → Sandbox", icon = "\uf25a") { t?.startPicker() },
-                MenuEntry("Requests log", icon = "\uf03a") {
-                    val b = tab() as? BlinkTab
-                    if (b?.cdp?.connected == true) showSources(b)
-                    else notice("Turn on Display › Precise mode, reload, then open this again", true)
-                },
+                MenuEntry("Network panel", icon = "\uf0ec", hint = "requests · headers · bodies") { netTool("traffic-tabs") },
             )),
-            MenuCategory("\uf121", "Code", listOf(
+            MenuCategory("\uf121", "Build Website", listOf(
                 MenuEntry("Full Stack Sandbox", icon = "\uf0e8", hint = "HTML·PHP·SQL") { openPlayground(null) },
                 MenuEntry("Site Builder", icon = "\uf5fd", hint = "blocks → sandbox") { start(BuilderActivity::class.java) },
-                MenuEntry("Code editor", icon = "\uf044") { openBlankEditor() },
+                MenuEntry("Blank page · code editor", icon = "\uf044", hint = "paste & preview") { openBlankEditor() },
                 MenuEntry("Scratchpad", icon = "\uf328") { openScratchpad() },
             )),
             MenuCategory("\uf233", "Local Server", listOf(
@@ -831,26 +826,21 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Server logs", icon = "\uf15c") { start(ProjectsActivity::class.java, "logs") },
             )),
             MenuCategory("\uf1c0", "Database", listOf(
-                MenuEntry("SQL Editor", icon = "\uf0ce") { start(SqlEditorActivity::class.java) },
+                MenuEntry("SQL Editor", icon = "\uf0ce", hint = "MariaDB·SQLite·remote") { start(SqlEditorActivity::class.java) },
                 MenuEntry("Adminer", icon = "\uf7d9") { openLocal("/__firmament/adminer") },
-                MenuEntry("Connections", icon = "\uf1e6", hint = "MariaDB·SQLite·remote") { start(SqlEditorActivity::class.java) },
                 MenuEntry("Search & replace URLs", icon = "\uf0ec") { openLocal("/__firmament/replace") },
             )),
             MenuCategory("\uf0ee", "Deploy", listOf(
-                MenuEntry("Deploy a site…", icon = "\uf135", hint = "SFTP·FTPS·FTP") { start(ProjectsActivity::class.java, "deploy") },
-                MenuEntry("Upload files to a server…", icon = "\uf093") { start(ProjectsActivity::class.java, "deploy") },
+                MenuEntry("Deploy a site or files…", icon = "\uf135", hint = "SFTP·FTPS·FTP") { start(ProjectsActivity::class.java, "deploy") },
             )),
             MenuCategory("\uf552", "Toolbox", listOf(
-                MenuEntry("Color Studio", icon = "\uf53f", hint = "harmonies · contrast · camera") { start(ColorStudioActivity::class.java) },
                 MenuEntry("Barcode & QR scanner", icon = "\uf02a") { start(ScannerActivity::class.java) },
-                MenuEntry("Password maker", icon = "\uf0d0", hint = "Letter Adder") { startActivity(Intent(this, ToolboxActivity::class.java).putExtra("topic", "adder")) },
-                MenuEntry("Network", icon = "\uf6ff", choices = { listOf(MenuChoice("HTTP client", icon = "\uf6ff", action = tool("http")), MenuChoice("URL encode · decode · parse", icon = "\uf0c1", action = tool("url"))) }),
                 MenuEntry("Encode / Decode", icon = "\uf362", choices = { listOf(MenuChoice("Base64", icon = "\uf362", action = tool("b64")), MenuChoice("URL", icon = "\uf0c1", action = tool("url")),
                     MenuChoice("HTML entities", icon = "\uf1c9", action = tool("entities")), MenuChoice("JWT decoder", icon = "\uf084", action = tool("jwt"))) }),
-                MenuEntry("Crypto", icon = "\uf084", choices = { listOf(MenuChoice("Hashes (MD5 · SHA)", icon = "\uf023", action = tool("hash")), MenuChoice("UUIDs & passwords", icon = "\uf2f6", action = tool("uuid"))) }),
+                MenuEntry("Crypto", icon = "\uf084", choices = { listOf(MenuChoice("Hashes (MD5 · SHA)", icon = "\uf023", action = tool("hash")), MenuChoice("UUIDs", icon = "\uf2f6", action = tool("uuid"))) }),
                 MenuEntry("Data", icon = "\uf1c0", choices = { listOf(MenuChoice("JSON", icon = "\uf1c9", action = tool("json")), MenuChoice("Regex tester", icon = "\uf002", action = tool("regex")),
                     MenuChoice("Text diff", icon = "\uf0ec", action = tool("diff")), MenuChoice("Timestamps", icon = "\uf017", action = tool("time"))) }),
-                MenuEntry("Design", icon = "\uf53f", choices = { listOf(MenuChoice("Colors", icon = "\uf53f", action = tool("color")), MenuChoice("CSS units", icon = "\uf545", action = tool("units")),
+                MenuEntry("Design", icon = "\uf53f", choices = { listOf(MenuChoice("Color Studio", icon = "\uf53f") { start(ColorStudioActivity::class.java) }, MenuChoice("CSS units", icon = "\uf545", action = tool("units")),
                     MenuChoice("Lorem ipsum", icon = "\uf1ea", action = tool("lorem")), MenuChoice("Case converter", icon = "\uf031", action = tool("cases"))) }),
             )),
             MenuCategory("\uf6ff", "Network Tools", listOf(
@@ -860,6 +850,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Traceroute", icon = "\uf4d7") { netTool("trace") },
                 MenuEntry("DNS lookup", icon = "\uf0ac") { netTool("dns") },
                 MenuEntry("HTTP timing", icon = "\uf017") { netTool("http") },
+                MenuEntry("HTTP client", icon = "\uf1d8", hint = "REST · API tester") { start(ToolboxActivity::class.java, "http") },
                 MenuEntry("Port check", icon = "\uf6ff") { netTool("ports") },
                 MenuEntry("Traffic capture", icon = "\uf0ec") { netTool("traffic") },
             )),

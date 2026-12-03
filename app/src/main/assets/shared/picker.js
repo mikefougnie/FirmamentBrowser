@@ -10,7 +10,7 @@
   var tip = document.createElement('div');
   tip.style.cssText = 'position:fixed;z-index:2147483647;left:8px;top:8px;padding:6px 10px;' +
     'font:14px system-ui;background:#123;color:#fff;border-radius:6px;pointer-events:none';
-  tip.textContent = 'Tap an element to send it to the playground (tap twice on the same one to confirm)';
+  tip.textContent = 'Tap an element to send it to the Full Stack Sandbox (tap twice on the same one to confirm)';
   document.documentElement.appendChild(box);
   document.documentElement.appendChild(tip);
 

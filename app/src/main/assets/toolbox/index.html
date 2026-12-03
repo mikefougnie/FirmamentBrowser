@@ -134,12 +134,9 @@ var TOOLS = {
   time: { name: 'Timestamps', html:
     '<h3>Timestamps</h3><input id="ti" class="in" placeholder="Unix seconds / ms, or a date like 2026-12-02 08:00">' +
     '<div class="row"><button class="go" onclick="timeDo()">Convert</button><button onclick="$(\'ti\').value=Math.floor(Date.now()/1000);timeDo()">Now</button></div><div id="to" class="kv"></div>' },
-  color: { name: 'Colors (HEX / RGB / HSL)', html:
-    '<h3>Colors</h3><div class="row"><button class="go" onclick="Fm.openColors()">Open Color Studio: harmonies, contrast, camera</button></div><div class="row"><input id="ci" class="in" value="#3daee9" oninput="colorDo()"><input type="color" id="cp" value="#3daee9" oninput="$(\'ci\').value=this.value;colorDo()" style="width:60px;height:40px"></div>' +
-    '<div id="cs" class="swatch"></div><div id="co" class="kv" style="margin-top:8px"></div>' },
-  uuid: { name: 'UUIDs & passwords', html:
+  uuid: { name: 'UUIDs', html:
     '<h3>Generate</h3><div class="row"><input id="un" class="in" type="number" value="5" style="max-width:80px"><button class="go" onclick="uuidDo()">UUID v4</button>' +
-    '<input id="pl" class="in" type="number" value="20" style="max-width:80px"><button onclick="pwDo()">Passwords</button></div><div id="uo2" class="out"></div>' },
+    '</div><div class="muted">For passwords, use the Password maker below or ⋮ › Passwords (it has a generator too).</div><div id="uo2" class="out"></div>' },
   diff: { name: 'Text diff', html:
     '<h3>Compare two texts</h3><textarea id="da" placeholder="Original"></textarea><textarea id="db" placeholder="Changed"></textarea>' +
     '<div class="row"><button class="go" onclick="diffDo()">Compare</button></div><div id="do" class="diff out"></div>' },
@@ -171,7 +168,7 @@ var TOOLS = {
     '<h3>Placeholder text</h3><div class="row"><input id="ln" class="in" type="number" value="3" style="max-width:80px"><button class="go" onclick="loremDo()">Paragraphs</button><button onclick="copy($(\'lo\').textContent)">Copy</button></div><div id="lo" class="out"></div>' }
 };
 
-function show(id) { main.innerHTML = TOOLS[id].html; localStorage.setItem('fm.tool', id); $('tool').value = id; if (id === 'color') colorDo(); if (id === 'units') unitDo(); if (id === 'adder') adderInit(); }
+function show(id) { main.innerHTML = TOOLS[id].html; localStorage.setItem('fm.tool', id); $('tool').value = id; if (id === 'units') unitDo(); if (id === 'adder') adderInit(); }
 
 // ---------------- Password maker (Letter Adder) ----------------
 var laOffset = 0, laStr = '';
@@ -404,6 +401,7 @@ function loremDo() {
 var sel = $('tool');
 Object.keys(TOOLS).forEach(function (k) { var o = document.createElement('option'); o.value = k; o.textContent = TOOLS[k].name; sel.appendChild(o); });
 var start = location.hash.slice(1);
+if (start === 'color' || localStorage.getItem('fm.tool') === 'color') { localStorage.setItem('fm.tool', 'http'); if (start === 'color') { Fm.openColors(); start = 'http'; } }
 show(TOOLS[start] ? start : TOOLS[localStorage.getItem('fm.tool')] ? localStorage.getItem('fm.tool') : 'http');
 window.onAppBack = function () { return 'close'; };
 </script>

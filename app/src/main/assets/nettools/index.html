@@ -204,6 +204,7 @@
   function toggleMenu(on) { document.body.classList.toggle('menu-open', on); }
   var current = '';
   function showTab(t) {
+    if (t === 'traffic-tabs') { t = 'traffic'; src = 'tabs'; }
     current = t;
     var def = TOOLS.filter(function (x) { return x[0] === t; })[0] || TOOLS[0];
     $('toolIcon').innerHTML = def[1]; $('toolName').textContent = def[2];
