@@ -21,7 +21,17 @@
   body.fake #preview { position: absolute; left: 0; top: 0; transform-origin: 0 0; box-shadow: 0 0 0 1px var(--border); }
   #scrTag { display: none; position: absolute; right: 6px; bottom: 6px; padding: 3px 8px; border-radius: 10px; background: rgba(0,0,0,.6); color: #fff; font: 11px system-ui, sans-serif; z-index: 2; }
   body.fake #scrTag { display: block; }
-  #scrBtn.on { color: var(--accent); }
+  #toolsBtn.on { color: var(--accent); }
+  /* Tools dropdown (Breeze menu) */
+  .ddBg { position: fixed; inset: 0; z-index: 60; }
+  .dd { position: fixed; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 22px rgba(0,0,0,.45); padding: 4px 0; overflow: auto; width: min(300px, calc(100vw - 16px)); }
+  .ddH { padding: 8px 14px 4px; font-size: 11px; font-weight: 600; color: var(--muted); }
+  .ddS { height: 1px; background: var(--line, var(--border)); margin: 4px 0; }
+  .ddI { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; border-radius: 0; padding: 0 14px; height: 40px; text-align: left; color: var(--text); font: 14px system-ui, sans-serif; }
+  .ddI .fa { width: 18px; text-align: center; color: var(--muted); font-size: 14px; }
+  .ddI small { margin-left: auto; color: var(--muted); font-size: 11px; }
+  .ddI:active { background: var(--accent); color: #fff; }
+  .ddI:active .fa, .ddI:active small { color: inherit; }
   @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
   .fa { font-family: FA; font-style: normal; font-weight: 900; font-size: 16px; line-height: 1; }
   /* three-way pill: one track, the chosen option is a filled pill */
@@ -72,7 +82,7 @@
   <div class="seg" id="layoutSeg">
     <span class="thumb"></span><button class="fa" data-l="code" title="Code only" aria-label="Code only">&#xf121;</button><button class="fa on" data-l="split" title="Code and preview (drag the bar to resize)" aria-label="Split"><i style="transform:rotate(90deg)">&#xf0db;</i></button><button class="fa" data-l="view" title="Preview only" aria-label="Preview only">&#xe209;</button>
   </div>
-  <button class="fa" id="scrBtn" onclick="pickScreen()" title="Fake screen: preview at a phone, tablet, laptop or desktop size" aria-label="Fake screen">&#xf390;</button>
+  <button class="fa" id="toolsBtn" onclick="toolsMenu(this)" title="Tools: Color Studio, Site Builder, inspect, server, database…" aria-label="Tools">&#xf552;</button>
   <select id="scrSel" style="position:absolute;opacity:0;pointer-events:none;width:1px;height:1px" onchange="setScreen(this.value)"></select>
   <button class="fa" id="conBtn" onclick="toggleConsole()" title="Console" aria-label="Console">&#xf120;</button>
   <button onclick="Fm.help('playground')" title="Help">?</button>
@@ -175,6 +185,42 @@
 
   // async bridge calls
   var cbs = {}, seq = 0;
+  // ---- Tools menu: the app's design, inspect and server tools, from where you're building ----
+  function toolsMenu(anchor) {
+    var bg = document.createElement('div'); bg.className = 'ddBg';
+    var m = document.createElement('div'); m.className = 'dd'; bg.appendChild(m);
+    function close() { bg.remove(); }
+    function head(t) { var h = document.createElement('div'); h.className = 'ddH'; h.textContent = t; m.appendChild(h); }
+    function item(glyph, label, fn, note) {
+      var b = document.createElement('button'); b.className = 'ddI';
+      var i = document.createElement('span'); i.className = 'fa'; i.textContent = String.fromCharCode(parseInt(glyph, 16)); b.appendChild(i);
+      var t = document.createElement('span'); t.textContent = label; b.appendChild(t);
+      if (note) { var n = document.createElement('small'); n.textContent = note; b.appendChild(n); }
+      b.onclick = function () { close(); fn(); }; m.appendChild(b);
+    }
+    var url = document.getElementById('preview').src;
+    head('Design');
+    item('f53f', 'Color Studio', function () { Fm.openTool('colors'); }, 'palettes · CMYK');
+    item('f390', 'Fake screen…', pickScreen, screenNow === 'off' ? 'off' : screenNow.replace('x', '×'));
+    item('f0e8', 'Site Builder', function () { Fm.openTool('builder'); });
+    head('Inspect');
+    item('f35d', 'Open the preview in a tab', function () {
+      if (mode === 'project') { if (projBase) Fm.openUrlInTab(url || projBase); else Fm.toastMsg('Open a site first'); } else openInTab();
+    }, 'inspect · source');
+    item('f120', 'Console', toggleConsole);
+    head('Server');
+    item('f233', 'Server files', function () { Fm.openTool('sites'); }, '/www · databases');
+    item('f1c0', 'SQL Editor', function () { Fm.openTool('sql'); });
+    item('f6ff', 'Network Tools', function () { Fm.openTool('nettools'); });
+    head('Utilities');
+    item('f7d9', 'Toolbox', function () { Fm.openTool('toolbox'); }, 'encode · hash · data');
+    item('f029', 'Barcode & QR scanner', function () { Fm.openTool('scanner'); });
+    item('f084', 'Passwords', function () { Fm.openTool('passwords'); });
+    bg.onclick = function (e) { if (e.target === bg) close(); };
+    document.body.appendChild(bg);
+    var a = anchor.getBoundingClientRect(), w = m.offsetWidth, room = innerHeight - a.bottom - 8;
+    m.style.left = Math.max(8, Math.min(a.right - w, innerWidth - w - 8)) + 'px'; m.style.top = (a.bottom + 2) + 'px'; m.style.maxHeight = room + 'px';
+  }
   // ---- fake screens: preview a site as it looks on another device ----
   var SCREENS = [
     ['off', 'Fit the preview (no fake screen)'],
@@ -202,7 +248,7 @@
   function pickScreenReset() { document.getElementById('scrSel').value = screenNow; }
   function applyScreen() {
     var f = document.getElementById('preview'), wrap = document.getElementById('previewWrap'), tag = document.getElementById('scrTag');
-    var on = screenNow !== 'off'; document.body.classList.toggle('fake', on); document.getElementById('scrBtn').classList.toggle('on', on);
+    var on = screenNow !== 'off'; document.body.classList.toggle('fake', on); document.getElementById('toolsBtn').classList.toggle('on', on);
     if (!on) { f.style.width = f.style.height = f.style.transform = ''; return; }
     var wh = screenNow.split('x').map(Number), W = wh[0], H = wh[1], box = wrap.getBoundingClientRect();
     if (!box.width || !box.height) return;

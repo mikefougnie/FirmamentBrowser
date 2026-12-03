@@ -417,6 +417,17 @@ class PlaygroundActivity : WebToolActivity() {
         @JavascriptInterface fun siteHostUrl(site: String): String = DevServer.siteHostUrl(site) ?: ""
 
         @JavascriptInterface fun openProjects() = runOnUiThread { startActivity(Intent(this@PlaygroundActivity, ProjectsActivity::class.java)) }
+        /** The Sandbox's Tools menu: open one of the app's tools over it. */
+        @JavascriptInterface fun openTool(name: String) = runOnUiThread {
+            val c: Class<*> = when (name) {
+                "colors" -> ColorStudioActivity::class.java; "scanner" -> ScannerActivity::class.java
+                "builder" -> BuilderActivity::class.java; "toolbox" -> ToolboxActivity::class.java
+                "nettools" -> NetToolsActivity::class.java; "sites" -> ProjectsActivity::class.java
+                "sql" -> SqlEditorActivity::class.java; "passwords" -> PasswordsActivity::class.java
+                else -> return@runOnUiThread
+            }
+            startActivity(Intent(this@PlaygroundActivity, c))
+        }
         /** Open the Sites file browser at /www/<site>/<dir>; a file tapped there opens in the Sandbox. */
         @JavascriptInterface fun browseSite(site: String, dir: String) = runOnUiThread {
             val path = "/www" + (if (site.isNotEmpty()) "/$site" + (if (dir.isNotEmpty()) "/$dir" else "") else "")
