@@ -110,7 +110,11 @@
     var m = $('main'); m.innerHTML = ''; m.scrollTop = 0; t.render(m);
   }
 </script>
+<script src="files.js"></script>
 <script src="css.js"></script>
+<script src="images.js"></script>
+<script src="seo.js"></script>
+<script src="code.js"></script>
 <script>
   TOOLS.forEach(function (t) { $('toolSel').appendChild(el('option', { value: t.id }, t.name)); });
   openTool(location.hash.slice(1) || load('tool', TOOLS[0].id));

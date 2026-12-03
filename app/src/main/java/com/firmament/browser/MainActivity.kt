@@ -981,6 +981,24 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
     }
 
+    /** F menu › New tab in group: each group, or a new one. */
+    private fun groupTabChoices(): List<MenuChoice> {
+        val out = groups.map { (id, g) ->
+            val n = tabs.count { it.group == id }
+            MenuChoice("${g.name} · $n tab" + (if (n == 1) "" else "s"), icon = "\uf111", iconColor = g.color) {
+                val same = tabs.lastOrNull { it.group == id }
+                newTab(home, false, session = same?.session).group = id; renderTabs(); saveTabs()
+            }
+        }.toMutableList()
+        out += MenuChoice("New group…", icon = "\uf067") {
+            textDialog("Group name", "Group $nextGroup", "Name") { n ->
+                val id = "g${nextGroup++}"; groups[id] = TabGroup(n.ifBlank { "Group" }.trim(), GROUP_COLORS[groups.size % GROUP_COLORS.size])
+                newTab(home, false).group = id; renderTabs(); saveTabs()
+            }
+        }
+        return out
+    }
+
     /** A private tab: its own cookie jar, no history, wiped when closed. */
     fun newPrivateTab() { newTab(home, false, session = "p${nextPrivate++}"); notice("Private tab: nothing is kept after you close it") }
 
@@ -1459,7 +1477,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** Headings inside each submenu. Items not listed keep their place under [fallback]. */
     private fun groupEntries(c: MenuCategory): List<MenuEntry> {
         val (groups, fallback) = when (c.title) {
-            "Browse" -> linkedMapOf("Tabs" to listOf("New tab", "New tab · separate login", "New private tab", "Tab overview", "Split screen", "Login session", "History"),
+            "Browse" -> linkedMapOf("Tabs" to listOf("New tab", "New tab in group", "New tab · separate login", "New private tab", "Tab overview", "Split screen", "Login session", "History"),
                 "This page" to listOf("Reader view", "Translate page", "Find in page", "Screenshot", "Share page", "Hard reload (keep login)", "Print", "Save page"),
                 "Library" to listOf("Reading list", "Notes", "Feeds", "Saved sessions"),
                 "Protection" to listOf("Block ads & trackers") + listOfNotNull(pageHost()?.let { "Allow ads on $it" }) + "Site settings",
@@ -1496,6 +1514,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             MenuCategory("\uf0ac", "Browse", listOfNotNull(
                 MenuEntry("New tab", icon = "\uf067", hint = "Ctrl+T") { newTab(home, false) },
                 MenuEntry("New tab · separate login", icon = "\uf21b", hint = "⇧Ctrl+T") { newTab(home, true) },
+                MenuEntry("New tab in group", icon = "\uf247", choices = { groupTabChoices() }),
                 MenuEntry("New private tab", icon = "\uf070", hint = "no history · wiped on close") { newPrivateTab() },
                 MenuEntry("Tab overview", icon = "\uf009", hint = "all tabs as pictures") { showOverview() },
                 MenuEntry("Split screen", icon = "\uf0db", value = { if (splitOther != null) "On" else null }, choices = { splitChoices() }),
