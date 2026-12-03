@@ -370,6 +370,15 @@ object DevServer {
         return if (File(dir, "public/index.php").exists()) File(dir, "public") else dir
     }
 
+    /** The file "/" serves: .htaccess DirectoryIndex (e.g. home.php) first, then index.php/html/htm. Relative to the site, or "". */
+    fun frontPage(name: String): String {
+        val dir = projectDir(name); val root = docRoot(name)
+        val ix = Regex("(?mi)^\\s*DirectoryIndex\\s+(.+)$").find(File(root, ".htaccess").takeIf { it.isFile }?.readText() ?: "")
+            ?.groupValues?.get(1)?.trim()?.split(Regex("\\s+")).orEmpty()
+        return (ix + listOf("index.php", "index.html", "index.htm")).map { File(root, it) }.firstOrNull { it.isFile }
+            ?.relativeTo(dir)?.path?.replace(File.separatorChar, '/') ?: ""
+    }
+
     fun createProject(name: String): File {
         val d = projectDir(name)
         if (!d.exists()) {
@@ -456,16 +465,9 @@ object DevServer {
 
     /** The single top-level folder of a zip (e.g. "website.com"), or null. Reads names only. */
     fun zipTopFolder(input: InputStream): String? {
-        val tops = HashSet<String>(); var nested = true
-        ZipInputStream(input.buffered()).use { z ->
-            var e = z.nextEntry
-            while (e != null) {
-                val n = e.name.trimStart('/')
-                if (!n.startsWith("__MACOSX")) { val i = n.indexOf('/'); if (i < 0) nested = false else tops += n.substring(0, i) }
-                e = z.nextEntry
-            }
-        }
-        return if (nested && tops.size == 1) tops.first() else null
+        val tmp = File(tmpDir, "probe-${System.nanoTime()}"); tmp.mkdirs()
+        return try { extract(input, tmp); tmp.listFiles().orEmpty().filter { it.name != "__MACOSX" }.singleOrNull()?.takeIf { it.isDirectory }?.name }
+        finally { tmp.deleteRecursively() }
     }
 
     /** Create (or update) a MySQL user with full rights on one database. */
@@ -529,32 +531,30 @@ object DevServer {
         return Bundle(name, wanted, sql, tmp)
     }
 
+    /**
+     * Unpack a zip into [into]. Reads it through its central directory (java.util.zip.ZipFile),
+     * because the streaming reader rejects common zips (stored entries with a data
+     * descriptor, as written by many phones and tools) and would stop part-way.
+     */
     private fun extract(input: InputStream, into: File) {
-        val canon = into.canonicalPath + File.separator
-        ZipInputStream(input.buffered()).use { z ->
-            var e = z.nextEntry
-            while (e != null) {
-                val f = File(into, e.name)
-                if (!f.canonicalPath.startsWith(canon)) throw SecurityException("Bad zip entry ${e.name}")
-                if (e.isDirectory) f.mkdirs() else { f.parentFile?.mkdirs(); f.outputStream().use { z.copyTo(it) } }
-                e = z.nextEntry
+        val tmpZip = File(tmpDir.apply { mkdirs() }, "in-${System.nanoTime()}.zip")
+        try {
+            tmpZip.outputStream().use { input.copyTo(it) }
+            val canon = into.canonicalPath + File.separator
+            java.util.zip.ZipFile(tmpZip).use { zf ->
+                for (e in zf.entries()) {
+                    val f = File(into, e.name)
+                    if (!f.canonicalPath.startsWith(canon)) throw SecurityException("Bad zip entry ${e.name}")
+                    if (e.isDirectory) f.mkdirs()
+                    else { f.parentFile?.mkdirs(); zf.getInputStream(e).use { i -> f.outputStream().use { i.copyTo(it) } } }
+                }
             }
-        }
+        } finally { tmpZip.delete() }
     }
 
     private fun unzip(input: InputStream, dest: File, stripTop: Boolean) {
-        // Read entries once; decide on stripping by the first entry's top folder.
         val tmp = File(tmpDir, "unzip-${System.nanoTime()}"); tmp.mkdirs()
-        val canon = tmp.canonicalPath + File.separator
-        ZipInputStream(input.buffered()).use { z ->
-            var e = z.nextEntry
-            while (e != null) {
-                val f = File(tmp, e.name)
-                if (!f.canonicalPath.startsWith(canon)) throw SecurityException("Bad zip entry ${e.name}")
-                if (e.isDirectory) f.mkdirs() else { f.parentFile?.mkdirs(); f.outputStream().use { z.copyTo(it) } }
-                e = z.nextEntry
-            }
-        }
+        extract(input, tmp)
         val top = tmp.listFiles().orEmpty().filter { it.name != "__MACOSX" }
         val src = if (stripTop && top.size == 1 && top[0].isDirectory) top[0] else tmp
         src.copyRecursively(dest, overwrite = true)

@@ -241,6 +241,11 @@ class EditorActivity : WebToolActivity() {
 class PlaygroundActivity : WebToolActivity() {
     override val page = "playground/index.html"
     private val pensDir by lazy { File(filesDir, "pens").apply { mkdirs() } }
+    /** Sites' file browser in "pick" mode: the file tapped there comes back here to edit. */
+    private val browseSite = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+        val site = r.data?.getStringExtra("site") ?: ""; val rel = r.data?.getStringExtra("rel") ?: ""
+        web.evaluateJavascript("window.onSitePick && onSitePick(${JSONObject.quote(site)}, ${JSONObject.quote(rel)})", null)
+    }
 
     override fun bridge(): Any = PlaygroundBridge()
 
@@ -290,14 +295,16 @@ class PlaygroundActivity : WebToolActivity() {
                         val name = nameOf(u)
                         contentResolver.openInputStream(u)?.use { input ->
                             if (name.endsWith(".zip", true)) {
-                                java.util.zip.ZipInputStream(input).use { z ->
-                                    var e = z.nextEntry
-                                    while (e != null) {
-                                        if (!e.isDirectory && textExt.containsMatchIn(e.name) && !e.name.startsWith("__MACOSX"))
-                                            out.put(JSONObject().put("name", e.name).put("text", z.readBytes().toString(Charsets.UTF_8)))
-                                        e = z.nextEntry
+                                // Via the central directory: the streaming reader rejects many real-world zips.
+                                val tmp = java.io.File.createTempFile("pick", ".zip", cacheDir)
+                                try {
+                                    tmp.outputStream().use { input.copyTo(it) }
+                                    java.util.zip.ZipFile(tmp).use { zf ->
+                                        for (e in zf.entries())
+                                            if (!e.isDirectory && textExt.containsMatchIn(e.name) && !e.name.startsWith("__MACOSX"))
+                                                out.put(JSONObject().put("name", e.name).put("text", zf.getInputStream(e).use { it.readBytes() }.toString(Charsets.UTF_8)))
                                     }
-                                }
+                                } finally { tmp.delete() }
                             } else out.put(JSONObject().put("name", name).put("text", input.readBytes().toString(Charsets.UTF_8)))
                         }
                     }
@@ -406,6 +413,13 @@ class PlaygroundActivity : WebToolActivity() {
         @JavascriptInterface fun siteHostUrl(site: String): String = DevServer.siteHostUrl(site) ?: ""
 
         @JavascriptInterface fun openProjects() = runOnUiThread { startActivity(Intent(this@PlaygroundActivity, ProjectsActivity::class.java)) }
+        /** Open the Sites file browser at /www/<site>/<dir>; a file tapped there opens in the Sandbox. */
+        @JavascriptInterface fun browseSite(site: String, dir: String) = runOnUiThread {
+            val path = "/www" + (if (site.isNotEmpty()) "/$site" + (if (dir.isNotEmpty()) "/$dir" else "") else "")
+            browseSite.launch(Intent(this@PlaygroundActivity, ProjectsActivity::class.java).putExtra("topic", "pick=" + android.net.Uri.encode(path, "/")))
+        }
+        /** The file a site's front page comes from (home.php, index.php…), relative to the site. */
+        @JavascriptInterface fun frontPage(site: String): String = runCatching { DevServer.frontPage(site) }.getOrDefault("")
 
         /**
          * The simple-form sample as a playground pen: PHP / CSS / JS / SQL panes, built from

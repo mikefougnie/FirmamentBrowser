@@ -242,7 +242,7 @@
     if (!file || !/./.test(file)) {
       var list = JSON.parse(Fm.wwwList(name, ''));
       var has = function (n) { return list.some(function (f) { return f.name === n; }); };
-      file = has('index.php') ? 'index.php' : has('index.html') ? 'index.html' : '';
+      file = (Fm.frontPage && Fm.frontPage(name)) || (has('index.php') ? 'index.php' : has('index.html') ? 'index.html' : '');
     }
     if (file) { try { openFile(file, true); } catch (e) { } }
     updateCrumb();
@@ -291,7 +291,19 @@
   }
 
   // ---- the /www explorer ----
+  // Files: the Sites browser (Dolphin-style) in pick mode; the file tapped there opens here.
   function openExplorer() {
+    if (Fm.browseSite) return Fm.browseSite(curProject || '', curProject ? curFile.split('/').slice(0, -1).join('/') : '');
+    openOldExplorer();
+  }
+  window.onSitePick = function (site, rel) {
+    var sites = JSON.parse(Fm.wwwList('', '')).filter(function (f) { return f.dir; }).map(function (f) { return f.name; });
+    if (curProject && sites.indexOf(curProject) < 0) { curProject = ''; curFile = ''; projBase = ''; eds.file.set(''); fileDirty = false; markSaved(); updateCrumb(); }
+    if (!site) { if (!curProject && sites.length) loadProjects(); return; }
+    if (site !== curProject) selectProject(site, rel);
+    else if (rel && openFile(rel)) { if (layout === 'view') setLayout('split'); }
+  };
+  function openOldExplorer() {
     if (!exDir.site && curProject) exDir = { site: curProject, rel: curFile.split('/').slice(0, -1).join('/') };
     renderExplorer(); document.getElementById('explorer').classList.add('on');
   }

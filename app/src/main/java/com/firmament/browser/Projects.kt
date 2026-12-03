@@ -488,6 +488,10 @@ open class ProjectsActivity : WebToolActivity() {
             } }
         }
 
+        /** Pick mode (opened from the Sandbox): hand the tapped file back and close. */
+        @JavascriptInterface fun pickFile(site: String, rel: String) = runOnUiThread {
+            setResult(RESULT_OK, Intent().putExtra("site", site).putExtra("rel", rel)); finish()
+        }
         @JavascriptInterface fun log(which: String): String = DevServer.log(which)
         /** For the server file view: free space, the log files, and each database's size and table count. */
         @JavascriptInterface fun serverInfo(): String {
