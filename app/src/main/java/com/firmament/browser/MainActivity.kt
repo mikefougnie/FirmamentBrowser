@@ -934,7 +934,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val dev = devGroups.values.flatten()
         val devCats = devGroups.flatMap { (g, names) -> names.mapNotNull { n -> all.firstOrNull { it.title == n } }.map { c ->
             (if (c.title == "Toolbox") MenuCategory("\uf7d9", c.title, c.entries) else c).inGroup(g) } }
-        val top = mapOf("Browse" to "Browse", "Bookmarks" to "Browse", "Passwords" to "Browse", "Extensions" to "Browse",
+        val top = mapOf("Browse" to "Browse", "Bookmarks" to "Browse", "Passwords" to "Browse", "Extensions" to "App",
                         "Developer" to "Develop", "AI Assistant" to "Develop", "Settings & Help" to "App")
         val out = mutableListOf<MenuCategory>()
         all.forEach { c ->
