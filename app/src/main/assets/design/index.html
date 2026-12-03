@@ -1,0 +1,119 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Design Tools</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<script src="../shared/theme.js"></script>
+<style>
+  @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
+  .fa { font-family: FA; font-style: normal; font-weight: 900; }
+  body { display: flex; flex-direction: column; }
+  body > .bar { min-height: 52px; gap: 8px; }
+  .title { flex: 1; min-width: 0; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .title .fa { color: var(--accent); }
+  #toolSel { max-width: 14em; }
+  #busy { position: fixed; left: 0; right: 0; top: 0; height: 3px; background: var(--accent); display: none; z-index: 9; }
+  main { flex: 1; overflow-y: auto; padding: 10px 10px 60px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+  .card h3 { margin: 2px 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .card h3::after { content: ''; flex: 1; height: 1px; background: repeating-linear-gradient(to right, var(--border) 0 3px, transparent 3px 6px); }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
+  .tabs button { flex: none; border-radius: 999px; padding: 6px 12px; }
+  .tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .ctl { display: grid; grid-template-columns: 7.5em 1fr 3.6em; gap: 8px; align-items: center; margin: 6px 0; font-size: 13px; }
+  .ctl > span:first-child { color: var(--muted); }
+  .ctl output { text-align: right; font: 12px ui-monospace, monospace; }
+  .ctl input[type=range] { width: 100%; }
+  .ctl select, .ctl input[type=text], .ctl input[type=number] { width: 100%; box-sizing: border-box; }
+  input[type=text], input[type=number], input[type=url], textarea, select { background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 8px; font: inherit; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 120px; font: 12px ui-monospace, monospace; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .code { position: relative; background: var(--input); border: 1px solid var(--line); border-radius: 8px; padding: 10px 44px 10px 10px; font: 12px ui-monospace, monospace; white-space: pre-wrap; word-break: break-all; color: var(--text); }
+  .code .cp { position: absolute; right: 6px; top: 6px; width: 32px; height: 32px; padding: 0; }
+  .preview { border-radius: 10px; border: 1px solid var(--line); min-height: 160px; display: flex; align-items: center; justify-content: center; margin-bottom: 10px; overflow: hidden;
+             background-color: var(--panel2); background-image: linear-gradient(45deg, rgba(128,128,128,.12) 25%, transparent 25%, transparent 75%, rgba(128,128,128,.12) 75%), linear-gradient(45deg, rgba(128,128,128,.12) 25%, transparent 25%, transparent 75%, rgba(128,128,128,.12) 75%);
+             background-size: 16px 16px; background-position: 0 0, 8px 8px; }
+  .swatch { width: 34px; height: 30px; padding: 0; border: 1px solid var(--border); border-radius: 6px; }
+  .stop { display: grid; grid-template-columns: 34px 1fr 3em 30px; gap: 6px; align-items: center; margin: 4px 0; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .ok { color: var(--positive, #3fb950); } .bad { color: #e5534b; } .warn { color: #e0a020; }
+  .list > div { padding: 8px 2px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 11px; background: var(--panel2); color: var(--muted); margin-right: 4px; }
+  canvas { touch-action: none; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+</style>
+</head>
+<body>
+<div id="busy"></div>
+<div class="bar">
+  <button onclick="Fm.close()" aria-label="Close">✕</button>
+  <div class="title"><span class="fa">&#xf1fc;</span><span>Design Tools</span></div>
+  <select id="toolSel" onchange="openTool(this.value)"></select>
+  <button onclick="Fm.help('design')" title="Help">?</button>
+</div>
+<main id="main"></main>
+<script>
+  // ---------- shared helpers ----------
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, attrs, kids) {
+    var e = document.createElement(tag);
+    for (var k in attrs || {}) { if (k === 'style' && typeof attrs[k] === 'object') Object.assign(e.style, attrs[k]); else if (k.indexOf('on') === 0) e[k] = attrs[k]; else if (k in e) e[k] = attrs[k]; else e.setAttribute(k, attrs[k]); }
+    [].concat(kids == null ? [] : kids).forEach(function (c) { if (c != null) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return e;
+  }
+  function G(h) { return String.fromCharCode(parseInt(h, 16)); }
+  function card(title, kids) { return el('div', { className: 'card' }, [title ? el('h3', {}, title) : null].concat(kids)); }
+  function codeBox(getText) {
+    var pre = el('div', { className: 'code' }); var t = el('span');
+    var b = el('button', { className: 'cp fa', title: 'Copy', onclick: function () { Fm.copyText(getText(), false); } }, G('f0c5'));
+    pre.appendChild(t); pre.appendChild(b); pre.set = function (s) { t.textContent = s; }; return pre;
+  }
+  function range(label, min, max, val, step, unit, on) {
+    var i = el('input', { type: 'range', min: min, max: max, step: step || 1, value: val }), o = el('output', {}, val + (unit || ''));
+    i.oninput = function () { o.textContent = i.value + (unit || ''); on(+i.value); };
+    return { row: el('div', { className: 'ctl' }, [el('span', {}, label), i, o]), input: i, set: function (v) { i.value = v; o.textContent = v + (unit || ''); } };
+  }
+  function select(label, opts, val, on) {
+    var s = el('select', { onchange: function () { on(s.value); } }); opts.forEach(function (o) { s.appendChild(el('option', { value: o }, o)); }); s.value = val;
+    return { row: el('div', { className: 'ctl' }, [el('span', {}, label), s, el('span')]), input: s };
+  }
+  function hexA(hex, a) { var n = parseInt(hex.slice(1), 16); return a >= 1 ? hex : 'rgba(' + (n >> 16 & 255) + ', ' + (n >> 8 & 255) + ', ' + (n & 255) + ', ' + (+a).toFixed(2) + ')'; }
+  function tabs(names, cur, on) {
+    var t = el('div', { className: 'tabs' });
+    names.forEach(function (n) { t.appendChild(el('button', { className: n[0] === cur ? 'on' : '', onclick: function () { on(n[0]); } }, n[1])); });
+    return t;
+  }
+  var cbs = {}, seq = 0;
+  function call(fn, args, ok, bad) {
+    var id = 'c' + (++seq); cbs[id] = [ok || function () {}, bad];
+    $('busy').style.display = 'block';
+    Fm[fn].apply(Fm, args.concat([id]));
+  }
+  window.fmDone = function (id, r) {
+    var c = cbs[id]; delete cbs[id];
+    if (!Object.keys(cbs).length) $('busy').style.display = 'none';
+    if (!c) return;
+    if (!r.ok) { if (c[1]) c[1](r.error); else if (r.error !== 'Cancelled') alert(r.error); return; }
+    c[0](r.value);
+  };
+  function save(k, v) { try { localStorage.setItem('fm.design.' + k, JSON.stringify(v)); } catch (e) {} }
+  function load(k, d) { try { var v = JSON.parse(localStorage.getItem('fm.design.' + k)); return v == null ? d : v; } catch (e) { return d; } }
+
+  // ---------- tool registry ----------
+  var TOOLS = [];
+  function tool(id, name, render) { TOOLS.push({ id: id, name: name, render: render }); }
+  function openTool(id) {
+    var t = TOOLS.filter(function (x) { return x.id === id; })[0] || TOOLS[0];
+    $('toolSel').value = t.id; save('tool', t.id);
+    var m = $('main'); m.innerHTML = ''; m.scrollTop = 0; t.render(m);
+  }
+</script>
+<script src="css.js"></script>
+<script>
+  TOOLS.forEach(function (t) { $('toolSel').appendChild(el('option', { value: t.id }, t.name)); });
+  openTool(location.hash.slice(1) || load('tool', TOOLS[0].id));
+</script>
+</body>
+</html>

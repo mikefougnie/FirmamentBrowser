@@ -960,7 +960,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 "Options" to listOf("Offer to save passwords")) to null
             "Display" -> linkedMapOf("Engine" to listOf("Rendering engine", "Browser identity"),
                 "Screen" to listOf("Fake screen", "View mode", "Frame", "Precise mode"), "Page" to listOf("Text size", "Force dark pages")) to null
-            "Build Website" -> linkedMapOf("Build" to listOf("Full Stack Sandbox", "Site Builder"), "Blank pages" to listOf("Blank page · code editor", "Scratchpad")) to null
+            "Build Website" -> linkedMapOf("Build" to listOf("Full Stack Sandbox", "Site Builder", "Design tools"), "Blank pages" to listOf("Blank page · code editor", "Scratchpad")) to null
             "Local Server" -> linkedMapOf("Sites" to listOf("Sites", "New site from template"), "Server" to listOf("Server", "Server logs")) to "Server"
             "Network Tools" -> linkedMapOf("This network" to listOf("Identify network", "Speed test"),
                 "Reach a host" to listOf("Ping", "Traceroute", "DNS lookup", "Port check"),
@@ -1089,6 +1089,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Network panel", icon = "\uf0ec", hint = "requests · headers · bodies") { netTool("traffic-tabs") },
             )),
             MenuCategory("\uf121", "Build Website", listOf(
+                MenuEntry("Design tools", icon = "\uf1fc", hint = "CSS generators") { start(DesignActivity::class.java) },
                 MenuEntry("Full Stack Sandbox", icon = "\uf0e8", hint = "HTML·PHP·SQL") { openPlayground(null) },
                 MenuEntry("Site Builder", icon = "\uf5fd", hint = "blocks → sandbox") { start(BuilderActivity::class.java) },
                 MenuEntry("Blank page · code editor", icon = "\uf044", hint = "paste & preview") { openBlankEditor() },

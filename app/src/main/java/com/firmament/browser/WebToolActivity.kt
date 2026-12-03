@@ -60,6 +60,10 @@ abstract class WebToolActivity : AppCompatActivity() {
     private var manyCb: ((List<Uri>) -> Unit)? = null
     private var treeCb: ((Uri?) -> Unit)? = null
     private val manyLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { manyCb?.invoke(it); manyCb = null }
+    private var saveCb: ((Uri?) -> Unit)? = null
+    private val saveLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { val f = saveCb; saveCb = null; f?.invoke(it) }
+    /** Ask where to save [name]; [cb] gets the chosen file (null = cancelled). */
+    protected fun saveAs(name: String, cb: (Uri?) -> Unit) { saveCb = cb; saveLauncher.launch(name) }
     private val treeLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeCb?.invoke(it); treeCb = null }
     protected fun pickMany(mimes: Array<String> = arrayOf("*/*"), cb: (List<Uri>) -> Unit) { manyCb = cb; manyLauncher.launch(mimes) }
     protected fun pickTree(cb: (Uri?) -> Unit) { treeCb = cb; treeLauncher.launch(null) }
@@ -424,7 +428,7 @@ class PlaygroundActivity : WebToolActivity() {
                 "colors" -> ColorStudioActivity::class.java; "scanner" -> ScannerActivity::class.java
                 "builder" -> BuilderActivity::class.java; "toolbox" -> ToolboxActivity::class.java
                 "nettools" -> NetToolsActivity::class.java; "sites" -> ProjectsActivity::class.java
-                "sql" -> SqlEditorActivity::class.java; "passwords" -> PasswordsActivity::class.java
+                "sql" -> SqlEditorActivity::class.java; "passwords" -> PasswordsActivity::class.java; "design" -> DesignActivity::class.java
                 else -> return@runOnUiThread
             }
             startActivity(Intent(this@PlaygroundActivity, c))

@@ -205,6 +205,7 @@
     item('f53f', 'Color Studio', function () { Fm.openTool('colors'); }, 'palettes · CMYK');
     item('f390', 'Fake screen…', pickScreen, screenNow === 'off' ? 'off' : screenNow.replace('x', '×'));
     item('f0e8', 'Site Builder', function () { Fm.openTool('builder'); });
+    item('f1fc', 'CSS generators', function () { Fm.openTool('design'); }, 'gradient · shadow · grid');
     head('Inspect');
     item('f35d', 'Preview in a tab', function () {
       if (mode === 'project') { if (projBase) Fm.openUrlInTab(url || projBase); else Fm.toastMsg('Open a site first'); } else openInTab();
