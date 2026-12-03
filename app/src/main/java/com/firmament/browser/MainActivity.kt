@@ -209,9 +209,10 @@ class MainActivity : AppCompatActivity(), TabHost {
         bar.addView(smallButton("\uf0e8") { openPlayground(null) }.apply {
             typeface = Fa.font(this@MainActivity); textSize = 15f; setTextColor(pal.accent); contentDescription = "Full Stack Sandbox"
         })
-        // Menu button: the Firmament "F" with its orbit, like the app icon.
+        // Menu button: the Firmament "F" logo.
         menuBtn = android.widget.ImageView(this).apply {
-            setImageDrawable(FLogoDrawable(p.text, p.accent)); setPadding(dp(8), dp(9), dp(10), dp(9))
+            setImageResource(R.drawable.menu_logo); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(6), dp(7), dp(8), dp(7))
             contentDescription = "Menu"; setOnClickListener { if (tabs.isNotEmpty()) DropdownMenu.show(this@MainActivity, menuBtn, menu()) }
             layoutParams = LinearLayout.LayoutParams(dp(46), MATCH_PARENT)
         }
