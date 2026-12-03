@@ -185,16 +185,14 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         /** Ad & tracker blocker on: Firefox's Enhanced Tracking Protection, Strict. Off: Standard. */
         fun applyBlocking(ctx: Context) {
             val r = rt ?: return
-            runCatching {
+            runCatching<Unit> {
                 val cb = r.settings.contentBlocking
                 if (Blocker.enabled(ctx)) {
                     cb.setEnhancedTrackingProtectionLevel(org.mozilla.geckoview.ContentBlocking.EtpLevel.STRICT)
                     cb.setAntiTracking(org.mozilla.geckoview.ContentBlocking.AntiTracking.STRICT)
-                    cb.setStrictSocialTracking(true)
                 } else {
                     cb.setEnhancedTrackingProtectionLevel(org.mozilla.geckoview.ContentBlocking.EtpLevel.DEFAULT)
                     cb.setAntiTracking(org.mozilla.geckoview.ContentBlocking.AntiTracking.DEFAULT)
-                    cb.setStrictSocialTracking(false)
                 }
             }
         }
