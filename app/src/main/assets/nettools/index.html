@@ -16,6 +16,7 @@
   #toolBtn .fa { color: var(--accent); font-size: 18px; width: 22px; text-align: center; }
   #toolBtn .name { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #toolBtn .chev { color: var(--muted); font-size: 12px; transition: transform .15s; }
+  #toolBtn .more { color: var(--muted); font-size: 13px; margin-right: -4px; }
   body.menu-open #toolBtn .chev { transform: rotate(180deg); }
   #toolMenu { position: fixed; left: 0; right: 0; top: 52px; bottom: 0; z-index: 6; display: none; background: rgba(0,0,0,.45); }
   body.menu-open #toolMenu { display: block; }
@@ -70,7 +71,7 @@
 <body>
 <div class="bar">
   <button onclick="Fm.close()" aria-label="Close">✕</button>
-  <button id="toolBtn" onclick="toggleMenu()" aria-haspopup="true"><span class="fa" id="toolIcon">&#xf1eb;</span><span class="name" id="toolName">Network</span><span class="fa chev">&#xf078;</span></button>
+  <button id="toolBtn" onclick="toggleMenu()" aria-haspopup="true"><span class="fa" id="toolIcon">&#xf1eb;</span><span class="name" id="toolName">Network</span><span class="more">More</span><span class="fa chev">&#xf078;</span></button>
   <button onclick="Fm.help('nettools')" title="Help" aria-label="Help">?</button>
 </div>
 <div id="toolMenu" onclick="if(event.target===this)toggleMenu(false)"><div class="grid" id="toolGrid"></div></div>
@@ -455,7 +456,8 @@
     return 'close';
   };
   window.showTab = showTab;
-  var first = Fm.initialTab ? Fm.initialTab() : ''; if (!first) try { first = localStorage.getItem('fm.nt.tab') || 'info'; } catch (e) { first = 'info'; }
+  // Opening Network Tools always starts on Network (unless a menu item asked for a particular tool).
+  var first = (Fm.initialTab ? Fm.initialTab() : '') || 'info';
   showTab(first);
 </script>
 </body>
