@@ -21,7 +21,6 @@ class BuilderActivity : WebToolActivity() {
 
     inner class BuilderBridge : BaseBridge() {
         @JavascriptInterface fun phpAvailable(): Boolean = DevServer.available
-        @JavascriptInterface fun openColors() = runOnUiThread { startActivity(Intent(this@BuilderActivity, ColorStudioActivity::class.java)) }
 
         /** The page wrote the sandbox state to localStorage; just open the sandbox. */
         @JavascriptInterface fun openSandbox() = runOnUiThread {

@@ -486,10 +486,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val masked = "•".repeat(pass.length.coerceIn(6, 14))
         android.app.AlertDialog.Builder(this)
             .setTitle(if (update) "Update password for $host?" else "Save password for $host?")
-            .setMessage((if (user.isNotEmpty()) "User: $user
-" else "") + "Password: $masked
-
-Stored encrypted on this phone only.")
+            .setMessage((if (user.isNotEmpty()) "User: $user\n" else "") + "Password: $masked\n\nStored encrypted on this phone only.")
             .setPositiveButton(if (update) "Update" else "Save") { _, _ ->
                 runCatching { Passwords.save(origin, user, pass) }.onSuccess { notice(if (update) "Password updated" else "Password saved") }
                     .onFailure { notice("Couldn't save: ${it.message}", true) }
