@@ -244,7 +244,7 @@ object ListPopup {
                 list.addView(LinearLayout(a).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(10), dp(22), dp(3))
                     addView(TextView(a).apply { text = it.label; textSize = 11.5f; setTextColor(pal.muted); typeface = Typeface.DEFAULT_BOLD; maxLines = 1; ellipsize = TextUtils.TruncateAt.END },
-                        LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { width = WRAP_CONTENT })
+                        LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                     addView(View(a).apply {
                         setLayerType(View.LAYER_TYPE_SOFTWARE, null)
                         background = GradientDrawable().apply { shape = GradientDrawable.LINE; setStroke(dp(1), pal.border, dp(3).toFloat(), dp(3).toFloat()) }
