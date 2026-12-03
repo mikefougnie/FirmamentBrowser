@@ -329,9 +329,10 @@ class MainActivity : AppCompatActivity(), TabHost {
         "print" to ToolItem("\uf02f", "Print") { tab()?.print() },
     ) }
     private val ADDR = "@"
+    private val DEFAULT_TOOLBAR = "back,forward,@,sandbox"
     /** Shown buttons and where the address bar sits among them ("@"); older saves had none, so all go right. */
     private fun toolbarLayout(): List<String> {
-        val raw = (getSharedPreferences("prefs", MODE_PRIVATE).getString("toolbar", "sandbox") ?: "sandbox").split(',').filter { it in TOOLBAR || it == ADDR }.distinct()
+        val raw = (getSharedPreferences("prefs", MODE_PRIVATE).getString("toolbar", DEFAULT_TOOLBAR) ?: DEFAULT_TOOLBAR).split(',').filter { it in TOOLBAR || it == ADDR }.distinct()
         return if (ADDR in raw) raw else listOf(ADDR) + raw
     }
     private fun toolbarIds(): List<String> = toolbarLayout().filter { it != ADDR }
