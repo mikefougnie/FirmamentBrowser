@@ -203,18 +203,23 @@ object Extensions {
     var m = /^(\*|https?|file|ftp):\/\/(\*|\*\.[^\/*]+|[^\/*]*)(\/.*)?${'$'}/.exec(p); if (!m) return null;
     var sch = m[1] === '*' ? 'https?' : m[1], host = m[2], path = m[3] || '/*';
     host = host === '*' ? '[^/]*' : host.indexOf('*.') === 0 ? '(?:[^/]*\\.)?' + esc(host.slice(2)) : esc(host);
-    return new RegExp('^' + sch + ':\\/\\/' + host + (m[1] === 'file' ? '' : '(?::\\d+)?') + esc(path).replace(/\\\*/g, '.*') + '${'$'}');
+    return new RegExp('^' + sch + ':\\/\\/' + host + (m[1] === 'file' ? '' : '(?::\\d+)?') + esc(path).replace(/\*/g, '.*') + '${'$'}');
   }
   function glob(g) {                                  // @include glob (or /regex/) → RegExp
     if (g.length > 1 && g[0] === '/' && g[g.length - 1] === '/') { try { return new RegExp(g.slice(1, -1)); } catch (e) { return null; } }
     if (g === '*') return /^/;
-    return new RegExp('^' + esc(g).replace(/\\\*/g, '.*').replace(/\\\.tld\b/g, '\\.[a-z.]+') + '${'$'}');
+    return new RegExp('^' + esc(g).replace(/\*/g, '.*').replace(/\\\.tld\b/g, '\\.[a-z.]+') + '${'$'}');
   }
   function any(list, f) { for (var i = 0; i < (list || []).length; i++) { var r = f(list[i]); if (r && r.test(href)) return true; } return false; }
   var ok = any(I.matches, pat) || any(I.includes, glob);
   if (!ok || any(I.excludeMatches, pat) || any(I.excludes, glob)) return;
   var P = 'fmx:' + I.id + ':';
-  function addStyle(c) { var s = document.createElement('style'); s.textContent = c; (document.head || document.documentElement).appendChild(s); return s; }
+  function addStyle(c) {
+    var s = document.createElement('style'); s.textContent = c;
+    var put = function () { var p = document.head || document.documentElement; if (p) { p.appendChild(s); return true; } return false; };
+    if (!put()) { var mo = new MutationObserver(function () { if (put()) mo.disconnect(); }); mo.observe(document, { childList: true, subtree: true }); }
+    return s;
+  }
   function getV(k, d) { try { var v = localStorage.getItem(P + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
   function setV(k, v) { try { localStorage.setItem(P + k, JSON.stringify(v)); } catch (e) {} }
   function delV(k) { try { localStorage.removeItem(P + k); } catch (e) {} }
@@ -246,7 +251,7 @@ object Extensions {
     storage: { local: store, sync: store, onChanged: { addListener: function () {} } },
     i18n: { getMessage: function (k) { return (I.messages || {})[String(k).toLowerCase()] || ''; }, getUILanguage: function () { return navigator.language; } } };
   function run() {
-    if (CSS) addStyle(CSS);
+    try { if (CSS) addStyle(CSS); } catch (e) { console.error('[Firmament extension: ' + I.name + '] CSS', e); }
     try {
       (function (unsafeWindow, GM, GM_info, GM_addStyle, GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_xmlhttpRequest, GM_openInTab, GM_setClipboard, GM_registerMenuCommand, GM_notification, chrome, browser) {
 ${code}
