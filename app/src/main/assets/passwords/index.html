@@ -1,0 +1,140 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Passwords</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<script src="../shared/theme.js"></script>
+<style>
+  @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
+  .fa { font-family: FA; font-style: normal; font-weight: 900; }
+  body { display: flex; flex-direction: column; }
+  body > .bar { min-height: 52px; gap: 8px; }
+  .title { flex: 1; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .title .fa { color: var(--accent); }
+  #searchRow { padding: 8px 10px 4px; flex: none; }
+  #q { width: 100%; box-sizing: border-box; padding: 9px 10px; background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+  main { flex: 1; overflow-y: auto; padding: 4px 8px 90px; }
+  .group { margin: 10px 4px 4px; font-size: 12px; color: var(--muted); }
+  .item { display: flex; align-items: center; gap: 12px; padding: 10px 6px; border-bottom: 1px solid var(--line); }
+  .item .ic { width: 34px; height: 34px; border-radius: 50%; background: var(--panel2); display: flex; align-items: center; justify-content: center; color: var(--accent); font-weight: 700; flex: none; text-transform: uppercase; }
+  .item .txt { flex: 1; min-width: 0; }
+  .item .t { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .s { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .empty { color: var(--muted); padding: 30px 12px; text-align: center; line-height: 1.5; }
+  #fab { position: fixed; right: 16px; bottom: 18px; display: flex; gap: 8px; }
+  #fab button { border-radius: 999px; padding: 12px 16px; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+  .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; z-index: 5; }
+  .sheet.on { display: flex; align-items: flex-end; }
+  .sheet > div { background: var(--panel); width: 100%; max-height: 86vh; overflow: auto; padding: 10px 12px 16px; border-radius: 12px 12px 0 0; box-sizing: border-box; }
+  .sheet h3 { margin: 4px 2px 10px; font-size: 16px; overflow-wrap: anywhere; display: flex; align-items: center; gap: 10px; }
+  label.f { display: block; font-size: 12px; color: var(--muted); margin: 10px 2px 4px; }
+  .fld { display: flex; gap: 6px; align-items: center; }
+  .fld input, .sheet textarea { flex: 1; min-width: 0; width: 100%; box-sizing: border-box; padding: 9px 10px; background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+  .fld input.pw { font-family: ui-monospace, monospace; letter-spacing: .06em; }
+  .fld button { flex: none; }
+  .btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+  .opt { display: flex; gap: 14px; align-items: center; padding: 12px 6px; border-bottom: 1px solid var(--line); }
+  .opt .fa { width: 20px; text-align: center; color: var(--accent); }
+  .meter { height: 6px; border-radius: 3px; background: var(--input); margin-top: 6px; overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; transition: width .2s; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .danger { color: var(--negative); }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button onclick="Fm.close()" aria-label="Close">✕</button>
+  <div class="title"><span class="fa">&#xf084;</span>Passwords</div>
+  <button class="fa" onclick="menu()" aria-label="More">&#xf142;</button>
+</div>
+<div id="searchRow"><input id="q" type="search" placeholder="Search sites and user names" oninput="render()"></div>
+<main id="list"></main>
+<div id="fab">
+  <button onclick="Fm.maker()"><span class="fa">&#xf0d0;</span> Maker</button>
+  <button class="go" onclick="edit(null)"><span class="fa">&#xf067;</span> Add</button>
+</div>
+<div class="sheet" id="sheet" onclick="if(event.target===this)closeSheet()"><div id="sb"></div></div>
+
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  var all = [], cur = null;
+  function render() {
+    all = JSON.parse(Fm.list());
+    var q = $('q').value.toLowerCase().trim();
+    var list = all.filter(function (l) { return !q || (l.host + ' ' + l.user + ' ' + l.note).toLowerCase().indexOf(q) >= 0; });
+    if (!all.length) { $('list').innerHTML = '<div class="empty"><span class="fa" style="font-size:34px;color:var(--accent)">&#xf084;</span><br><br>No saved passwords yet.<br>When you sign in to a site in a Blink tab, Firmament offers to save it. You can also add one here, or import from Chrome, Firefox or a password manager (⋮).</div>'; return; }
+    var h = '', last = '';
+    list.forEach(function (l) {
+      var letter = l.host.replace(/^www\./, '')[0] || '?';
+      if (letter.toUpperCase() !== last) { last = letter.toUpperCase(); h += '<div class="group">' + esc(last) + '</div>'; }
+      h += '<div class="item" onclick="show(' + l.id + ')"><div class="ic">' + esc(letter) + '</div><div class="txt"><div class="t">' + esc(l.host) + '</div><div class="s">' + esc(l.user || '(no user name)') + '</div></div><span class="fa muted">&#xf054;</span></div>';
+    });
+    $('list').innerHTML = h || '<div class="empty">Nothing matches.</div>';
+  }
+  function sheet(h) { $('sb').innerHTML = h; $('sheet').classList.add('on'); }
+  function closeSheet() { $('sheet').classList.remove('on'); cur = null; }
+  function find(id) { return all.filter(function (l) { return l.id === id; })[0]; }
+
+  function show(id) {
+    var l = find(id); cur = l;
+    sheet('<h3><span class="fa" style="color:var(--accent)">&#xf0ac;</span>' + esc(l.host) + '</h3>' +
+      '<label class="f">User name</label><div class="fld"><input value="' + esc(l.user) + '" readonly><button class="fa" onclick="Fm.copyUser(' + id + ')" aria-label="Copy user name">&#xf0c5;</button></div>' +
+      '<label class="f">Password</label><div class="fld"><input class="pw" id="pv" value="' + '•'.repeat(Math.min(l.len, 16)) + '" readonly><button class="fa" id="eye" onclick="Fm.reveal(' + id + ')" aria-label="Show">&#xf06e;</button><button class="fa" onclick="Fm.copy(' + id + ')" aria-label="Copy password">&#xf0c5;</button></div>' +
+      (l.note ? '<label class="f">Note</label><div class="muted" style="font-size:14px;color:var(--text)">' + esc(l.note) + '</div>' : '') +
+      '<div class="muted" style="margin-top:10px">' + esc(l.origin) + ' · updated ' + new Date(l.updated).toLocaleDateString() + (l.used ? ' · last filled ' + new Date(l.used).toLocaleDateString() : '') + '</div>' +
+      '<div class="btns"><button onclick="Fm.open(\'' + esc(l.origin) + '\')"><span class="fa">&#xf35d;</span> Open site</button><button onclick="edit(' + id + ')"><span class="fa">&#xf044;</span> Edit</button><button class="danger" onclick="del(' + id + ')"><span class="fa">&#xf2ed;</span></button></div>');
+  }
+  window.revealed = function (id, p) {
+    if ($('pv') && cur && cur.id === id) { $('pv').value = p; $('eye').innerHTML = '&#xf070;'; $('eye').onclick = function () { show(id); }; }
+    if ($('ep') && $('ep').dataset.id == id) { $('ep').value = p; strength(); }
+  };
+  window.unlockFailed = function () { Fm.toastMsg('Not unlocked'); };
+
+  function edit(id) {
+    var l = id ? find(id) : { origin: '', user: '', note: '' };
+    var site = l.origin || (function () { try { var u = Fm.browserUrl(); return /^https?:/.test(u) ? u.replace(/^(https?:\/\/[^/]+).*/, '$1') : ''; } catch (e) { return ''; } })();
+    sheet('<h3>' + (id ? 'Edit login' : 'Add login') + '</h3>' +
+      '<label class="f">Site</label><div class="fld"><input id="es" value="' + esc(site) + '" placeholder="example.com" autocapitalize="off"></div>' +
+      '<label class="f">User name</label><div class="fld"><input id="eu" value="' + esc(l.user) + '" autocapitalize="off" autocomplete="off"></div>' +
+      '<label class="f">Password' + (id ? ' (leave as is to keep it)' : '') + '</label><div class="fld"><input class="pw" id="ep" data-id="' + (id || 0) + '" type="text" autocapitalize="off" autocomplete="off" spellcheck="false" oninput="strength()" placeholder="' + (id ? 'unchanged' : '') + '">' +
+      (id ? '<button class="fa" onclick="Fm.reveal(' + id + ')" aria-label="Show current">&#xf06e;</button>' : '') +
+      '<button class="fa" onclick="$(\'ep\').value=Fm.generate(18);strength()" aria-label="Generate">&#xf074;</button></div>' +
+      '<div class="meter"><i id="meter"></i></div><div class="muted" id="mtext"></div>' +
+      '<label class="f">Note</label><textarea id="en" rows="2">' + esc(l.note) + '</textarea>' +
+      '<div class="btns"><button onclick="' + (id ? 'show(' + id + ')' : 'closeSheet()') + '">Cancel</button><button class="go" onclick="saveEdit(' + (id || 0) + ')">Save</button></div>');
+  }
+  function strength() {
+    var p = $('ep').value, s = 0;
+    if (p.length >= 8) s++; if (p.length >= 12) s++; if (p.length >= 16) s++;
+    if (/[a-z]/.test(p) && /[A-Z]/.test(p)) s++; if (/\d/.test(p)) s++; if (/[^A-Za-z0-9]/.test(p)) s++;
+    var pct = Math.min(100, s / 6 * 100), col = s <= 2 ? 'var(--negative)' : s <= 4 ? 'var(--neutral)' : 'var(--positive)';
+    $('meter').style.width = (p ? pct : 0) + '%'; $('meter').style.background = col;
+    $('mtext').textContent = !p ? '' : s <= 2 ? 'Weak' : s <= 4 ? 'Fair' : 'Strong';
+  }
+  function saveEdit(id) {
+    var p = $('ep').value;
+    if (!id && !p) return alert('Enter a password (or tap the shuffle button to make one)');
+    var r = Fm.save(id, $('es').value, $('eu').value, p, $('en').value);
+    if (r !== 'ok') return alert(r);
+    closeSheet(); render(); Fm.toastMsg('Saved');
+  }
+  function del(id) { var l = find(id); if (!confirm('Delete the saved login for ' + l.host + (l.user ? ' (' + l.user + ')' : '') + '?')) return; Fm.delete(id); closeSheet(); render(); }
+  function menu() {
+    var nv = JSON.parse(Fm.never());
+    sheet('<h3>Passwords</h3>' +
+      '<div class="opt" onclick="closeSheet();Fm.openFile(\'csvPicked\')"><span class="fa">&#xf56f;</span><span>Import passwords (CSV)</span></div>' +
+      '<div class="opt" onclick="closeSheet();Fm.exportCsv()"><span class="fa">&#xf56e;</span><span>Export passwords (CSV)</span></div>' +
+      '<div class="opt" onclick="closeSheet();Fm.maker()"><span class="fa">&#xf0d0;</span><span>Password maker (Letter Adder)</span></div>' +
+      (nv.length ? '<label class="f">Never offered for</label>' + nv.map(function (o) { return '<div class="opt"><span class="fa">&#xf05e;</span><span style="flex:1">' + esc(o) + '</span><button onclick="Fm.unNever(\'' + esc(o) + '\');menu()">Allow</button></div>'; }).join('') : '') +
+      '<div class="muted" style="padding:10px 4px;line-height:1.5">Import reads the CSV that Chrome, Edge, Firefox, Bitwarden and 1Password export. Export writes a Chrome-style CSV, which is <b>not encrypted</b>: keep it somewhere safe and delete it after use. Passwords are stored encrypted with a key in the phone\'s secure hardware.</div>');
+  }
+  window.csvPicked = function () { var n = Fm.importPicked(); if (n < 0) alert("Couldn't read that file"); else { Fm.toastMsg(n ? 'Imported ' + n + ' logins' : 'No new logins in that file (it needs url, username and password columns)'); render(); } };
+  window.onAppBack = function () { if ($('sheet').classList.contains('on')) { closeSheet(); return 'stay'; } if ($('q').value) { $('q').value = ''; render(); return 'stay'; } return 'close'; };
+  window.addEventListener('focus', render);
+  render();
+</script>
+</body>
+</html>

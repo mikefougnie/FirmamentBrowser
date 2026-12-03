@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Color Studio: sample colours with the camera (asked only when you open the sampler) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- Claude connector: stays connected to the relay while you chat in the Claude app -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -64,6 +67,17 @@
         <activity android:name=".HelpActivity" android:label="Help"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize" />
         <activity android:name=".ToolboxActivity" android:label="Toolbox"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".PasswordsActivity" android:label="Passwords"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ColorStudioActivity" android:label="Color Studio"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ScannerActivity" android:label="Scanner"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize" />
+        <activity android:name=".BuilderActivity" android:label="Site Builder"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".BookmarksActivity" android:label="Bookmarks"

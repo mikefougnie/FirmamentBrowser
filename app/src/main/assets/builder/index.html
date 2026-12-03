@@ -1,0 +1,412 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Site Builder</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<script src="../shared/theme.js"></script>
+<style>
+  @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
+  .fa { font-family: FA; font-style: normal; font-weight: 900; }
+  body { display: flex; flex-direction: column; }
+  body > .bar { min-height: 52px; gap: 8px; }
+  .title { flex: 1; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .title .fa { color: var(--accent); }
+  .seg { display: flex; position: relative; padding: 3px; border-radius: 999px; background: var(--input); border: 1px solid var(--border); margin: 8px auto 4px; width: max-content; flex: none; }
+  .seg button { border: 0; background: transparent; border-radius: 999px; padding: 7px 14px; color: var(--muted); display: flex; gap: 7px; align-items: center; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  main { flex: 1; overflow-y: auto; padding: 8px 10px 90px; }
+  #pPreview { position: relative; flex: 1; display: none; background: #fff; }
+  #pPreview iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  body.preview main { display: none; } body.preview #pPreview { display: block; } body.preview #fab { display: none; }
+  .blk { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin-bottom: 8px; }
+  .blk .ic { width: 36px; height: 36px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 18%, var(--input)); color: var(--accent); display: flex; align-items: center; justify-content: center; flex: none; }
+  .blk .tx { flex: 1; min-width: 0; } .blk .tx b { display: block; font-size: 14px; } .blk .tx small { color: var(--muted); font-size: 12px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .blk button { flex: none; padding: 6px 8px; background: transparent; border-color: transparent; color: var(--muted); }
+  #fab { position: fixed; right: 16px; bottom: 18px; display: flex; gap: 8px; }
+  #fab button { border-radius: 999px; padding: 12px 16px; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .card h3 { margin: 0 0 8px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .colors { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+  .colors label { display: flex; align-items: center; gap: 8px; font-size: 13px; background: var(--input); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
+  .colors input[type=color] { width: 34px; height: 28px; border: 0; background: none; padding: 0; flex: none; }
+  .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; z-index: 5; }
+  .sheet.on { display: flex; align-items: flex-end; }
+  .sheet > div { background: var(--panel); width: 100%; max-height: 88vh; overflow: auto; padding: 10px 12px 16px; border-radius: 12px 12px 0 0; box-sizing: border-box; }
+  .sheet h3 { margin: 4px 2px 10px; font-size: 16px; }
+  label.f { display: block; font-size: 12px; color: var(--muted); margin: 10px 2px 4px; }
+  .in, .sheet textarea, .sheet select { width: 100%; box-sizing: border-box; padding: 9px 10px; background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+  .sheet textarea { min-height: 90px; resize: vertical; }
+  .hint { font-size: 11px; color: var(--muted); margin: 3px 2px 0; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+  .type { display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 10px; border-radius: 10px; background: var(--input); border: 1px solid var(--border); color: var(--text); white-space: normal; }
+  .type .fa { color: var(--accent); font-size: 17px; width: 20px; text-align: center; margin-top: 1px; }
+  .type b { display: block; font-size: 14px; } .type small { color: var(--muted); font-size: 11px; }
+  .btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+  .opt { display: flex; gap: 14px; align-items: center; padding: 12px 6px; border-bottom: 1px solid var(--line); }
+  .opt .fa { width: 20px; text-align: center; color: var(--accent); }
+  .opt small { display: block; color: var(--muted); font-size: 12px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button onclick="Fm.close()" aria-label="Close">✕</button>
+  <div class="title"><span class="fa">&#xf0e8;</span><span id="siteName">Site Builder</span></div>
+  <button class="fa" onclick="exportMenu()" aria-label="Export" title="Send to Full Stack Sandbox">&#xf1d8;</button>
+  <button class="fa" onclick="moreMenu()" aria-label="More">&#xf142;</button>
+</div>
+<div class="seg" id="seg"><button data-v="blocks" class="on"><span class="fa">&#xf5fd;</span>Blocks</button><button data-v="style"><span class="fa">&#xf53f;</span>Style</button><button data-v="preview"><span class="fa">&#xf06e;</span>Preview</button></div>
+<main id="pBlocks"></main>
+<div id="pPreview"><iframe id="frame" sandbox="allow-scripts allow-forms allow-same-origin"></iframe></div>
+<div id="fab"><button class="go" onclick="addMenu()"><span class="fa">&#xf067;</span> Add block</button></div>
+<div class="sheet" id="sheet" onclick="if(event.target===this)closeSheet()"><div id="sb"></div></div>
+
+<script>
+var $ = function (id) { return document.getElementById(id); };
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'section'; }
+
+// ---------------- block types ----------------
+var TYPES = {
+  nav:      { icon: '&#xf0c9;', name: 'Navigation', desc: 'Site name and menu links', fields: [['brand', 'Site name'], ['links', 'Menu links', 'Comma separated; each links to the section with that title']], def: { brand: 'My Site', links: 'About, Services, Contact' } },
+  hero:     { icon: '&#xf2d0;', name: 'Hero', desc: 'Big headline and a button', fields: [['title', 'Headline'], ['text', 'Text', '', 'area'], ['button', 'Button text'], ['link', 'Button link', 'e.g. #contact or https://…'], ['image', 'Background image address (optional)']], def: { title: 'Welcome to My Site', text: 'A short sentence that says what you do and who it is for.', button: 'Get in touch', link: '#contact', image: '' } },
+  text:     { icon: '&#xf15c;', name: 'Text', desc: 'Heading and paragraphs', fields: [['title', 'Heading'], ['body', 'Text', 'Leave a blank line between paragraphs', 'area']], def: { title: 'About', body: 'Tell your story here.\n\nA second paragraph goes here.' } },
+  image:    { icon: '&#xf03e;', name: 'Image', desc: 'One picture with a caption', fields: [['url', 'Image address'], ['caption', 'Caption']], def: { url: 'https://picsum.photos/1200/600', caption: '' } },
+  features: { icon: '&#xf00a;', name: 'Features', desc: 'Cards in a grid', fields: [['title', 'Heading'], ['items', 'Cards', 'One per line: Title | Description', 'area']], def: { title: 'Services', items: 'Fast | Pages that load quickly on any phone.\nFriendly | Clear words and simple steps.\nReliable | Here when you need us.' } },
+  gallery:  { icon: '&#xf302;', name: 'Gallery', desc: 'A grid of pictures', fields: [['title', 'Heading'], ['urls', 'Image addresses', 'One per line', 'area']], def: { title: 'Gallery', urls: 'https://picsum.photos/600/400?1\nhttps://picsum.photos/600/400?2\nhttps://picsum.photos/600/400?3' } },
+  quote:    { icon: '&#xf10d;', name: 'Quote', desc: 'A highlighted quotation', fields: [['text', 'Quote', '', 'area'], ['by', 'Who said it']], def: { text: 'Whatever you do, work at it with all your heart.', by: 'Colossians 3:23' } },
+  cta:      { icon: '&#xf0a1;', name: 'Call to action', desc: 'A banner with a button', fields: [['title', 'Heading'], ['text', 'Text'], ['button', 'Button text'], ['link', 'Button link']], def: { title: 'Ready to start?', text: 'We would love to hear from you.', button: 'Contact us', link: '#contact' } },
+  contact:  { icon: '&#xf0e0;', name: 'Contact form', desc: 'PHP + SQL: messages saved in a database', fields: [['title', 'Heading'], ['text', 'Text'], ['button', 'Button text'], ['thanks', 'Thank-you message']], def: { title: 'Contact', text: 'Send us a message and we will reply soon.', button: 'Send message', thanks: 'Thank you! Your message was sent.' } },
+  footer:   { icon: '&#xf2d1;', name: 'Footer', desc: 'Small print at the bottom', fields: [['text', 'Text', 'Use {year} for the current year']], def: { text: '© {year} My Site. All rights reserved.' } }
+};
+function blk(t, o) { var d = JSON.parse(JSON.stringify(TYPES[t].def)); for (var k in o || {}) d[k] = o[k]; return { id: Math.random().toString(36).slice(2, 9), type: t, d: d }; }
+
+var STARTERS = {
+  business: { name: 'Business', theme: { primary: '#1d99f3', accent: '#f67400', bg: '#ffffff', text: '#232629', font: 'system', radius: 12 },
+    blocks: [blk('nav', { brand: 'Northwind Co.' }), blk('hero', { title: 'Quality work, done right', text: 'Local service you can count on, from the first call to the finished job.' }),
+      blk('features'), blk('text', { title: 'About', body: 'We are a small, family-run business serving our neighbours for over ten years.\n\nEvery job gets our full attention.' }),
+      blk('cta'), blk('contact'), blk('footer', { text: '© {year} Northwind Co.' })] },
+  portfolio: { name: 'Portfolio', theme: { primary: '#8e44ad', accent: '#27ae60', bg: '#fcfcfc', text: '#1b1b1f', font: 'rounded', radius: 16 },
+    blocks: [blk('nav', { brand: 'Jordan Lee', links: 'Work, About, Contact' }), blk('hero', { title: 'Designer & developer', text: 'I build clean, fast websites and apps.', button: 'See my work', link: '#work' }),
+      blk('gallery', { title: 'Work' }), blk('text', { title: 'About', body: 'I love turning ideas into simple, useful things.' }), blk('contact'), blk('footer', { text: '© {year} Jordan Lee' })] },
+  church: { name: 'Church / ministry', theme: { primary: '#2c5f8a', accent: '#c9a227', bg: '#fffdf8', text: '#2a2522', font: 'serif', radius: 10 },
+    blocks: [blk('nav', { brand: 'Grace Fellowship', links: 'About, Services, Visit, Contact' }),
+      blk('hero', { title: 'Welcome home', text: 'A community gathered around the Word, worship and one another.', button: 'Plan your visit', link: '#visit' }),
+      blk('text', { title: 'About', body: 'We are a Bible-teaching church that loves our neighbours.\n\nWhoever you are, you are welcome here.' }),
+      blk('features', { title: 'Services', items: 'Sunday worship | 10:30 AM, with children\'s classes.\nBible study | Wednesdays at 7:00 PM.\nPrayer | Join us Saturday mornings at 8:00.' }),
+      blk('quote', { text: 'For where two or three are gathered together in my name, there am I in the midst of them.', by: 'Matthew 18:20' }),
+      blk('text', { title: 'Visit', body: '123 Main Street\nAnytown, USA\n\nParking is available behind the building.' }),
+      blk('contact', { title: 'Contact', text: 'Questions or prayer requests? We would love to hear from you.' }), blk('footer', { text: '© {year} Grace Fellowship' })] },
+  blank: { name: 'Blank page', theme: { primary: '#1d99f3', accent: '#da4453', bg: '#ffffff', text: '#232629', font: 'system', radius: 12 }, blocks: [blk('nav'), blk('hero'), blk('footer')] }
+};
+
+var doc;
+try { doc = JSON.parse(localStorage.getItem('fm.builder.doc') || 'null'); } catch (e) {}
+if (!doc) doc = { name: 'my-site', theme: JSON.parse(JSON.stringify(STARTERS.business.theme)), blocks: JSON.parse(JSON.stringify(STARTERS.business.blocks)) };
+function saveDoc() { try { localStorage.setItem('fm.builder.doc', JSON.stringify(doc)); } catch (e) {} }
+
+// ---------------- the editor ----------------
+var view = 'blocks';
+document.querySelectorAll('#seg button').forEach(function (b) { b.onclick = function () { setView(b.dataset.v); }; });
+function setView(v) {
+  view = v; document.querySelectorAll('#seg button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
+  document.body.classList.toggle('preview', v === 'preview');
+  if (v === 'preview') preview(); else render();
+}
+function summary(b) { var d = b.d; return d.title || d.brand || d.text || d.caption || d.url || ''; }
+function render() {
+  $('siteName').textContent = doc.name;
+  var m = $('pBlocks');
+  if (view === 'style') { m.innerHTML = styleHtml(); bindStyle(); $('fab').style.display = 'none'; return; }
+  $('fab').style.display = '';
+  m.innerHTML = doc.blocks.map(function (b, i) {
+    var t = TYPES[b.type];
+    return '<div class="blk"><div class="ic fa">' + t.icon + '</div><div class="tx" onclick="edit(' + i + ')"><b>' + t.name + '</b><small>' + esc(summary(b)) + '</small></div>' +
+      (i > 0 ? '<button class="fa" onclick="move(' + i + ',-1)" aria-label="Move up">&#xf062;</button>' : '') +
+      (i < doc.blocks.length - 1 ? '<button class="fa" onclick="move(' + i + ',1)" aria-label="Move down">&#xf063;</button>' : '') +
+      '<button class="fa" onclick="edit(' + i + ')" aria-label="Edit">&#xf044;</button></div>';
+  }).join('') || '<div class="muted" style="text-align:center;padding:30px">No blocks yet. Tap Add block.</div>';
+}
+function move(i, d) { var b = doc.blocks.splice(i, 1)[0]; doc.blocks.splice(i + d, 0, b); saveDoc(); render(); }
+function sheet(h) { $('sb').innerHTML = h; $('sheet').classList.add('on'); }
+function closeSheet() { $('sheet').classList.remove('on'); }
+function addMenu() {
+  sheet('<h3>Add a block</h3><div class="grid2">' + Object.keys(TYPES).map(function (k) {
+    var t = TYPES[k]; return '<button class="type" onclick="addBlock(\'' + k + '\')"><span class="fa">' + t.icon + '</span><span><b>' + t.name + '</b><small>' + t.desc + '</small></span></button>';
+  }).join('') + '</div>');
+}
+function addBlock(t) {
+  var b = blk(t), at = doc.blocks.length;
+  if (doc.blocks.length && doc.blocks[at - 1].type === 'footer' && t !== 'footer') at--;      // keep the footer last
+  if (t === 'nav') at = 0;
+  doc.blocks.splice(at, 0, b); saveDoc(); render(); edit(at);
+}
+function edit(i) {
+  var b = doc.blocks[i], t = TYPES[b.type];
+  sheet('<h3><span class="fa" style="color:var(--accent)">' + t.icon + '</span> ' + t.name + '</h3>' + t.fields.map(function (f) {
+    var v = esc(b.d[f[0]] || '');
+    return '<label class="f">' + f[1] + '</label>' + (f[3] === 'area' ? '<textarea data-k="' + f[0] + '">' + v + '</textarea>' : '<input class="in" data-k="' + f[0] + '" value="' + v + '">') + (f[2] ? '<div class="hint">' + f[2] + '</div>' : '');
+  }).join('') + (b.type === 'contact' ? '<div class="hint" style="margin-top:10px">Messages are saved in a <b>contact_messages</b> table. In the sandbox this uses the <code>playground</code> database; a /www site gets its own. See them in the SQL Editor.</div>' : '') +
+    '<div class="btns"><button style="color:var(--negative);margin-right:auto" onclick="delBlock(' + i + ')"><span class="fa">&#xf2ed;</span></button><button onclick="closeSheet()">Cancel</button><button class="go" onclick="saveBlock(' + i + ')">Done</button></div>');
+}
+function saveBlock(i) { document.querySelectorAll('#sb [data-k]').forEach(function (el) { doc.blocks[i].d[el.dataset.k] = el.value; }); saveDoc(); closeSheet(); render(); }
+function delBlock(i) { doc.blocks.splice(i, 1); saveDoc(); closeSheet(); render(); }
+
+var FONTS = { system: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', serif: 'Georgia, "Times New Roman", serif', rounded: '"Trebuchet MS", "Segoe UI", system-ui, sans-serif', mono: 'ui-monospace, "SF Mono", Menlo, monospace' };
+function styleHtml() {
+  var th = doc.theme, pal = null; try { pal = JSON.parse(localStorage.getItem('fm.builder.palette') || 'null'); } catch (e) {}
+  return '<div class="card"><h3>Site</h3><label class="f">Folder / site name</label><input class="in" id="stName" value="' + esc(doc.name) + '"></div>' +
+    '<div class="card"><h3>Colors</h3><div class="colors">' + [['primary', 'Main'], ['accent', 'Accent'], ['bg', 'Background'], ['text', 'Text']].map(function (c) {
+      return '<label><input type="color" data-c="' + c[0] + '" value="' + th[c[0]] + '">' + c[1] + '</label>'; }).join('') + '</div>' +
+    (pal ? '<div class="row" style="margin-top:10px"><button onclick="usePalette()"><span class="fa">&#xf53f;</span> Use Color Studio palette</button><span style="display:flex;gap:3px">' + pal.map(function (c) { return '<i style="width:18px;height:18px;border-radius:4px;background:' + c + ';display:inline-block"></i>'; }).join('') + '</span></div>' : '<div class="hint" style="margin-top:8px">Tip: make a palette in Color Studio and tap "Use in Site Builder".</div>') +
+    '<div class="row" style="margin-top:8px"><button onclick="openStudio()"><span class="fa">&#xf1fc;</span> Open Color Studio</button></div></div>' +
+    '<div class="card"><h3>Text</h3><label class="f">Font</label><select class="in" id="stFont">' + Object.keys(FONTS).map(function (k) { return '<option value="' + k + '"' + (th.font === k ? ' selected' : '') + '>' + { system: 'Clean (system)', serif: 'Classic (serif)', rounded: 'Friendly', mono: 'Code (monospace)' }[k] + '</option>'; }).join('') + '</select>' +
+    '<label class="f">Corner rounding: <span id="rv">' + th.radius + '</span>px</label><input type="range" id="stRad" min="0" max="28" value="' + th.radius + '" style="width:100%"></div>' +
+    '<div class="card"><h3>Start over</h3><div class="grid2">' + Object.keys(STARTERS).map(function (k) { return '<button class="type" onclick="starter(\'' + k + '\')"><span><b>' + STARTERS[k].name + '</b></span></button>'; }).join('') + '</div></div>';
+}
+function bindStyle() {
+  document.querySelectorAll('[data-c]').forEach(function (el) { el.oninput = function () { doc.theme[el.dataset.c] = el.value; saveDoc(); }; });
+  $('stFont').onchange = function () { doc.theme.font = this.value; saveDoc(); };
+  $('stRad').oninput = function () { doc.theme.radius = +this.value; $('rv').textContent = this.value; saveDoc(); };
+  $('stName').onchange = function () { doc.name = slug(this.value) || 'my-site'; this.value = doc.name; saveDoc(); $('siteName').textContent = doc.name; };
+}
+function usePalette() {
+  var p = JSON.parse(localStorage.getItem('fm.builder.palette'));
+  doc.theme.primary = p[0]; if (p[1]) doc.theme.accent = p[1]; saveDoc(); render(); Fm.toastMsg('Palette applied');
+}
+function openStudio() { if (Fm.openColors) Fm.openColors(); }
+function starter(k) {
+  if (!confirm('Replace your blocks with the "' + STARTERS[k].name + '" starter?')) return;
+  doc.theme = JSON.parse(JSON.stringify(STARTERS[k].theme)); doc.blocks = JSON.parse(JSON.stringify(STARTERS[k].blocks)); saveDoc(); setView('blocks');
+}
+
+// ---------------- generating the site ----------------
+function hasContact() { return doc.blocks.some(function (b) { return b.type === 'contact'; }); }
+function ids() { var m = {}; doc.blocks.forEach(function (b) { if (b.d.title) m[slug(b.d.title)] = 1; }); return m; }
+function paras(t) { return String(t || '').split(/\n\s*\n/).map(function (p) { return '<p>' + esc(p.trim()).replace(/\n/g, '<br>') + '</p>'; }).join('\n'); }
+function link(l) { return esc(l || '#'); }
+
+function markup(forPreview) {
+  var out = [], idmap = ids();
+  doc.blocks.forEach(function (b) {
+    var d = b.d, id = d.title ? ' id="' + slug(d.title) + '"' : '';
+    switch (b.type) {
+      case 'nav':
+        out.push('<header class="nav">\n  <a class="brand" href="#top">' + esc(d.brand) + '</a>\n  <button class="menu-toggle" aria-label="Menu" aria-expanded="false">&#9776;</button>\n  <nav>' +
+          String(d.links || '').split(',').map(function (l) { l = l.trim(); return l ? '<a href="#' + slug(l) + '">' + esc(l) + '</a>' : ''; }).join('') + '</nav>\n</header>'); break;
+      case 'hero':
+        out.push('<section class="hero" id="top"' + (d.image ? ' style="background-image:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.45)),url(\'' + esc(d.image) + '\')"' : '') + '>\n  <h1>' + esc(d.title) + '</h1>\n  <p>' + esc(d.text) + '</p>\n' +
+          (d.button ? '  <a class="btn" href="' + link(d.link) + '">' + esc(d.button) + '</a>\n' : '') + '</section>'); break;
+      case 'text': out.push('<section class="text"' + id + '>\n  <h2>' + esc(d.title) + '</h2>\n  ' + paras(d.body) + '\n</section>'); break;
+      case 'image': out.push('<figure class="image">\n  <img src="' + esc(d.url) + '" alt="' + esc(d.caption || '') + '" loading="lazy">\n' + (d.caption ? '  <figcaption>' + esc(d.caption) + '</figcaption>\n' : '') + '</figure>'); break;
+      case 'features':
+        out.push('<section class="features"' + id + '>\n  <h2>' + esc(d.title) + '</h2>\n  <div class="cards">\n' + String(d.items || '').split('\n').filter(function (x) { return x.trim(); }).map(function (x) {
+          var p = x.split('|'); return '    <div class="card"><h3>' + esc((p[0] || '').trim()) + '</h3><p>' + esc((p.slice(1).join('|') || '').trim()) + '</p></div>'; }).join('\n') + '\n  </div>\n</section>'); break;
+      case 'gallery':
+        out.push('<section class="gallery"' + id + '>\n  <h2>' + esc(d.title) + '</h2>\n  <div class="grid">\n' + String(d.urls || '').split('\n').filter(function (x) { return x.trim(); }).map(function (u) {
+          return '    <img src="' + esc(u.trim()) + '" alt="" loading="lazy">'; }).join('\n') + '\n  </div>\n</section>'); break;
+      case 'quote': out.push('<blockquote class="quote">\n  <p>' + esc(d.text) + '</p>\n' + (d.by ? '  <cite>' + esc(d.by) + '</cite>\n' : '') + '</blockquote>'); break;
+      case 'cta': out.push('<section class="cta"' + id + '>\n  <h2>' + esc(d.title) + '</h2>\n  <p>' + esc(d.text) + '</p>\n' + (d.button ? '  <a class="btn" href="' + link(d.link) + '">' + esc(d.button) + '</a>\n' : '') + '</section>'); break;
+      case 'contact':
+        out.push('<section class="contact"' + (id || ' id="contact"') + '>\n  <h2>' + esc(d.title) + '</h2>\n  <p>' + esc(d.text) + '</p>\n' +
+          (forPreview ? '' : '  <?php if ($sent): ?><p class="notice ok">' + esc(d.thanks) + '</p><?php endif; ?>\n  <?php if ($error): ?><p class="notice err"><?= htmlspecialchars($error) ?></p><?php endif; ?>\n') +
+          '  <form method="post" action="#contact" novalidate>\n    <input type="hidden" name="contact" value="1">\n' +
+          '    <label>Name <input name="name" required maxlength="100"' + (forPreview ? '' : ' value="<?= htmlspecialchars($_POST[\'name\'] ?? \'\') ?>"') + '></label>\n' +
+          '    <label>Email <input name="email" type="email" required maxlength="200"' + (forPreview ? '' : ' value="<?= htmlspecialchars($_POST[\'email\'] ?? \'\') ?>"') + '></label>\n' +
+          '    <label>Message <textarea name="message" required maxlength="2000" rows="5">' + (forPreview ? '' : '<?= htmlspecialchars($_POST[\'message\'] ?? \'\') ?>') + '</textarea></label>\n' +
+          '    <button class="btn" type="submit">' + esc(d.button) + '</button>\n  </form>\n</section>'); break;
+      case 'footer': out.push('<footer class="foot">\n  <p>' + esc(d.text).replace('{year}', forPreview ? new Date().getFullYear() : '<?= date(\'Y\') ?>') + '</p>\n</footer>'); break;
+    }
+  });
+  var html = out.join('\n\n');
+  if (!forPreview && !hasContact()) html = html.replace(/<\?= date\('Y'\) \?>/g, new Date().getFullYear());
+  return html;
+}
+
+function css() {
+  var t = doc.theme, r = t.radius + 'px';
+  return ':root {\n  --primary: ' + t.primary + ';\n  --accent: ' + t.accent + ';\n  --bg: ' + t.bg + ';\n  --text: ' + t.text + ';\n  --radius: ' + r + ';\n  --font: ' + FONTS[t.font] + ';\n}\n' +
+`* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; font-family: var(--font); color: var(--text); background: var(--bg); line-height: 1.6; }
+img { max-width: 100%; display: block; }
+h1, h2, h3 { line-height: 1.2; }
+section, .image, .quote { padding: 56px 20px; max-width: 1000px; margin: 0 auto; }
+h2 { font-size: clamp(1.6rem, 4vw, 2.2rem); margin: 0 0 16px; color: var(--primary); }
+.btn { display: inline-block; background: var(--accent); color: #fff; padding: 12px 22px; border-radius: var(--radius); text-decoration: none; font-weight: 600; border: 0; font: inherit; font-weight: 600; cursor: pointer; }
+.btn:hover { filter: brightness(1.08); }
+/* navigation */
+.nav { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; background: var(--bg); border-bottom: 1px solid color-mix(in srgb, var(--text) 12%, transparent); flex-wrap: wrap; }
+.brand { font-weight: 700; font-size: 1.15rem; color: var(--primary); text-decoration: none; }
+.nav nav { display: flex; gap: 18px; }
+.nav nav a { color: var(--text); text-decoration: none; }
+.nav nav a:hover { color: var(--primary); }
+.menu-toggle { display: none; background: none; border: 0; font-size: 1.5rem; color: var(--text); cursor: pointer; }
+@media (max-width: 640px) {
+  .menu-toggle { display: block; }
+  .nav nav { display: none; width: 100%; flex-direction: column; gap: 4px; padding-top: 10px; }
+  .nav.open nav { display: flex; }
+  .nav nav a { padding: 8px 0; }
+}
+/* hero */
+.hero { max-width: none; text-align: center; padding: 96px 20px; background: linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 55%, var(--accent))); background-size: cover; background-position: center; color: #fff; }
+.hero h1 { font-size: clamp(2rem, 7vw, 3.4rem); margin: 0 auto 14px; max-width: 800px; }
+.hero p { font-size: 1.15rem; max-width: 640px; margin: 0 auto 26px; opacity: .95; }
+/* blocks */
+.text p { max-width: 720px; }
+.image figcaption { text-align: center; color: color-mix(in srgb, var(--text) 65%, transparent); margin-top: 10px; }
+.image img { border-radius: var(--radius); width: 100%; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.card { padding: 22px; border-radius: var(--radius); background: color-mix(in srgb, var(--primary) 7%, var(--bg)); border: 1px solid color-mix(in srgb, var(--primary) 18%, transparent); }
+.card h3 { margin: 0 0 8px; color: var(--primary); }
+.card p { margin: 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.grid img { border-radius: var(--radius); aspect-ratio: 3 / 2; object-fit: cover; width: 100%; }
+.quote { text-align: center; }
+.quote p { font-size: clamp(1.2rem, 3.5vw, 1.6rem); font-style: italic; max-width: 760px; margin: 0 auto 10px; }
+.quote cite { color: var(--accent); font-style: normal; font-weight: 600; }
+.cta { max-width: none; text-align: center; background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
+/* contact form */
+.contact form { display: grid; gap: 14px; max-width: 560px; }
+.contact label { display: grid; gap: 6px; font-weight: 600; }
+.contact input, .contact textarea { font: inherit; padding: 11px 12px; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--text) 25%, transparent); background: var(--bg); color: var(--text); }
+.contact input:focus, .contact textarea:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+.contact .invalid { border-color: #da4453; }
+.notice { padding: 12px 14px; border-radius: var(--radius); }
+.notice.ok { background: #27ae6022; color: #1e8449; }
+.notice.err { background: #da445322; color: #b03a48; }
+.foot { text-align: center; padding: 30px 20px; color: color-mix(in srgb, var(--text) 60%, transparent); border-top: 1px solid color-mix(in srgb, var(--text) 12%, transparent); }
+`;
+}
+
+function js() {
+  return `// Mobile menu
+document.querySelectorAll('.menu-toggle').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var nav = b.closest('.nav'); var open = nav.classList.toggle('open');
+    b.setAttribute('aria-expanded', open);
+  });
+});
+document.querySelectorAll('.nav nav a').forEach(function (a) {
+  a.addEventListener('click', function () { a.closest('.nav').classList.remove('open'); });
+});
+
+// Contact form: check fields before sending
+document.querySelectorAll('.contact form').forEach(function (f) {
+  f.addEventListener('submit', function (e) {
+    var ok = true;
+    f.querySelectorAll('input[required], textarea[required]').forEach(function (el) {
+      var bad = !el.value.trim() || (el.type === 'email' && !/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(el.value));
+      el.classList.toggle('invalid', bad); if (bad) ok = false;
+    });
+    if (!ok) { e.preventDefault(); f.querySelector('.invalid').focus(); }
+  });
+});
+`;
+}
+
+function php(db) {
+  return `<?php
+// Contact form: messages are saved in the contact_messages table.
+$DB_HOST = '127.0.0.1'; $DB_PORT = 3307; $DB_NAME = '` + db + `'; $DB_USER = 'root'; $DB_PASS = '';
+$sent = isset($_GET['sent']); $error = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['contact'])) {
+    $name = trim($_POST['name'] ?? ''); $email = trim($_POST['email'] ?? ''); $message = trim($_POST['message'] ?? '');
+    if ($name === '' || $message === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $error = 'Please fill in your name, a valid email and a message.';
+    } else {
+        try {
+            mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+            $db = new mysqli($DB_HOST, $DB_USER, $DB_PASS, $DB_NAME, $DB_PORT);
+            $db->set_charset('utf8mb4');
+            $st = $db->prepare('INSERT INTO contact_messages (name, email, message) VALUES (?, ?, ?)');
+            $st->bind_param('sss', $name, $email, $message);
+            $st->execute();
+            header('Location: ?sent=1#contact'); exit;
+        } catch (Throwable $e) {
+            $error = 'Sorry, the message could not be saved (' . $e->getMessage() . ').';
+        }
+    }
+}
+?>
+`;
+}
+var SQL = `-- Messages from the contact form
+CREATE TABLE IF NOT EXISTS contact_messages (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(200) NOT NULL,
+  message TEXT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+SELECT * FROM contact_messages ORDER BY id DESC;
+`;
+
+function title() { var n = doc.blocks.filter(function (b) { return b.type === 'nav'; })[0]; return n ? n.d.brand : doc.name; }
+function page(body, head, tail) {
+  return '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>' + esc(title()) + '</title>\n' + head + '</head>\n<body>\n\n' + body + '\n\n' + tail + '</body>\n</html>\n';
+}
+function preview() {
+  $('frame').srcdoc = page(markup(true), '<style>\n' + css() + '</style>\n', '<script>' + js() + '<\/script>\n' +
+    '<script>document.querySelectorAll("form").forEach(function(f){f.addEventListener("submit",function(e){if(!e.defaultPrevented){e.preventDefault();alert("In the Full Stack Sandbox or a /www site, this form saves to the database.");}});});<\/script>\n');
+}
+
+// ---------------- export ----------------
+function exportMenu() {
+  var php = hasContact(), ok = Fm.phpAvailable();
+  sheet('<h3>Send to Full Stack Sandbox</h3>' +
+    '<div class="opt" onclick="toSandbox()"><span class="fa">&#xf121;</span><span>Open as a sandbox pen<small>' + (php ? 'PHP + SQL + CSS + JS panes; the form works right away' : 'HTML, CSS and JS panes') + '</small></span></div>' +
+    (ok ? '<div class="opt" onclick="siteForm()"><span class="fa">&#xf07b;</span><span>Create a site in /www<small>Separate files (index' + (php ? '.php, setup.sql with its own database' : '.html') + ', style.css, script.js), ready to edit and deploy</small></span></div>' : '') +
+    '<div class="opt" onclick="closeSheet();Fm.saveFile(\'' + doc.name + '.html\', standalone())"><span class="fa">&#xf56e;</span><span>Save as one HTML file<small>' + (php ? 'Without the PHP part; the form won\'t save' : 'Everything in one file') + '</small></span></div>' +
+    '<div class="opt" onclick="closeSheet();Fm.scratchSet(standalone())"><span class="fa">&#xf0c5;</span><span>Copy the page<small>To the scratchpad, any size</small></span></div>');
+}
+function standalone() { return page(markup(true), '<style>\n' + css() + '</style>\n', '<script>\n' + js() + '<\/script>\n'); }
+function toSandbox() {
+  var p = hasContact() && Fm.phpAvailable();
+  var state = p ? { mode: 'php', html: php('playground') + page(markup(false), '', ''), css: css(), js: js(), sql: SQL }
+                : { mode: 'html', html: markup(true), css: css(), js: js(), sql: '' };
+  state.penName = doc.name;
+  localStorage.setItem('fm.pg.state', JSON.stringify(state));
+  if (p) localStorage.setItem('fm.pg.runSqlFirst', '1');
+  closeSheet(); Fm.openSandbox();
+}
+function siteForm() {
+  sheet('<h3>Create a site in /www</h3><label class="f">Folder name</label><input class="in" id="sfN" value="' + esc(doc.name.indexOf('.') > 0 ? doc.name : doc.name + '.test') + '">' +
+    '<div class="hint">Becomes /www/<i>name</i>/. If it exists, a number is added.</div>' +
+    '<div class="btns"><button onclick="closeSheet()">Cancel</button><button class="go" id="sfGo" onclick="makeSite()">Create</button></div>');
+}
+var cbs = {}, seq = 0;
+window.fmDone = function (id, r) { var c = cbs[id]; delete cbs[id]; if (c) c(r); };
+function makeSite() {
+  var p = hasContact(), files = {};
+  files[p ? 'index.php' : 'index.html'] = (p ? php('{{DB_NAME}}') : '') + page(markup(!p), '<link rel="stylesheet" href="style.css">\n', '<script src="script.js"><\/script>\n');
+  files['style.css'] = css(); files['script.js'] = js();
+  files['README.md'] = '# ' + title() + '\n\nMade with Firmament\'s Site Builder.\n\n- index.' + (p ? 'php: the page, plus the contact form handler (saves to contact_messages)' : 'html: the page') + '\n- style.css: colors, fonts and layout\n- script.js: mobile menu' + (p ? ' and form checks\n- setup.sql: creates the contact_messages table' : '') + '\n';
+  $('sfGo').disabled = true; $('sfGo').textContent = 'Creating…';
+  var id = 'c' + (++seq);
+  cbs[id] = function (r) {
+    if (!r.ok) { alert(r.error); $('sfGo').disabled = false; $('sfGo').textContent = 'Create'; return; }
+    localStorage.setItem('fm.pg.project', r.value); localStorage.setItem('fm.pg.file', p ? 'index.php' : 'index.html');
+    var st = {}; try { st = JSON.parse(localStorage.getItem('fm.pg.state') || '{}'); } catch (e) {}
+    st.mode = 'project'; localStorage.setItem('fm.pg.state', JSON.stringify(st));
+    closeSheet(); Fm.toastMsg('Created /www/' + r.value + '/'); Fm.openSandbox();
+  };
+  Fm.makeSite($('sfN').value.trim(), JSON.stringify({ files: files, sql: p ? SQL.replace(/\nSELECT[^;]*;\n?$/, '\n') : '' }), id);
+}
+function moreMenu() {
+  sheet('<h3>Site Builder</h3>' +
+    '<div class="opt" onclick="closeSheet();setView(\'style\')"><span class="fa">&#xf53f;</span><span>Colors, font and starters</span></div>' +
+    '<div class="opt" onclick="closeSheet();Fm.help(\'builder\')"><span class="fa">&#xf059;</span><span>Help</span></div>');
+}
+window.onAppBack = function () {
+  if ($('sheet').classList.contains('on')) { closeSheet(); return 'stay'; }
+  if (view !== 'blocks') { setView('blocks'); return 'stay'; }
+  return 'close';
+};
+render();
+</script>
+</body>
+</html>

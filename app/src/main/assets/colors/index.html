@@ -1,0 +1,319 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Color Studio</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<script src="../shared/theme.js"></script>
+<style>
+  @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
+  .fa { font-family: FA; font-style: normal; font-weight: 900; }
+  body { display: flex; flex-direction: column; }
+  body > .bar { min-height: 52px; gap: 8px; }
+  .title { flex: 1; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .title .fa { color: var(--accent); }
+  main { flex: 1; overflow-y: auto; padding: 10px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 10px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; display: flex; align-items: center; gap: 8px; }
+  .pick { display: flex; gap: 12px; align-items: center; }
+  #wheel { width: 190px; height: 190px; touch-action: none; flex: none; border-radius: 50%; }
+  .side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  #big { height: 64px; border-radius: 10px; border: 1px solid var(--border); position: relative; }
+  #big input[type=color] { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; }
+  .in { width: 100%; box-sizing: border-box; padding: 8px 10px; background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 8px; font: 14px ui-monospace, monospace; }
+  .sl { display: grid; grid-template-columns: 1.2em 1fr 3.2em; gap: 8px; align-items: center; font: 12px ui-monospace, monospace; color: var(--muted); margin: 6px 0; }
+  .sl input[type=range] { width: 100%; height: 22px; -webkit-appearance: none; appearance: none; border-radius: 11px; outline: none; }
+  .sl input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 2px solid #0008; box-shadow: 0 1px 4px #0006; }
+  .sl output { text-align: right; color: var(--text); }
+  .modes { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+  .modes button { flex: none; border-radius: 999px; padding: 7px 12px; }
+  .modes button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-top: 10px; }
+  .sw { border-radius: 10px; border: 1px solid var(--border); overflow: hidden; background: var(--input); }
+  .sw .c { height: 62px; display: flex; align-items: flex-end; justify-content: flex-end; padding: 4px; font: 11px ui-monospace, monospace; }
+  .sw .l { padding: 6px 8px; font: 12px ui-monospace, monospace; display: flex; justify-content: space-between; align-items: center; }
+  .sw .l button { border: 0; background: transparent; padding: 2px 4px; color: var(--muted); }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .pair { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+  .pair .row { flex-wrap: nowrap; } .pair .row .in { min-width: 0; }
+  .pair label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 4px; }
+  .pair .row input[type=color] { width: 40px; height: 36px; border: 1px solid var(--border); border-radius: 8px; padding: 0; background: none; }
+  #preview { border-radius: 10px; padding: 14px; margin-top: 10px; border: 1px solid var(--border); }
+  #preview .big { font-size: 22px; font-weight: 700; } #preview .small { font-size: 14px; margin-top: 4px; }
+  .ratio { font-size: 30px; font-weight: 800; }
+  .grades { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; text-align: center; font-size: 11px; }
+  .grades div { border-radius: 8px; padding: 6px 2px; background: var(--input); }
+  .pass { color: var(--positive); } .fail { color: var(--negative); }
+  pre { background: var(--input); border-radius: 8px; padding: 10px; font: 12px ui-monospace, monospace; white-space: pre-wrap; margin: 8px 0 0; }
+  .saved { display: flex; flex-direction: column; gap: 6px; }
+  .saved .p { display: flex; align-items: center; gap: 8px; }
+  .saved .strip { flex: 1; height: 28px; border-radius: 6px; display: flex; overflow: hidden; border: 1px solid var(--border); }
+  .saved .strip i { flex: 1; }
+  #cam { position: fixed; inset: 0; background: #000; z-index: 9; display: none; flex-direction: column; }
+  #cam.on { display: flex; }
+  #camView { position: relative; flex: 1; overflow: hidden; touch-action: none; }
+  #camView video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #cross { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 2px #0009, inset 0 0 0 2px #0009; pointer-events: none; }
+  #cross::after { content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #000; }
+  #camBar { background: var(--panel); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); display: flex; gap: 10px; align-items: center; }
+  #camSw { width: 52px; height: 52px; border-radius: 12px; border: 2px solid var(--border); flex: none; }
+  #camTxt { flex: 1; min-width: 0; font: 14px ui-monospace, monospace; line-height: 1.5; }
+  #camTop { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; padding: 10px; z-index: 2; }
+  #camTop button { background: #000a; border-color: #fff4; color: #fff; }
+  #camMsg { position: absolute; left: 0; right: 0; top: 45%; text-align: center; color: #fff; padding: 20px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button onclick="Fm.close()" aria-label="Close">✕</button>
+  <div class="title"><span class="fa">&#xf53f;</span>Color Studio</div>
+  <button onclick="Fm.help('colors')" aria-label="Help">?</button>
+</div>
+<main>
+  <div class="card">
+    <div class="pick">
+      <canvas id="wheel" width="380" height="380"></canvas>
+      <div class="side">
+        <div id="big" title="Tap for the system color picker"><input type="color" id="native"></div>
+        <input class="in" id="hex" spellcheck="false" autocapitalize="off">
+        <div class="row small" style="font:12px ui-monospace,monospace;color:var(--muted)" id="formats"></div>
+        <button onclick="camOpen()"><span class="fa">&#xf030;</span> Sample with camera</button>
+      </div>
+    </div>
+    <div class="sl"><span>H</span><input type="range" id="h" min="0" max="360"><output id="ho"></output></div>
+    <div class="sl"><span>S</span><input type="range" id="s" min="0" max="100"><output id="so"></output></div>
+    <div class="sl"><span>L</span><input type="range" id="l" min="0" max="100"><output id="lo"></output></div>
+  </div>
+
+  <div class="card">
+    <h3><span class="fa">&#xf1fc;</span>Harmony</h3>
+    <div class="modes" id="modes"></div>
+    <div class="swatches" id="sw"></div>
+    <div class="row" style="margin-top:10px">
+      <button onclick="savePalette()"><span class="fa">&#xf0c7;</span> Save palette</button>
+      <button onclick="exportCss()"><span class="fa">&#xf1c9;</span> CSS</button>
+      <button onclick="toBuilder()"><span class="fa">&#xf0e8;</span> Use in Site Builder</button>
+    </div>
+    <pre id="css" style="display:none"></pre>
+  </div>
+
+  <div class="card">
+    <h3><span class="fa">&#xf042;</span>Contrast check (WCAG)</h3>
+    <div class="pair">
+      <div><label>Text</label><div class="row"><input type="color" id="fgc"><input class="in" id="fg" style="flex:1;width:auto"></div></div>
+      <div><label>Background</label><div class="row"><input type="color" id="bgc"><input class="in" id="bg" style="flex:1;width:auto"></div></div>
+    </div>
+    <div class="row" style="margin-top:8px"><button onclick="swapPair()"><span class="fa">&#xf362;</span> Swap</button><button onclick="fixPair()"><span class="fa">&#xf0d0;</span> Fix contrast</button></div>
+    <div id="preview"><div class="big">The quick brown fox</div><div class="small">Body text at 14px. Is this easy to read?</div></div>
+    <div style="margin-top:10px;display:flex;align-items:baseline;gap:10px"><span class="ratio" id="ratio"></span><span class="muted" id="verdict"></span></div>
+    <div class="grades" id="grades"></div>
+  </div>
+
+  <div class="card" id="savedCard"><h3><span class="fa">&#xf02e;</span>Saved palettes</h3><div class="saved" id="saved"></div></div>
+</main>
+
+<div id="cam">
+  <div id="camView"><video id="vid" playsinline muted></video><div id="cross"></div><div id="camMsg">Starting the camera…</div>
+    <div id="camTop"><button onclick="camClose()" aria-label="Close"><span class="fa">&#xf00d;</span></button><button onclick="camFreeze()" id="frz"><span class="fa">&#xf04c;</span> Freeze</button></div></div>
+  <div id="camBar"><div id="camSw"></div><div id="camTxt">Point at something.<br>Tap to sample another spot.</div>
+    <button onclick="Fm.scratchSet(camHex)" aria-label="Copy"><span class="fa">&#xf0c5;</span></button><button class="go" onclick="camUse()">Use</button></div>
+</div>
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  // ---------------- color math ----------------
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function hslToRgb(h, s, l) { s /= 100; l /= 100; var k = function (n) { return (n + h / 30) % 12; }, a = s * Math.min(l, 1 - l);
+    var f = function (n) { return l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))); };
+    return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)]; }
+  function rgbToHsl(r, g, b) { r /= 255; g /= 255; b /= 255; var mx = Math.max(r, g, b), mn = Math.min(r, g, b), h = 0, s = 0, l = (mx + mn) / 2, d = mx - mn;
+    if (d) { s = d / (1 - Math.abs(2 * l - 1)); h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; if (h < 0) h += 360; }
+    return [Math.round(h), Math.round(s * 100), Math.round(l * 100)]; }
+  function hex(rgb) { return '#' + rgb.map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join(''); }
+  function parse(str) {
+    str = String(str).trim().toLowerCase(); var m;
+    if ((m = /^#?([0-9a-f]{3})$/.exec(str))) return m[1].split('').map(function (c) { return parseInt(c + c, 16); });
+    if ((m = /^#?([0-9a-f]{6})$/.exec(str))) return [0, 2, 4].map(function (i) { return parseInt(m[1].substr(i, 2), 16); });
+    if ((m = /^rgba?\(\s*(\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(str))) return [+m[1], +m[2], +m[3]].map(function (v) { return clamp(v, 0, 255); });
+    if ((m = /^hsla?\(\s*([\d.]+)(?:deg)?[ ,]+([\d.]+)%[ ,]+([\d.]+)%/.exec(str))) return hslToRgb(+m[1] % 360, +m[2], +m[3]);
+    var c = document.createElement('canvas').getContext('2d'); c.fillStyle = '#010203'; c.fillStyle = str;   // named colors
+    return c.fillStyle !== '#010203' || str === '#010203' ? parse(c.fillStyle) : null;
+  }
+  function lum(rgb) { var a = rgb.map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2]; }
+  function contrast(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function textOn(rgb) { return contrast(rgb, [255, 255, 255]) >= contrast(rgb, [17, 17, 17]) ? '#ffffff' : '#111111'; }
+
+  // ---------------- state ----------------
+  var H = 200, S = 80, L = 57, mode = 'complementary';
+  try { var st = JSON.parse(localStorage.getItem('fm.color') || 'null'); if (st) { H = st.h; S = st.s; L = st.l; mode = st.mode || mode; } } catch (e) {}
+  var MODES = [
+    ['complementary', 'Complementary', [0, 180]],
+    ['analogous', 'Analogous', [-30, 0, 30]],
+    ['triadic', 'Triadic', [0, 120, 240]],
+    ['split', 'Split complementary', [0, 150, 210]],
+    ['tetradic', 'Tetradic', [0, 60, 180, 240]],
+    ['square', 'Square', [0, 90, 180, 270]],
+    ['mono', 'Monochromatic'], ['shades', 'Shades'], ['tints', 'Tints'], ['tones', 'Tones']
+  ];
+  function harmony() {
+    var m = MODES.filter(function (x) { return x[0] === mode; })[0];
+    if (m[2]) return m[2].map(function (d) { return [((H + d) % 360 + 360) % 360, S, L]; });
+    if (mode === 'mono') return [-30, -15, 0, 15, 30].map(function (d) { return [H, S, clamp(L + d, 5, 95)]; });
+    if (mode === 'shades') return [0, 1, 2, 3, 4, 5].map(function (i) { return [H, S, Math.round(L - L * i / 6)]; });
+    if (mode === 'tints') return [0, 1, 2, 3, 4, 5].map(function (i) { return [H, S, Math.round(L + (100 - L) * i / 6)]; });
+    return [0, 1, 2, 3, 4, 5].map(function (i) { return [H, Math.round(S - S * i / 6), L]; });      // tones: toward grey
+  }
+
+  // ---------------- wheel ----------------
+  var wheel = $('wheel'), wctx = wheel.getContext('2d'), wheelImg = null;
+  function drawWheelBase() {
+    var w = wheel.width, r = w / 2, img = wctx.createImageData(w, w);
+    for (var y = 0; y < w; y++) for (var x = 0; x < w; x++) {
+      var dx = x - r, dy = y - r, d = Math.sqrt(dx * dx + dy * dy), i = (y * w + x) * 4;
+      if (d > r) { img.data[i + 3] = 0; continue; }
+      var hue = (Math.atan2(dy, dx) * 180 / Math.PI + 450) % 360, rgb = hslToRgb(hue, d / r * 100, 50);
+      img.data[i] = rgb[0]; img.data[i + 1] = rgb[1]; img.data[i + 2] = rgb[2]; img.data[i + 3] = d > r - 1.5 ? 255 * (r - d) / 1.5 : 255;
+    }
+    wheelImg = img;
+  }
+  function drawWheel(points) {
+    wctx.putImageData(wheelImg, 0, 0);
+    var r = wheel.width / 2;
+    wctx.fillStyle = 'rgba(0,0,0,' + (1 - L / 100) * 0.55 + ')'; wctx.beginPath(); wctx.arc(r, r, r, 0, 7); wctx.fill();   // lightness shade
+    points.forEach(function (p, i) {
+      var a = (p[0] - 90) * Math.PI / 180, d = p[1] / 100 * r, x = r + Math.cos(a) * d, y = r + Math.sin(a) * d;
+      wctx.beginPath(); wctx.moveTo(r, r); wctx.lineTo(x, y); wctx.strokeStyle = 'rgba(255,255,255,.5)'; wctx.lineWidth = 2; wctx.stroke();
+      wctx.beginPath(); wctx.arc(x, y, i === 0 ? 15 : 11, 0, 7); wctx.fillStyle = hex(hslToRgb(p[0], p[1], p[2])); wctx.fill();
+      wctx.lineWidth = i === 0 ? 4 : 3; wctx.strokeStyle = '#fff'; wctx.stroke();
+    });
+  }
+  function wheelPick(e) {
+    var b = wheel.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * 2 - 1, y = (e.clientY - b.top) / b.height * 2 - 1;
+    H = Math.round((Math.atan2(y, x) * 180 / Math.PI + 450) % 360); S = Math.round(clamp(Math.sqrt(x * x + y * y), 0, 1) * 100);
+    if (L > 92 || L < 8) L = 50;
+    update();
+  }
+  wheel.addEventListener('pointerdown', function (e) { wheel.setPointerCapture(e.pointerId); wheelPick(e); });
+  wheel.addEventListener('pointermove', function (e) { if (e.buttons || e.pressure) wheelPick(e); });
+
+  // ---------------- UI ----------------
+  $('modes').innerHTML = MODES.map(function (m) { return '<button data-m="' + m[0] + '">' + m[1] + '</button>'; }).join('');
+  document.querySelectorAll('#modes button').forEach(function (b) { b.onclick = function () { mode = b.dataset.m; update(); }; });
+  ['h', 's', 'l'].forEach(function (k) { $(k).oninput = function () { if (k === 'h') H = +this.value; if (k === 's') S = +this.value; if (k === 'l') L = +this.value; update(true); }; });
+  $('hex').addEventListener('change', function () { var c = parse(this.value); if (!c) { this.style.borderColor = 'var(--negative)'; return; } this.style.borderColor = ''; setRgb(c); });
+  $('hex').addEventListener('keydown', function (e) { if (e.key === 'Enter') this.blur(); });
+  $('native').oninput = function () { setRgb(parse(this.value)); };
+  function setRgb(c) { var hsl = rgbToHsl(c[0], c[1], c[2]); H = hsl[0]; S = hsl[1]; L = hsl[2]; update(); }
+
+  var cur = [];
+  function update(fromSlider) {
+    var rgb = hslToRgb(H, S, L), hx = hex(rgb);
+    $('big').style.background = hx; $('native').value = hx;
+    if (document.activeElement !== $('hex')) $('hex').value = hx;
+    $('formats').innerHTML = 'rgb(' + rgb.join(', ') + ')<br>hsl(' + H + ', ' + S + '%, ' + L + '%)';
+    $('h').value = H; $('s').value = S; $('l').value = L; $('ho').textContent = H + '°'; $('so').textContent = S + '%'; $('lo').textContent = L + '%';
+    $('h').style.background = 'linear-gradient(90deg,' + [0, 60, 120, 180, 240, 300, 360].map(function (h) { return hex(hslToRgb(h, S, L)); }).join(',') + ')';
+    $('s').style.background = 'linear-gradient(90deg,' + hex(hslToRgb(H, 0, L)) + ',' + hex(hslToRgb(H, 100, L)) + ')';
+    $('l').style.background = 'linear-gradient(90deg,#000,' + hex(hslToRgb(H, S, 50)) + ',#fff)';
+    document.querySelectorAll('#modes button').forEach(function (b) { b.classList.toggle('on', b.dataset.m === mode); });
+    var pts = harmony(); cur = pts.map(function (p) { return hex(hslToRgb(p[0], p[1], p[2])); });
+    drawWheel(mode === 'mono' || mode === 'shades' || mode === 'tints' || mode === 'tones' ? [[H, S, L]] : pts);
+    $('sw').innerHTML = cur.map(function (c, i) {
+      var t = textOn(parse(c));
+      return '<div class="sw"><div class="c" style="background:' + c + ';color:' + t + '" onclick="pickSwatch(\'' + c + '\')">' + (contrast(parse(c), parse(t)) >= 4.5 ? 'Aa' : '') + '</div>' +
+        '<div class="l"><span>' + c + '</span><button class="fa" onclick="Fm.scratchSet(\'' + c + '\')" aria-label="Copy">&#xf0c5;</button></div></div>';
+    }).join('');
+    if ($('css').style.display !== 'none') exportCss(true);
+    try { localStorage.setItem('fm.color', JSON.stringify({ h: H, s: S, l: L, mode: mode })); } catch (e) {}
+  }
+  function pickSwatch(c) { setRgb(parse(c)); }
+  function exportCss(keep) {
+    var names = ['primary', 'secondary', 'accent', 'accent-2', 'accent-3', 'accent-4'];
+    var txt = ':root {\n' + cur.map(function (c, i) { return '  --' + (names[i] || 'c' + i) + ': ' + c + ';\n  --on-' + (names[i] || 'c' + i) + ': ' + textOn(parse(c)) + ';'; }).join('\n') + '\n}';
+    $('css').textContent = txt; $('css').style.display = '';
+    if (keep !== true) Fm.scratchSet(txt);
+  }
+
+  // ---------------- contrast ----------------
+  var FG = '#ffffff', BG = '#3daee9';
+  try { var cp = JSON.parse(localStorage.getItem('fm.contrast') || 'null'); if (cp) { FG = cp.fg; BG = cp.bg; } } catch (e) {}
+  function pair() {
+    var f = parse(FG), b = parse(BG); if (!f || !b) return;
+    $('fg').value = FG; $('bg').value = BG; $('fgc').value = hex(f); $('bgc').value = hex(b);
+    $('preview').style.color = hex(f); $('preview').style.background = hex(b);
+    var r = contrast(f, b); $('ratio').textContent = r.toFixed(2) + ' : 1';
+    $('verdict').textContent = r >= 7 ? 'Excellent' : r >= 4.5 ? 'Good for all text' : r >= 3 ? 'Large text only' : 'Too low';
+    $('grades').innerHTML = [['AA', 'normal', 4.5], ['AA', 'large', 3], ['AAA', 'normal', 7], ['AAA', 'large', 4.5]].map(function (g) {
+      return '<div><b class="' + (r >= g[2] ? 'pass' : 'fail') + '">' + (r >= g[2] ? '✓' : '✗') + ' ' + g[0] + '</b><br>' + g[1] + ' text</div>'; }).join('');
+    try { localStorage.setItem('fm.contrast', JSON.stringify({ fg: FG, bg: BG })); } catch (e) {}
+  }
+  $('fg').onchange = function () { if (parse(this.value)) { FG = this.value; pair(); } };
+  $('bg').onchange = function () { if (parse(this.value)) { BG = this.value; pair(); } };
+  $('fgc').oninput = function () { FG = this.value; pair(); };
+  $('bgc').oninput = function () { BG = this.value; pair(); };
+  function swapPair() { var t = FG; FG = BG; BG = t; pair(); }
+  /** Nudge the text color's lightness until it reaches 4.5:1 (AA), keeping its hue. */
+  function fixPair() {
+    var f = parse(FG), b = parse(BG), hsl = rgbToHsl(f[0], f[1], f[2]);
+    if (contrast(f, b) >= 4.5) return Fm.toastMsg('Already passes AA');
+    var dir = lum(b) > 0.4 ? -1 : 1;
+    for (var l = hsl[2]; l >= 0 && l <= 100; l += dir) { var c = hslToRgb(hsl[0], hsl[1], l); if (contrast(c, b) >= 4.5) { FG = hex(c); return pair(); } }
+    FG = dir < 0 ? '#000000' : '#ffffff'; pair();
+  }
+
+  // ---------------- saved palettes ----------------
+  function palettes() { try { return JSON.parse(localStorage.getItem('fm.palettes') || '[]'); } catch (e) { return []; } }
+  function savePalette() {
+    var p = palettes(); p.unshift({ name: MODES.filter(function (m) { return m[0] === mode; })[0][1] + ' ' + cur[0], colors: cur.slice(), at: Date.now() });
+    localStorage.setItem('fm.palettes', JSON.stringify(p.slice(0, 40))); renderSaved(); Fm.toastMsg('Palette saved');
+  }
+  function renderSaved() {
+    var p = palettes();
+    $('savedCard').style.display = p.length ? '' : 'none';
+    $('saved').innerHTML = p.map(function (x, i) {
+      return '<div class="p"><div class="strip" onclick="loadPal(' + i + ')">' + x.colors.map(function (c) { return '<i style="background:' + c + '"></i>'; }).join('') + '</div>' +
+        '<button class="fa" onclick="Fm.scratchSet(palettes()[' + i + '].colors.join(\' \'))" aria-label="Copy">&#xf0c5;</button><button class="fa" onclick="delPal(' + i + ')" aria-label="Delete">&#xf2ed;</button></div>';
+    }).join('');
+  }
+  function loadPal(i) { setRgb(parse(palettes()[i].colors[0])); }
+  function delPal(i) { var p = palettes(); p.splice(i, 1); localStorage.setItem('fm.palettes', JSON.stringify(p)); renderSaved(); }
+  function toBuilder() { localStorage.setItem('fm.builder.palette', JSON.stringify(cur)); Fm.openBuilder ? Fm.openBuilder() : Fm.toastMsg('Palette ready for the Site Builder'); }
+
+  // ---------------- camera sampler ----------------
+  var camStream = null, camRaf = 0, camX = 0.5, camY = 0.5, camHex = '#000000', frozen = false;
+  var camCan = document.createElement('canvas'), camCtx = camCan.getContext('2d', { willReadFrequently: true });
+  function camOpen() {
+    $('cam').classList.add('on'); $('camMsg').textContent = 'Starting the camera…'; frozen = false; $('frz').innerHTML = '<span class="fa">&#xf04c;</span> Freeze';
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('camMsg').textContent = 'The camera isn\'t available here.'; return; }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false }).then(function (st) {
+      camStream = st; var v = $('vid'); v.srcObject = st; v.play(); $('camMsg').textContent = ''; placeCross(); camLoop();
+    }).catch(function (e) { $('camMsg').textContent = 'Couldn\'t open the camera (' + (e.name || e) + ').'; });
+  }
+  function camClose() { cancelAnimationFrame(camRaf); if (camStream) camStream.getTracks().forEach(function (t) { t.stop(); }); camStream = null; $('cam').classList.remove('on'); }
+  function camFreeze() { var v = $('vid'); frozen = !frozen; if (frozen) v.pause(); else v.play(); $('frz').innerHTML = frozen ? '<span class="fa">&#xf04b;</span> Live' : '<span class="fa">&#xf04c;</span> Freeze'; }
+  function placeCross() { var b = $('camView').getBoundingClientRect(); $('cross').style.left = camX * b.width + 'px'; $('cross').style.top = camY * b.height + 'px'; }
+  $('camView').addEventListener('pointerdown', function (e) { var b = this.getBoundingClientRect(); camX = (e.clientX - b.left) / b.width; camY = (e.clientY - b.top) / b.height; placeCross(); sample(); });
+  $('camView').addEventListener('pointermove', function (e) { if (!e.buttons && !e.pressure) return; var b = this.getBoundingClientRect(); camX = (e.clientX - b.left) / b.width; camY = (e.clientY - b.top) / b.height; placeCross(); });
+  /** Average a small square of real video pixels under the crosshair (object-fit: cover aware). */
+  function sample() {
+    var v = $('vid'), vw = v.videoWidth, vh = v.videoHeight; if (!vw) return;
+    var b = $('camView').getBoundingClientRect(), scale = Math.max(b.width / vw, b.height / vh);
+    var px = (camX * b.width - (b.width - vw * scale) / 2) / scale, py = (camY * b.height - (b.height - vh * scale) / 2) / scale;
+    var r = Math.max(2, Math.round(vw / 160));
+    camCan.width = camCan.height = r * 2 + 1;
+    camCtx.drawImage(v, Math.round(px - r), Math.round(py - r), r * 2 + 1, r * 2 + 1, 0, 0, r * 2 + 1, r * 2 + 1);
+    var d = camCtx.getImageData(0, 0, r * 2 + 1, r * 2 + 1).data, t = [0, 0, 0], n = d.length / 4;
+    for (var i = 0; i < d.length; i += 4) { t[0] += d[i]; t[1] += d[i + 1]; t[2] += d[i + 2]; }
+    var rgb = t.map(function (x) { return Math.round(x / n); }), hsl = rgbToHsl(rgb[0], rgb[1], rgb[2]);
+    camHex = hex(rgb); $('camSw').style.background = camHex;
+    $('camTxt').innerHTML = '<b>' + camHex + '</b><br>rgb(' + rgb.join(', ') + ')<br>hsl(' + hsl[0] + ', ' + hsl[1] + '%, ' + hsl[2] + '%)';
+  }
+  function camLoop() { if (!camStream) return; if (!frozen) sample(); camRaf = requestAnimationFrame(function () { setTimeout(camLoop, 120); }); }
+  function camUse() { var c = parse(camHex); camClose(); setRgb(c); Fm.toastMsg('Sampled ' + camHex); }
+  window.addEventListener('resize', placeCross);
+  window.onAppBack = function () { if ($('cam').classList.contains('on')) { camClose(); return 'stay'; } return 'close'; };
+
+  drawWheelBase(); update(); pair(); renderSaved();
+</script>
+</body>
+</html>

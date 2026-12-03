@@ -50,6 +50,12 @@ abstract class WebToolActivity : AppCompatActivity() {
             web.evaluateJavascript("$cb(${JSONObject.quote(name)})", null)
         }
     }
+    private var pendingCam: android.webkit.PermissionRequest? = null
+    private val camPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        val r = pendingCam; pendingCam = null
+        if (r != null) { if (ok) r.grant(arrayOf(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else r.deny() }
+        if (!ok) toast("Camera permission is needed for this")
+    }
     // Generic pickers for subclasses (results come back on the UI thread).
     private var manyCb: ((List<Uri>) -> Unit)? = null
     private var treeCb: ((Uri?) -> Unit)? = null
@@ -94,7 +100,16 @@ abstract class WebToolActivity : AppCompatActivity() {
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? =
                 loader.shouldInterceptRequest(r.url)
         }
-        web.webChromeClient = android.webkit.WebChromeClient() // enables prompt()/confirm() dialogs
+        web.settings.mediaPlaybackRequiresUserGesture = false
+        // prompt()/confirm() dialogs, and the camera for our own pages only (Color Studio, scanner)
+        web.webChromeClient = object : android.webkit.WebChromeClient() {
+            override fun onPermissionRequest(request: android.webkit.PermissionRequest) = runOnUiThread {
+                val video = android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE
+                if (request.origin.host != "appassets.androidplatform.net" || video !in request.resources) { request.deny(); return@runOnUiThread }
+                if (checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) request.grant(arrayOf(video))
+                else { pendingCam = request; camPerm.launch(android.Manifest.permission.CAMERA) }
+            }
+        }
         web.addJavascriptInterface(bridge(), "Fm")
         // A WebView ignores its own padding, so inset a container around it instead.
         val root = android.widget.FrameLayout(this).apply { setBackgroundColor(Breeze.pal(this@WebToolActivity).window) }
@@ -134,6 +149,29 @@ abstract class WebToolActivity : AppCompatActivity() {
         @JavascriptInterface fun help(topic: String) = runOnUiThread {
             startActivity(Intent(this@WebToolActivity, HelpActivity::class.java).putExtra("topic", topic))
         }
+
+        /** Copy to the system clipboard; [sensitive] hides the preview (Android 13+) for passwords. */
+        @JavascriptInterface fun copyText(text: String, sensitive: Boolean) = runOnUiThread {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val clip = android.content.ClipData.newPlainText(if (sensitive) "password" else "text", text)
+            if (sensitive) clip.description.extras = android.os.PersistableBundle().apply {
+                putBoolean(if (android.os.Build.VERSION.SDK_INT >= 33) android.content.ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE", true) }
+            cm.setPrimaryClip(clip)
+            if (android.os.Build.VERSION.SDK_INT < 33) toast("Copied")
+        }
+        /** Save a login (site address, user, password) to Firmament's password store. */
+        @JavascriptInterface fun savePassword(site: String, user: String, pass: String): String = runCatching {
+            Passwords.init(this@WebToolActivity)
+            val origin = Passwords.originOf(if ("://" in site) site else "https://${site.trim()}")
+            require(origin.isNotEmpty()) { "Enter the site's address" }
+            Passwords.save(origin, user, pass)
+        }.getOrElse { "error: " + it.message }
+        /** Encrypted storage for small secrets (password maker presets). */
+        @JavascriptInterface fun secureGet(name: String): String = runCatching { Passwords.getBlob(this@WebToolActivity, name) }.getOrDefault("")
+        @JavascriptInterface fun securePut(name: String, text: String): Boolean = runCatching { Passwords.putBlob(this@WebToolActivity, name, text) }.isSuccess
+        @JavascriptInterface fun openColors() = runOnUiThread { startActivity(Intent(this@WebToolActivity, ColorStudioActivity::class.java)) }
+        /** The page open in the browser (to suggest a site for saving). */
+        @JavascriptInterface fun browserUrl(): String = MainActivity.instance?.tab()?.url ?: ""
 
         /** Save text to a file the user picks (any size). */
         @JavascriptInterface fun saveFile(name: String, text: String) = runOnUiThread {

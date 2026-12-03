@@ -1,0 +1,176 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Scanner</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<script src="../shared/theme.js"></script>
+<script src="zxing.min.js"></script>
+<style>
+  @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
+  .fa { font-family: FA; font-style: normal; font-weight: 900; }
+  body { display: flex; flex-direction: column; background: #000; }
+  body > .bar { min-height: 52px; gap: 8px; }
+  .title { flex: 1; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .title .fa { color: var(--accent); }
+  #view { position: relative; flex: 1; overflow: hidden; background: #000; }
+  #view video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #frame { position: absolute; left: 50%; top: 45%; width: 72vmin; height: 72vmin; max-width: 340px; max-height: 340px; transform: translate(-50%, -50%);
+           border-radius: 18px; box-shadow: 0 0 0 9999px rgba(0,0,0,.45); }
+  #frame::before, #frame::after { content: ""; position: absolute; inset: -3px; border-radius: 20px; border: 3px solid var(--accent);
+           -webkit-mask: linear-gradient(#000 0 0) top left / 30% 30% no-repeat, linear-gradient(#000 0 0) top right / 30% 30% no-repeat, linear-gradient(#000 0 0) bottom left / 30% 30% no-repeat, linear-gradient(#000 0 0) bottom right / 30% 30% no-repeat; }
+  #laser { position: absolute; left: 8%; right: 8%; height: 2px; background: var(--accent); box-shadow: 0 0 10px var(--accent); top: 10%; animation: sweep 2s ease-in-out infinite alternate; }
+  @keyframes sweep { to { top: 90%; } }
+  body.found #laser { display: none; }
+  #msg { position: absolute; left: 0; right: 0; bottom: 18px; text-align: center; color: #fff; font-size: 14px; text-shadow: 0 1px 3px #000; padding: 0 20px; }
+  #tools { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 10px; }
+  #tools button { width: 44px; height: 44px; border-radius: 50%; padding: 0; background: #000a; border-color: #fff4; color: #fff; }
+  #tools button.on { background: var(--accent); }
+  #result { background: var(--panel); border-top: 1px solid var(--border); padding: 12px 14px calc(14px + env(safe-area-inset-bottom)); display: none; max-height: 55vh; overflow: auto; }
+  body.found #result { display: block; }
+  #result .kind { font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+  #result .val { font: 15px ui-monospace, monospace; margin: 8px 0 10px; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 30vh; overflow: auto; }
+  .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; z-index: 5; }
+  .sheet.on { display: flex; align-items: flex-end; }
+  .sheet > div { background: var(--panel); width: 100%; max-height: 80vh; overflow: auto; padding: 10px 12px 16px; border-radius: 12px 12px 0 0; box-sizing: border-box; }
+  .hi { padding: 10px 4px; border-bottom: 1px solid var(--line); }
+  .hi .v { font: 13px ui-monospace, monospace; overflow-wrap: anywhere; } .hi small { color: var(--muted); font-size: 11px; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 6px 0 10px; font-size: 14px; } dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button onclick="Fm.close()" aria-label="Close">✕</button>
+  <div class="title"><span class="fa">&#xf02a;</span>Scanner</div>
+  <button class="fa" onclick="history()" aria-label="History">&#xf1da;</button>
+</div>
+<div id="view">
+  <video id="vid" playsinline muted></video>
+  <div id="frame"><div id="laser"></div></div>
+  <div id="tools"><button class="fa" id="torch" onclick="torch()" aria-label="Torch" style="display:none">&#xf0eb;</button><button class="fa" onclick="flip()" aria-label="Switch camera">&#xf2f1;</button></div>
+  <div id="msg">Starting the camera…</div>
+</div>
+<div id="result">
+  <div class="kind"><span class="fa" id="rIcon" style="color:var(--accent)">&#xf02a;</span><span id="rKind"></span></div>
+  <div id="rBody"></div>
+  <div class="acts" id="rActs"></div>
+</div>
+<div class="sheet" id="sheet" onclick="if(event.target===this)this.classList.remove('on')"><div id="sb"></div></div>
+
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var stream = null, facing = 'environment', detector = null, zx = null, scanning = false, timer = 0, last = '';
+  var can = document.createElement('canvas'), ctx = can.getContext('2d', { willReadFrequently: true });
+
+  // ---------------- decoders: the engine's own first, then ZXing ----------------
+  function setupDecoders() {
+    if ('BarcodeDetector' in window) {
+      return BarcodeDetector.getSupportedFormats().then(function (f) { if (f && f.length) detector = new BarcodeDetector({ formats: f }); }).catch(function () {});
+    }
+    return Promise.resolve();
+  }
+  function zxReader() {
+    if (zx || !window.ZXing) return zx;
+    var hints = new Map(), F = ZXing.BarcodeFormat;
+    hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [F.QR_CODE, F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.CODE_93, F.ITF, F.CODABAR, F.DATA_MATRIX, F.PDF_417, F.AZTEC]);
+    hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+    zx = new ZXing.MultiFormatReader(); zx.setHints(hints); return zx;
+  }
+  var FMT = { qr_code: 'QR code', ean_13: 'EAN-13', ean_8: 'EAN-8', upc_a: 'UPC-A', upc_e: 'UPC-E', code_128: 'Code 128', code_39: 'Code 39', code_93: 'Code 93', itf: 'ITF', codabar: 'Codabar', data_matrix: 'Data Matrix', pdf417: 'PDF417', aztec: 'Aztec' };
+  /** Decode a canvas with ZXing; returns {text, format} or null. */
+  function zxDecode(c) {
+    var r = zxReader(); if (!r) return null;
+    try {
+      var src = new ZXing.HTMLCanvasElementLuminanceSource(c), res = r.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(src)));
+      return { text: res.getText(), format: FMT[String(ZXing.BarcodeFormat[res.getBarcodeFormat()]).toLowerCase()] || String(ZXing.BarcodeFormat[res.getBarcodeFormat()]) };
+    } catch (e) { return null; } finally { try { r.reset(); } catch (e) {} }
+  }
+  window.zxDecode = zxDecode;
+
+  function tick() {
+    if (!scanning) return;
+    var v = $('vid');
+    if (!v.videoWidth) { timer = setTimeout(tick, 150); return; }
+    if (detector) {
+      detector.detect(v).then(function (codes) {
+        if (codes && codes.length) found(codes[0].rawValue, FMT[codes[0].format] || codes[0].format); else timer = setTimeout(tick, 120);
+      }).catch(function () { detector = null; timer = setTimeout(tick, 120); });
+      return;
+    }
+    // ZXing: decode the middle of the picture (where the frame is), scaled down for speed.
+    var s = Math.min(v.videoWidth, v.videoHeight) * 0.85, w = Math.min(720, Math.round(s));
+    can.width = w; can.height = w;
+    ctx.drawImage(v, (v.videoWidth - s) / 2, (v.videoHeight - s) * 0.45, s, s, 0, 0, w, w);
+    var r = zxDecode(can);
+    if (r) found(r.text, r.format); else timer = setTimeout(tick, 60);
+  }
+
+  function start() {
+    stop(); $('msg').textContent = 'Starting the camera…'; document.body.classList.remove('found');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('msg').textContent = 'The camera isn\'t available here.'; return; }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }).then(function (st) {
+      stream = st; var v = $('vid'); v.srcObject = st; v.play();
+      var track = st.getVideoTracks()[0], caps = track.getCapabilities ? track.getCapabilities() : {};
+      $('torch').style.display = caps.torch ? '' : 'none';
+      try { if (caps.focusMode && caps.focusMode.indexOf('continuous') >= 0) track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
+      $('msg').textContent = 'Point at a QR code or barcode';
+      scanning = true; setupDecoders().then(tick);
+    }).catch(function (e) { $('msg').textContent = 'Couldn\'t open the camera (' + (e.name || e) + ').'; });
+  }
+  function stop() { scanning = false; clearTimeout(timer); if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+  var torchOn = false;
+  function torch() { var t = stream && stream.getVideoTracks()[0]; if (!t) return; torchOn = !torchOn; t.applyConstraints({ advanced: [{ torch: torchOn }] }).catch(function () {}); $('torch').classList.toggle('on', torchOn); }
+  function flip() { facing = facing === 'environment' ? 'user' : 'environment'; start(); }
+
+  // ---------------- results ----------------
+  function found(text, format) {
+    scanning = false; clearTimeout(timer);
+    try { navigator.vibrate && navigator.vibrate(60); } catch (e) {}
+    document.body.classList.add('found'); $('vid').pause();
+    show(text, format);
+    var h = hist(); if (!h.length || h[0].t !== text) { h.unshift({ t: text, f: format, at: Date.now() }); localStorage.setItem('fm.scan.history', JSON.stringify(h.slice(0, 60))); }
+  }
+  function again() { document.body.classList.remove('found'); $('vid').play(); scanning = true; tick(); }
+  function hist() { try { return JSON.parse(localStorage.getItem('fm.scan.history') || '[]'); } catch (e) { return []; } }
+  function btn(icon, label, fn, go) { return '<button' + (go ? ' class="go"' : '') + ' onclick="' + fn + '"><span class="fa">' + icon + '</span> ' + label + '</button>'; }
+  var cur = '';
+  function show(text, format) {
+    cur = text; var acts = [], body = '<div class="val">' + esc(text) + '</div>', kind = format || 'Code', icon = '&#xf02a;';
+    var wifi = /^WIFI:/i.test(text) && {}, m;
+    if (/^https?:\/\//i.test(text)) { kind += ' · web address'; icon = '&#xf0ac;'; acts.push(btn('&#xf35d;', 'Open in tab', 'Fm.openInTab(cur)', true)); }
+    else if (wifi) {
+      kind += ' · Wi-Fi network'; icon = '&#xf1eb;';
+      text.replace(/(^WIFI:|;)([STPH]):((?:\\.|[^;])*)/gi, function (_, a, k, v) { wifi[k.toUpperCase()] = v.replace(/\\(.)/g, '$1'); });
+      body = '<dl><dt>Network</dt><dd>' + esc(wifi.S || '') + '</dd><dt>Security</dt><dd>' + esc(wifi.T || 'open') + '</dd>' + (wifi.P ? '<dt>Password</dt><dd style="font-family:ui-monospace,monospace">' + esc(wifi.P) + '</dd>' : '') + (wifi.H === 'true' ? '<dt>Hidden</dt><dd>yes</dd>' : '') + '</dl>';
+      if (wifi.P) { window._wp = wifi.P; acts.push(btn('&#xf084;', 'Copy password', 'Fm.copyText(window._wp,true)', true)); }
+    }
+    else if ((m = /^(tel|mailto|sms|smsto|geo|market):/i.exec(text))) { kind += ' · ' + { tel: 'phone number', mailto: 'email', sms: 'text message', smsto: 'text message', geo: 'location', market: 'app' }[m[1].toLowerCase()]; icon = '&#xf3cd;'; acts.push(btn('&#xf35d;', 'Open', 'Fm.openExternal(cur)', true)); }
+    else if (/^BEGIN:VCARD/i.test(text)) { kind += ' · contact card'; icon = '&#xf2bb;'; }
+    else if (/^\d{8,14}$/.test(text)) { kind += ' · product number'; icon = '&#xf291;'; acts.push(btn('&#xf002;', 'Look up product', 'Fm.openInTab(Fm.searchUrl(cur))', true)); }
+    else if (/^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(text)) { kind += ' · web address'; icon = '&#xf0ac;'; acts.push(btn('&#xf35d;', 'Open in tab', 'Fm.openInTab("https://"+cur)', true)); }
+    else acts.push(btn('&#xf002;', 'Search the web', 'Fm.openInTab(Fm.searchUrl(cur))'));
+    acts.push(btn('&#xf0c5;', 'Copy', 'Fm.copyText(cur,false);Fm.toastMsg("Copied")'));
+    acts.push(btn('&#xf030;', 'Scan again', 'again()'));
+    $('rKind').textContent = kind; $('rIcon').innerHTML = icon; $('rBody').innerHTML = body; $('rActs').innerHTML = acts.join('');
+  }
+  function history() {
+    var h = hist();
+    $('sb').innerHTML = '<h3 style="margin:4px 2px 8px">Scan history</h3>' + (h.length ? h.map(function (x, i) {
+      return '<div class="hi" onclick="document.getElementById(\'sheet\').classList.remove(\'on\');showOld(' + i + ')"><div class="v">' + esc(x.t.length > 200 ? x.t.slice(0, 200) + '…' : x.t) + '</div><small>' + esc(x.f || '') + ' · ' + new Date(x.at).toLocaleString() + '</small></div>';
+    }).join('') + '<div style="margin-top:10px"><button onclick="localStorage.removeItem(\'fm.scan.history\');history()"><span class="fa">&#xf2ed;</span> Clear history</button></div>' : '<div style="color:var(--muted);padding:10px 2px">Nothing scanned yet.</div>');
+    $('sheet').classList.add('on');
+  }
+  function showOld(i) { var x = hist()[i]; scanning = false; clearTimeout(timer); document.body.classList.add('found'); $('vid').pause(); show(x.t, x.f); }
+  window.onAppBack = function () {
+    if ($('sheet').classList.contains('on')) { $('sheet').classList.remove('on'); return 'stay'; }
+    if (document.body.classList.contains('found')) { again(); return 'stay'; }
+    stop(); return 'close';
+  };
+  document.addEventListener('visibilitychange', function () { if (document.hidden) stop(); else if (!stream) start(); });
+  start();
+</script>
+</body>
+</html>

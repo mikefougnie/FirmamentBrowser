@@ -21,6 +21,42 @@
   .kv b { color: var(--muted); font-weight: normal; }
   .swatch { width: 100%; height: 60px; border-radius: 8px; border: 1px solid var(--border); }
   .del { background: var(--neg-bg); } .add { background: var(--pos-bg); }
+  /* ---- Letter Adder ---- */
+  @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
+  .fa { font-family: FA; font-style: normal; font-weight: 900; }
+  .la-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+  .la-label { display: flex; justify-content: space-between; font: 11px ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+  .la-in { width: 100%; box-sizing: border-box; background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 8px; font: 600 22px ui-monospace, monospace; letter-spacing: .14em; padding: 10px 12px; outline: none; }
+  .la-in:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+  .la-plus { text-align: center; color: var(--accent); font: 700 18px ui-monospace, monospace; margin: 4px 0; }
+  .la-head { display: flex; justify-content: space-between; align-items: center; margin: 14px 0 8px; padding-top: 12px; border-top: 1px dashed var(--border); }
+  .la-step { display: flex; align-items: center; gap: 8px; }
+  .la-step button { width: 38px; height: 34px; border-radius: 17px; padding: 0; color: var(--accent); }
+  .la-step span { font: 12px ui-monospace, monospace; color: var(--muted); min-width: 62px; text-align: center; }
+  .la-out { font: 800 clamp(28px, 9vw, 44px) ui-monospace, monospace; letter-spacing: .08em; display: flex; flex-wrap: wrap; gap: .06em; min-height: 1.2em; line-height: 1.1; }
+  .la-out span { position: relative; padding-bottom: 6px; }
+  .la-out span::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 2px; background: currentColor; opacity: .8; }
+  .la-out .num { color: var(--neutral); } .la-out .up { color: var(--accent); } .la-out .low { color: var(--positive); }
+  .la-out .bang { color: var(--text); } .la-out .bang::after { display: none; } .la-out .ph { color: var(--muted); font-size: 16px; font-weight: 500; }
+  .la-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; font-size: 12px; color: var(--muted); }
+  .la-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .la-note { color: var(--negative); font: 12px ui-monospace, monospace; margin-top: 8px; }
+  .la-copy { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
+  .la-copy code { flex: 1; min-width: 0; font: 15px ui-monospace, monospace; letter-spacing: .08em; background: var(--input); border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; word-break: break-all; }
+  .la-match.ok { border-color: var(--positive); } .la-match.bad { border-color: var(--negative); }
+  .la-cols { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; }
+  .la-col { flex: none; width: 58px; background: var(--input); border: 1px solid var(--border); border-radius: 10px; padding: 8px 4px; text-align: center; font-family: ui-monospace, monospace; }
+  .la-col .op { font-size: 17px; font-weight: 700; } .la-col .v { font-size: 10px; color: var(--muted); }
+  .la-col .sg { color: var(--accent); font-size: 11px; } .la-col .sum { font-size: 10px; color: var(--muted); margin-top: 4px; }
+  .la-col .rl { font-size: 10px; color: var(--negative); } .la-col .off { font-size: 9px; color: var(--accent); }
+  .la-col hr { border: 0; border-top: 1px solid var(--border); margin: 6px 4px; }
+  .la-col .res { font-size: 21px; font-weight: 800; } .la-col .lb { font-size: 8px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .la-col.num .res { color: var(--neutral); } .la-col.up .res { color: var(--accent); } .la-col.low .res { color: var(--positive); }
+  .la-pre { display: flex; align-items: center; gap: 8px; padding: 9px 2px; border-bottom: 1px solid var(--border); }
+  .la-pre .n { flex: 1; min-width: 0; } .la-pre .n b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .la-pre .n small { color: var(--muted); font-size: 11px; } .la-pre code { font: 13px ui-monospace, monospace; letter-spacing: .06em; }
+  .la-pre button { flex: none; padding: 6px 9px; }
+  .la-form label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 3px; }
   .diff div { white-space: pre-wrap; font: 12px ui-monospace, monospace; padding: 0 6px; }
 </style>
 </head>
@@ -99,7 +135,7 @@ var TOOLS = {
     '<h3>Timestamps</h3><input id="ti" class="in" placeholder="Unix seconds / ms, or a date like 2026-12-02 08:00">' +
     '<div class="row"><button class="go" onclick="timeDo()">Convert</button><button onclick="$(\'ti\').value=Math.floor(Date.now()/1000);timeDo()">Now</button></div><div id="to" class="kv"></div>' },
   color: { name: 'Colors (HEX / RGB / HSL)', html:
-    '<h3>Colors</h3><div class="row"><input id="ci" class="in" value="#3daee9" oninput="colorDo()"><input type="color" id="cp" value="#3daee9" oninput="$(\'ci\').value=this.value;colorDo()" style="width:60px;height:40px"></div>' +
+    '<h3>Colors</h3><div class="row"><button class="go" onclick="Fm.openColors()">Open Color Studio: harmonies, contrast, camera</button></div><div class="row"><input id="ci" class="in" value="#3daee9" oninput="colorDo()"><input type="color" id="cp" value="#3daee9" oninput="$(\'ci\').value=this.value;colorDo()" style="width:60px;height:40px"></div>' +
     '<div id="cs" class="swatch"></div><div id="co" class="kv" style="margin-top:8px"></div>' },
   uuid: { name: 'UUIDs & passwords', html:
     '<h3>Generate</h3><div class="row"><input id="un" class="in" type="number" value="5" style="max-width:80px"><button class="go" onclick="uuidDo()">UUID v4</button>' +
@@ -114,11 +150,144 @@ var TOOLS = {
   units: { name: 'CSS units (px / rem / em / %)', html:
     '<h3>CSS units</h3><div class="row"><input id="xv" class="in" value="24" oninput="unitDo()"><select id="xu" class="in" onchange="unitDo()"><option>px</option><option>rem</option><option>em</option><option>pt</option></select>' +
     '<input id="xb" class="in" value="16" oninput="unitDo()" title="Base font size (px)"></div><div class="muted">Last box: base font size in px</div><div id="xo" class="kv"></div>' },
+  adder: { name: 'Password maker (Letter Adder)', html:
+    '<div class="la-card"><div class="la-label"><span>Presets</span><span id="laPCount"></span></div><div id="laPresets"></div>' +
+    '<div class="row" style="margin-top:8px"><button onclick="presetForm()"><span class="fa">&#xf0c7;</span> Save these phrases as a preset</button></div><div id="laPForm"></div></div>' +
+    '<div class="la-card">' +
+    '<div class="la-label"><span>String A</span><span id="laCA">0 / 12</span></div><input class="la-in" id="laA" maxlength="12" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Abcd" oninput="adderDo()">' +
+    '<div class="la-plus">+</div>' +
+    '<div class="la-label"><span>String B</span><span id="laCB">0 / 12</span></div><input class="la-in" id="laB" maxlength="12" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="EfgH" oninput="adderDo()">' +
+    '<div class="la-head"><span class="la-label" style="margin:0">Result</span><div class="la-step"><button class="fa" onclick="adderRoll(-1)" aria-label="Roll down one letter">&#xf078;</button><span id="laRoll">roll 0</span><button class="fa" onclick="adderRoll(1)" aria-label="Roll up one letter">&#xf077;</button></div></div>' +
+    '<div class="la-out" id="laOut"></div><div class="la-note" id="laNote"></div>' +
+    '<div class="la-legend"><span><i style="background:var(--neutral)"></i>number · both capitals</span><span><i style="background:var(--accent)"></i>capital · mixed case</span><span><i style="background:var(--positive)"></i>lowercase · both lowercase</span></div>' +
+    '</div>' +
+    '<div class="la-card"><div class="la-label"><span>Copy &amp; check</span></div>' +
+    '<div class="la-copy"><code id="laVal">—</code><button class="go" id="laCopy" onclick="adderCopy()" disabled><span class="fa">&#xf0c5;</span> Copy</button></div>' +
+    '<div class="la-label"><span>Type it back to verify</span></div><input class="la-in la-match" id="laMatch" style="font-size:17px" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Paste or type it…" oninput="adderMatch()">' +
+    '<div class="row" style="margin-top:12px"><button id="laSave" onclick="adderSaveForm()" disabled><span class="fa">&#xf084;</span> Save to passwords</button></div><div id="laSaveBox"></div></div>' +
+    '<div class="la-card"><div class="la-label"><span>Column breakdown</span></div><div class="la-cols" id="laCols"></div></div>' +
+    '<div class="muted" style="line-height:1.6"><b>Rules.</b> a/A=1 … z/Z=26. Each column adds the two letters and rolls over at 26 with no carry: ((sum−1) mod 26)+1. Both capitals → number, both lowercase → lowercase letter, one of each → capital letter. The roll buttons shift every column up or down together. Letters only, up to 12 per string; the result ends with "!".</div>' },
   lorem: { name: 'Lorem ipsum', html:
     '<h3>Placeholder text</h3><div class="row"><input id="ln" class="in" type="number" value="3" style="max-width:80px"><button class="go" onclick="loremDo()">Paragraphs</button><button onclick="copy($(\'lo\').textContent)">Copy</button></div><div id="lo" class="out"></div>' }
 };
 
-function show(id) { main.innerHTML = TOOLS[id].html; localStorage.setItem('fm.tool', id); $('tool').value = id; if (id === 'color') colorDo(); if (id === 'units') unitDo(); }
+function show(id) { main.innerHTML = TOOLS[id].html; localStorage.setItem('fm.tool', id); $('tool').value = id; if (id === 'color') colorDo(); if (id === 'units') unitDo(); if (id === 'adder') adderInit(); }
+
+// ---------------- Password maker (Letter Adder) ----------------
+var laOffset = 0, laStr = '';
+function laVal(ch) { return ch.toLowerCase().charCodeAt(0) - 96; }
+function laUp(ch) { return ch >= 'A' && ch <= 'Z'; }
+function laRollN(n) { return (((n - 1) % 26) + 26) % 26 + 1; }
+function laCombine(a, b) {
+  var raw = laVal(a) + laVal(b), s = laRollN(raw + laOffset), ua = laUp(a), ub = laUp(b);
+  if (ua && ub) return { mode: 'num', ch: String(s), label: 'number', raw: raw, sum: s };
+  if (!ua && !ub) return { mode: 'low', ch: String.fromCharCode(96 + s), label: 'lower', raw: raw, sum: s };
+  return { mode: 'up', ch: String.fromCharCode(64 + s), label: 'capital', raw: raw, sum: s };
+}
+function laClean(el) { var v = el.value.replace(/[^A-Za-z]/g, '').slice(0, 12); if (v !== el.value) el.value = v; return v; }
+// ---- presets: saved phrase pairs that can roll over on a schedule (stored encrypted) ----
+var laPresets = [], laShown = {};
+var PERIODS = { none: 'never rolls', day: 'rolls daily', week: 'rolls weekly', month: 'rolls monthly', quarter: 'rolls every 3 months', year: 'rolls yearly' };
+function laCompute(a, b, off) { var keep = laOffset; laOffset = off; var n = Math.min(a.length, b.length), s = ''; for (var i = 0; i < n; i++) s += laCombine(a[i], b[i]).ch; laOffset = keep; return n ? s + '!' : ''; }
+function laDate(s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+function laAdd(d, period, k) { var x = new Date(d); if (period === 'day') x.setDate(x.getDate() + k); else if (period === 'week') x.setDate(x.getDate() + 7 * k); else if (period === 'month') x.setMonth(x.getMonth() + k); else if (period === 'quarter') x.setMonth(x.getMonth() + 3 * k); else if (period === 'year') x.setFullYear(x.getFullYear() + k); return x; }
+/** Whole periods since the start date (0 before or on the start). */
+function laPeriods(p, now) {
+  if (!p.period || p.period === 'none') return 0;
+  var start = laDate(p.start), k = 0; now = now || new Date();
+  if (now < start) return 0;
+  if (p.period === 'day' || p.period === 'week') { k = Math.floor((now - start) / 86400000 / (p.period === 'week' ? 7 : 1)); }
+  else { k = Math.floor(((now.getFullYear() - start.getFullYear()) * 12 + now.getMonth() - start.getMonth()) / (p.period === 'quarter' ? 3 : p.period === 'year' ? 12 : 1)); while (k > 0 && laAdd(start, p.period, k) > now) k--; }
+  return k;
+}
+function laPresetNow(p) { var k = laPeriods(p); return { k: k, cur: laCompute(p.a, p.b, p.roll + k), prev: k > 0 ? laCompute(p.a, p.b, p.roll + k - 1) : '', next: p.period && p.period !== 'none' ? laAdd(laDate(p.start), p.period, k + 1) : null }; }
+function presetsLoad() { try { laPresets = JSON.parse(Fm.secureGet('adder-presets') || '[]'); } catch (e) { laPresets = []; } }
+function presetsSave() { Fm.securePut('adder-presets', JSON.stringify(laPresets)); }
+function presetsRender() {
+  var box = $('laPresets'); if (!box) return;
+  $('laPCount').textContent = laPresets.length ? laPresets.length + ' saved · encrypted' : '';
+  box.innerHTML = laPresets.length ? laPresets.map(function (p, i) {
+    var r = laPresetNow(p), shown = laShown[p.id];
+    return '<div class="la-pre"><div class="n"><b>' + esc(p.name) + '</b><small>' + PERIODS[p.period || 'none'] + (r.next ? ' · next ' + r.next.toLocaleDateString() : '') + '</small><br>' +
+      '<code>' + (shown ? esc(r.cur) : '•'.repeat(Math.min(r.cur.length, 14))) + '</code></div>' +
+      '<button class="fa" onclick="laShown[' + p.id + ']=!laShown[' + p.id + '];presetsRender()" aria-label="Show">' + (shown ? '&#xf070;' : '&#xf06e;') + '</button>' +
+      '<button class="fa" onclick="Fm.copyText(laPresetNow(laPresets[' + i + ']).cur,true)" aria-label="Copy current">&#xf0c5;</button>' +
+      '<button class="fa" onclick="presetMenu(' + i + ')" aria-label="More">&#xf142;</button></div>';
+  }).join('') : '<div class="muted">Save a pair of phrases to reuse them. With a rotation schedule the roll moves up one step each period, so the password changes on its own.</div>';
+}
+function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function presetForm(edit) {
+  var p = edit != null ? laPresets[edit] : null, a = laClean($('laA')), b = laClean($('laB'));
+  if (!p && (!a || !b)) return alert('Enter both strings first');
+  var today = new Date(), iso = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
+  $('laPForm').innerHTML = '<div class="la-form"><label>Name</label><input class="in" id="lpN" placeholder="e.g. Bank, Work email" value="' + (p ? esc(p.name) : '') + '">' +
+    '<label>Rotation</label><select class="in" id="lpP">' + Object.keys(PERIODS).map(function (k) { return '<option value="' + k + '"' + ((p ? p.period : 'none') === k ? ' selected' : '') + '>' + { none: 'No rotation', day: 'Daily', week: 'Weekly', month: 'Monthly', quarter: 'Every 3 months', year: 'Yearly' }[k] + '</option>'; }).join('') + '</select>' +
+    '<label>Rotation starts</label><input class="in" type="date" id="lpS" value="' + (p ? p.start : iso) + '">' +
+    '<div class="muted" style="margin-top:6px">' + (p ? 'Phrases stay as saved.' : 'Saves String A, String B and the current roll (' + (laOffset > 0 ? '+' : '') + laOffset + ').') + ' Each period after the start date adds one to the roll.</div>' +
+    '<div class="row"><button class="go" onclick="presetSave(' + (edit != null ? edit : -1) + ')">Save</button><button onclick="$(\'laPForm\').innerHTML=\'\'">Cancel</button></div></div>';
+}
+function presetSave(i) {
+  var name = $('lpN').value.trim() || 'Preset', per = $('lpP').value, start = $('lpS').value || new Date().toISOString().slice(0, 10);
+  if (i >= 0) { var p = laPresets[i]; p.name = name; p.period = per; p.start = start; }
+  else laPresets.push({ id: Date.now(), name: name, a: laClean($('laA')), b: laClean($('laB')), roll: laOffset, period: per, start: start });
+  presetsSave(); $('laPForm').innerHTML = ''; presetsRender(); Fm.toastMsg('Preset saved');
+}
+function presetLoad(i) {
+  var p = laPresets[i], r = laPresetNow(p);
+  $('laA').value = p.a; $('laB').value = p.b; laOffset = p.roll + r.k;
+  $('laRoll').textContent = 'roll ' + (laOffset > 0 ? '+' : '') + laOffset; adderDo(); Fm.toastMsg('Loaded ' + p.name + (r.k ? ' (rolled ' + r.k + '×)' : ''));
+}
+function presetMenu(i) {
+  var p = laPresets[i], r = laPresetNow(p);
+  $('laPForm').innerHTML = '<div class="la-form"><b>' + esc(p.name) + '</b>' +
+    '<div class="row"><button onclick="presetLoad(' + i + ');$(\'laPForm\').innerHTML=\'\'"><span class="fa">&#xf2f6;</span> Load into the maker</button>' +
+    (r.prev ? '<button onclick="Fm.copyText(laPresetNow(laPresets[' + i + ']).prev,true)"><span class="fa">&#xf1da;</span> Copy previous</button>' : '') +
+    (r.next ? '<button onclick="Fm.copyText(laCompute(laPresets[' + i + '].a,laPresets[' + i + '].b,laPresets[' + i + '].roll+laPresetNow(laPresets[' + i + ']).k+1),true)"><span class="fa">&#xf051;</span> Copy next</button>' : '') +
+    '<button onclick="adderSaveFor(' + i + ')"><span class="fa">&#xf084;</span> Save current to passwords</button>' +
+    '<button onclick="presetForm(' + i + ')"><span class="fa">&#xf044;</span> Edit</button>' +
+    '<button onclick="if(confirm(\'Delete this preset?\')){laPresets.splice(' + i + ',1);presetsSave();presetsRender();$(\'laPForm\').innerHTML=\'\'}" style="color:var(--negative)"><span class="fa">&#xf2ed;</span></button>' +
+    '<button onclick="$(\'laPForm\').innerHTML=\'\'">Close</button></div>' +
+    (r.next ? '<div class="muted">Rolled ' + r.k + ' time' + (r.k === 1 ? '' : 's') + ' since ' + laDate(p.start).toLocaleDateString() + '. Next roll on ' + r.next.toLocaleDateString() + '. Use "Copy previous" for the old password when a site asks for it while changing.</div>' : '') + '</div>';
+}
+function adderSaveFor(i) { presetLoad(i); adderSaveForm(); $('laSaveBox').scrollIntoView({ block: 'center' }); }
+
+function adderInit() {
+  presetsLoad(); presetsRender();
+  try { var st = JSON.parse(sessionStorage.getItem('fm.adder') || 'null'); if (st) { $('laA').value = st.a; $('laB').value = st.b; laOffset = st.o; } } catch (e) {}
+  if (!$('laA').value && !$('laB').value) { $('laA').value = 'Abcd'; $('laB').value = 'EfgH'; }
+  $('laRoll').textContent = 'roll ' + (laOffset > 0 ? '+' : '') + laOffset; adderDo();
+}
+function adderRoll(d) { laOffset += d; $('laRoll').textContent = 'roll ' + (laOffset > 0 ? '+' : '') + laOffset; adderDo(); }
+function adderDo() {
+  var a = laClean($('laA')), b = laClean($('laB')), n = Math.min(a.length, b.length), out = $('laOut'), cols = $('laCols'), prod = '';
+  $('laCA').textContent = a.length + ' / 12'; $('laCB').textContent = b.length + ' / 12';
+  try { sessionStorage.setItem('fm.adder', JSON.stringify({ a: a, b: b, o: laOffset })); } catch (e) {}
+  out.innerHTML = ''; cols.innerHTML = '';
+  if (!n) { out.innerHTML = '<span class="ph">— enter two strings —</span>'; cols.innerHTML = '<span class="muted">Columns appear here as you type.</span>'; }
+  for (var i = 0; i < n; i++) {
+    var r = laCombine(a[i], b[i]); prod += r.ch;
+    var sp = document.createElement('span'); sp.className = r.mode; sp.textContent = r.ch; out.appendChild(sp);
+    var c = document.createElement('div'); c.className = 'la-col ' + r.mode;
+    c.innerHTML = '<div class="op">' + a[i] + '</div><div class="v">' + laVal(a[i]) + '</div><div class="sg">+</div><div class="op">' + b[i] + '</div><div class="v">' + laVal(b[i]) + '</div>' +
+      '<div class="sum">= ' + r.raw + '</div>' + (laOffset ? '<div class="off">roll ' + (laOffset > 0 ? '+' : '') + laOffset + '</div>' : '') +
+      (r.sum !== r.raw ? '<div class="rl">↻ ' + r.sum + '</div>' : '') + '<hr><div class="res">' + r.ch + '</div><div class="lb">' + r.label + '</div>';
+    cols.appendChild(c);
+  }
+  if (n) { var bang = document.createElement('span'); bang.className = 'bang'; bang.textContent = '!'; out.appendChild(bang); }
+  laStr = n ? (prod + '!').replace(/\s+/g, '') : '';
+  $('laVal').textContent = laStr || '—'; $('laCopy').disabled = $('laSave').disabled = !laStr;
+  $('laNote').textContent = a.length !== b.length && a.length && b.length ? 'Lengths differ (' + a.length + ' vs ' + b.length + '). Extra letters have no partner and are dropped; computing ' + n + ' column' + (n === 1 ? '' : 's') + '.' : '';
+  adderMatch();
+}
+function adderMatch() { var m = $('laMatch'), v = m.value.replace(/\s+/g, ''); m.classList.remove('ok', 'bad'); if (v) m.classList.add(laStr && v === laStr ? 'ok' : 'bad'); }
+function adderCopy() { if (!laStr) return; Fm.copyText(laStr, true); var b = $('laCopy'); b.innerHTML = '<span class="fa">&#xf00c;</span> Copied'; clearTimeout(b._t); b._t = setTimeout(function () { b.innerHTML = '<span class="fa">&#xf0c5;</span> Copy'; }, 1200); }
+function adderSaveForm() {
+  var u = ''; try { u = Fm.browserUrl(); } catch (e) {}
+  $('laSaveBox').innerHTML = '<div class="la-label" style="margin-top:12px"><span>Site</span></div><input class="in" id="laSite" placeholder="example.com" value="' + (/^https?:/.test(u) ? u.replace(/^(https?:\/\/[^/]+).*/, '$1') : '') + '">' +
+    '<div class="la-label" style="margin-top:8px"><span>User name</span></div><input class="in" id="laUser" placeholder="you@example.com">' +
+    '<div class="row"><button class="go" onclick="adderSave()">Save</button><button onclick="$(\'laSaveBox\').innerHTML=\'\'">Cancel</button></div>';
+}
+function adderSave() { var r = Fm.savePassword($('laSite').value, $('laUser').value, laStr); if (r.indexOf('error') === 0) return alert(r.slice(7)); $('laSaveBox').innerHTML = '<div class="ok" style="margin-top:8px">' + (r === 'updated' ? 'Password updated' : r === 'same' ? 'Already saved' : 'Saved to passwords') + '</div>'; }
 
 // ---- tool logic ----
 function sendHttp() {

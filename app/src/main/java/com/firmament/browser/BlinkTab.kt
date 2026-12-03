@@ -75,10 +75,12 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         cookieManager().setAcceptThirdPartyCookies(web, true)
 
         web.addJavascriptInterface(PickerBridge(), "FirmamentPicker")
+        setupPasswords()
 
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(v: WebView, u: String, favicon: Bitmap?) {
                 if (Favicons.origin(u) != Favicons.origin(url)) icon = favicon ?: Favicons.cached(u)
+                loginOrigin = null
                 url = u; progress = 0; changed()
                 if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
                     v.evaluateJavascript(screen.pageScript(id, scrolled), null) // late fallback for very old WebView
@@ -329,6 +331,37 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         if (web.width == 0 || web.height == 0) return cb(null)
         val b = Bitmap.createBitmap(web.width, web.height, Bitmap.Config.ARGB_8888)
         web.draw(Canvas(b)); cb(b)
+    }
+
+    // ---------------- Passwords ----------------
+    private var pwReply: androidx.webkit.JavaScriptReplyProxy? = null
+    private var pwReplyOrigin = ""
+
+    /** Login detection/fill via WebMessageListener: Android tells us the real origin and frame. */
+    private fun setupPasswords() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
+            !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        runCatching {
+            WebViewCompat.addWebMessageListener(web, "FirmamentPw", setOf("*")) { _, message, sourceOrigin, isMainFrame, reply ->
+                if (!isMainFrame) return@addWebMessageListener
+                val origin = sourceOrigin.toString().trimEnd('/').lowercase()
+                if (!origin.startsWith("http")) return@addWebMessageListener
+                val j = runCatching { org.json.JSONObject(message.data ?: "") }.getOrNull() ?: return@addWebMessageListener
+                when (j.optString("t")) {
+                    "form" -> { pwReply = reply; pwReplyOrigin = origin; loginOrigin = origin; host.onLoginForm(this, origin) }
+                    "submit" -> { pwReply = reply; pwReplyOrigin = origin
+                        host.onLoginSubmitted(this, origin, j.optString("u"), j.optString("p")) }
+                }
+            }
+            WebViewCompat.addDocumentStartJavaScript(web, activity.assets.open("shared/pw-capture.js").bufferedReader().readText(), setOf("*"))
+        }
+    }
+
+    override fun fillLogin(origin: String, user: String, pass: String): Boolean {
+        val r = pwReply ?: return false
+        if (origin != pwReplyOrigin || Passwords.originOf(url) != origin) return false
+        r.postMessage(org.json.JSONObject().put("t", "fill").put("u", user).put("p", pass).toString())
+        return true
     }
 
     override fun destroy() { cdp?.close(); web.stopLoading(); web.destroy() }

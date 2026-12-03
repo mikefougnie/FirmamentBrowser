@@ -35,6 +35,10 @@ interface TabHost {
     fun onFindResult(active: Int, total: Int)
     /** A view-source: link or address. */
     fun viewSource(tab: BrowserTab, url: String)
+    /** The page (main frame, [origin]) has a login form. */
+    fun onLoginForm(tab: BrowserTab, origin: String) {}
+    /** A login was submitted on [origin]. */
+    fun onLoginSubmitted(tab: BrowserTab, origin: String, user: String, pass: String) {}
 }
 
 /**
@@ -50,6 +54,10 @@ abstract class BrowserTab(val host: TabHost, val id: String, val session: String
     var title: String = "New tab"; protected set
     var url: String = ""; protected set
     var progress: Int = 100; protected set
+    /** Origin of the login form on the current page, if one was found. */
+    var loginOrigin: String? = null
+    /** Fill a login into the current page's form. Only fills if the page is still [origin]. */
+    open fun fillLogin(origin: String, user: String, pass: String): Boolean = false
     /** The page's icon (favicon), null until known. */
     var icon: android.graphics.Bitmap? = null; protected set
 

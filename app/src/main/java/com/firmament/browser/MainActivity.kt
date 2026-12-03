@@ -50,6 +50,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private lateinit var fwdBtn: TextView
     private lateinit var lockIcon: TextView
     private lateinit var starIcon: TextView
+    private lateinit var keyIcon: TextView
     private var loadFill: android.graphics.drawable.ClipDrawable? = null
     private var loadAnim: android.animation.ValueAnimator? = null
     private var shownProgress = 100
@@ -69,6 +70,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         TextStore.init(this)
         DevServer.init(this)
         Bookmarks.init(this)
+        runCatching { Passwords.init(this) }
+        Passwords.offerToSave = getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("offerPasswords", true)
         setContentView(buildUi())
         if (savedInstanceState == null) window.decorView.postDelayed({ Support.maybeAsk(this) }, 3500)
         Breeze.systemBars(this)
@@ -181,16 +184,24 @@ class MainActivity : AppCompatActivity(), TabHost {
             setOnClickListener { toggleBookmark() }
             setOnLongClickListener { start(BookmarksActivity::class.java); true }
         }
+        // Key: shown when this page has a login form and a saved login for its site. Tap to fill.
+        keyIcon = TextView(this).apply {
+            text = "\uf084"; typeface = Fa.font(this@MainActivity); textSize = 14f; gravity = Gravity.CENTER
+            setPadding(dp(8), 0, dp(4), 0); setTextColor(p.accent); visibility = View.GONE; contentDescription = "Fill saved login"
+            setOnClickListener { fillLoginMenu() }
+            setOnLongClickListener { start(PasswordsActivity::class.java); true }
+        }
         val urlBox = FrameLayout(this).apply {
             addView(urlBar, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
             addView(lockIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL))
             addView(starIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL))
+            addView(keyIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(30) })
         }
         bar.addView(urlBox, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         bar.addView(smallButton("</>") { tab()?.let { showSources(it) } }.apply { textSize = 13f })
         bar.addView(smallButton("⟳") { tab()?.reload(hard = false) })
-        bar.addView(smallButton("\uf0c3") { openPlayground(null) }.apply {
-            typeface = Fa.font(this@MainActivity); textSize = 15f; setTextColor(pal.accent); contentDescription = "Playground"
+        bar.addView(smallButton("\uf0e8") { openPlayground(null) }.apply {
+            typeface = Fa.font(this@MainActivity); textSize = 15f; setTextColor(pal.accent); contentDescription = "Full Stack Sandbox"
         })
         menuBtn = smallButton("⋮") { if (tabs.isNotEmpty()) DropdownMenu.show(this, menuBtn, menu()) }
         bar.addView(menuBtn)
@@ -446,6 +457,67 @@ class MainActivity : AppCompatActivity(), TabHost {
         else MenuChoice(n.title, icon = "\uf0c1") { go(n.url!!) }
     }
 
+    // ---------------- Passwords ----------------
+    private fun savedFor(t: BrowserTab?): List<Passwords.Login> {
+        val o = t?.loginOrigin ?: return emptyList()
+        return if (Passwords.originOf(t.url) == o) runCatching { Passwords.forOrigin(o) }.getOrDefault(emptyList()) else emptyList()
+    }
+
+    private fun showKey(t: BrowserTab) {
+        val has = savedFor(t).isNotEmpty()
+        keyIcon.visibility = if (has) View.VISIBLE else View.GONE
+        urlBar.setPadding(urlBar.paddingLeft, dp(6), if (has) dp(60) else dp(34), dp(6))
+    }
+
+    override fun onLoginForm(tab: BrowserTab, origin: String) {
+        if (tab !== tab()) return
+        showKey(tab)
+        if (savedFor(tab).isNotEmpty()) notice("Saved login for ${Passwords.hostOf(origin)}: tap the key to fill it")
+    }
+
+    private var lastOffer = ""
+    override fun onLoginSubmitted(tab: BrowserTab, origin: String, user: String, pass: String) {
+        if (pass.isEmpty() || !Passwords.offerToSave || Passwords.isNever(origin)) return
+        val key = "$origin|$user|$pass"; if (key == lastOffer) return; lastOffer = key
+        val ex = runCatching { Passwords.forOrigin(origin).firstOrNull { it.username == user } }.getOrNull()
+        if (ex != null && ex.password == pass) return
+        val host = Passwords.hostOf(origin)
+        val update = ex != null
+        val masked = "•".repeat(pass.length.coerceIn(6, 14))
+        android.app.AlertDialog.Builder(this)
+            .setTitle(if (update) "Update password for $host?" else "Save password for $host?")
+            .setMessage((if (user.isNotEmpty()) "User: $user
+" else "") + "Password: $masked
+
+Stored encrypted on this phone only.")
+            .setPositiveButton(if (update) "Update" else "Save") { _, _ ->
+                runCatching { Passwords.save(origin, user, pass) }.onSuccess { notice(if (update) "Password updated" else "Password saved") }
+                    .onFailure { notice("Couldn't save: ${it.message}", true) }
+                tab()?.let { showKey(it) }
+            }
+            .setNeutralButton("Never for this site") { _, _ -> Passwords.setNever(origin, true); notice("Won't offer for $host") }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    /** Key tapped: fill the only login, or choose one. */
+    private fun fillLoginMenu() {
+        val t = tab() ?: return
+        val logins = savedFor(t)
+        val origin = t.loginOrigin ?: return
+        fun fill(l: Passwords.Login) {
+            if (t.fillLogin(origin, l.username, l.password)) { Passwords.markUsed(l.id); notice("Filled ${l.username.ifEmpty { "password" }}") }
+            else notice("The page changed; reload and try again")
+        }
+        when (logins.size) {
+            0 -> start(PasswordsActivity::class.java)
+            1 -> fill(logins[0])
+            else -> android.app.AlertDialog.Builder(this).setTitle("Fill login for ${Passwords.hostOf(origin)}")
+                .setItems(logins.map { it.username.ifEmpty { "(no user name)" } }.toTypedArray()) { _, i -> fill(logins[i]) }
+                .setNeutralButton("Saved passwords") { _, _ -> start(PasswordsActivity::class.java) }.show()
+        }
+    }
+
     private fun securityInfo() {
         val u = tab()?.url ?: return
         val host = runCatching { android.net.Uri.parse(u).host }.getOrNull() ?: u
@@ -464,6 +536,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             showProgress(tab.progress)
             showSecurity(tab.url)
             showStar(tab.url)
+            showKey(tab)
             tab.icon?.let { ic -> if (Bookmarks.isBookmarked(tab.url)) Bookmarks.setIcon(tab.url, ic) }
             backBtn.alpha = if (tab.canGoBack()) 1f else 0.35f
             fwdBtn.alpha = if (tab.canGoForward()) 1f else 0.35f
@@ -661,6 +734,19 @@ class MainActivity : AppCompatActivity(), TabHost {
                 if (n.isFolder) MenuEntry(n.title, icon = "\uf07b", choices = { bookmarkChoices(n.id) })
                 else MenuEntry(n.title, icon = "\uf0c1") { go(n.url!!) }
             }),
+            MenuCategory("\uf084", "Passwords", listOf(
+                MenuEntry("Fill login on this page", icon = "\uf084", hint = if (savedFor(t).isEmpty()) "none saved here" else null) {
+                    if (savedFor(tab()).isEmpty()) notice(if (tab()?.engine == Engine.GECKO) "Passwords work in Blink tabs" else "No saved login for this page's form") else fillLoginMenu()
+                },
+                MenuEntry("Saved passwords", icon = "\uf023") { start(PasswordsActivity::class.java) },
+                MenuEntry("Password maker", icon = "\uf0d0", hint = "Letter Adder") {
+                    startActivity(Intent(this, ToolboxActivity::class.java).putExtra("topic", "adder"))
+                },
+                MenuEntry("Offer to save passwords", icon = "\uf0c7", toggle = { Passwords.offerToSave }) {
+                    Passwords.offerToSave = !Passwords.offerToSave
+                    getSharedPreferences("prefs", MODE_PRIVATE).edit().putBoolean("offerPasswords", Passwords.offerToSave).apply()
+                },
+            )),
             MenuCategory("\uf390", "Display", listOf(
                 MenuEntry("Rendering engine", icon = "\uf085", value = { if (t?.engine == Engine.GECKO) "Gecko" else "Blink" }, choices = {
                     listOf(
@@ -704,7 +790,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             MenuCategory("\uf002", "Inspect", listOf(
                 MenuEntry("View source", icon = "\uf121", hint = "</>") { t?.let { showSources(it) } },
                 MenuEntry("Inspector (Eruda)", icon = "\uf188", hint = "F12") { t?.toggleInspector((frame.width / density).roundToInt()) },
-                MenuEntry("Pick element → Playground", icon = "\uf25a") { t?.startPicker() },
+                MenuEntry("Pick element → Sandbox", icon = "\uf25a") { t?.startPicker() },
                 MenuEntry("Requests log", icon = "\uf03a") {
                     val b = tab() as? BlinkTab
                     if (b?.cdp?.connected == true) showSources(b)
@@ -712,7 +798,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                 },
             )),
             MenuCategory("\uf121", "Code", listOf(
-                MenuEntry("Playground", icon = "\uf0c3", hint = "HTML·PHP·SQL") { openPlayground(null) },
+                MenuEntry("Full Stack Sandbox", icon = "\uf0e8", hint = "HTML·PHP·SQL") { openPlayground(null) },
+                MenuEntry("Site Builder", icon = "\uf5fd", hint = "blocks → sandbox") { start(BuilderActivity::class.java) },
                 MenuEntry("Code editor", icon = "\uf044") { openBlankEditor() },
                 MenuEntry("Scratchpad", icon = "\uf328") { openScratchpad() },
             )),
@@ -740,6 +827,9 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Upload files to a server…", icon = "\uf093") { start(ProjectsActivity::class.java, "deploy") },
             )),
             MenuCategory("\uf552", "Toolbox", listOf(
+                MenuEntry("Color Studio", icon = "\uf53f", hint = "harmonies · contrast · camera") { start(ColorStudioActivity::class.java) },
+                MenuEntry("Barcode & QR scanner", icon = "\uf02a") { start(ScannerActivity::class.java) },
+                MenuEntry("Password maker", icon = "\uf0d0", hint = "Letter Adder") { startActivity(Intent(this, ToolboxActivity::class.java).putExtra("topic", "adder")) },
                 MenuEntry("Network", icon = "\uf6ff", choices = { listOf(MenuChoice("HTTP client", icon = "\uf6ff", action = tool("http")), MenuChoice("URL encode · decode · parse", icon = "\uf0c1", action = tool("url"))) }),
                 MenuEntry("Encode / Decode", icon = "\uf362", choices = { listOf(MenuChoice("Base64", icon = "\uf362", action = tool("b64")), MenuChoice("URL", icon = "\uf0c1", action = tool("url")),
                     MenuChoice("HTML entities", icon = "\uf1c9", action = tool("entities")), MenuChoice("JWT decoder", icon = "\uf084", action = tool("jwt"))) }),
@@ -916,7 +1006,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             items += "Download image" to { download(imageUrl, (tab as? BlinkTab)?.web?.settings?.userAgentString ?: "", null, null, null, tab.url) }
             items += "Copy image address" to { copySmall(imageUrl) }
         }
-        items += "Pick element → playground" to { tab.startPicker() }
+        items += "Pick element → Sandbox" to { tab.startPicker() }
         AlertDialog.Builder(this).setTitle((linkUrl ?: imageUrl ?: "").take(100))
             .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
     }

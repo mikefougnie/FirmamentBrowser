@@ -128,7 +128,7 @@
   <li><b>‹ ›</b> go back and forward; they're greyed out when there's nowhere to go.</li>
   <li><b>Hard reload</b> (⋮ › Browse, or <kbd>Ctrl+Shift+R</kbd>) fetches everything fresh, skipping the cache, <em>without</em> logging you out. Cookies and storage are untouched.</li>
   <li><b>Find in page</b>: ⋮ › Browse › Find in page, or <kbd>Ctrl+F</kbd>.</li>
-  <li><b>Long-press</b> a link or image: open in a new tab or a separate login, open in the background, copy, share, download, or pick the element for the playground.</li>
+  <li><b>Long-press</b> a link or image: open in a new tab or a separate login, open in the background, copy, share, download, or pick the element for the Full Stack Sandbox.</li>
   <li><b>Downloads</b> go to your Downloads folder. <b>Uploads</b> (any "choose file" button on a site) open the phone's file picker.</li>
   <li><b>Pop-ups</b> such as "Sign in with Google" open as tabs in the same session, so the login finishes properly.</li>
   <li><b>Print</b> opens Android's print dialog, which can also save to PDF. <b>Save page</b> stores a complete <code>.mhtml</code> copy.</li>
@@ -171,7 +171,7 @@
   <li>snippets</li>
 </ul>
 <p>Tap the same item again to close it. It's sized to stay usable even under a fake 2K screen.</p>
-<p><b>Pick element → playground</b>: tap an element once to highlight it, then tap again to send its HTML plus every CSS rule that styles it (including <code>@media</code> rules, fonts and CSS variables) to the playground. It's great for studying how a site built something.</p>
+<p><b>Pick element → Sandbox</b>: tap an element once to highlight it, then tap again to send its HTML plus every CSS rule that styles it (including <code>@media</code> rules, fonts and CSS variables) to the playground. It's great for studying how a site built something.</p>
 </section>
 
 <section id="scratchpad" data-title="Blank page and scratchpad (no clipboard limits)">
@@ -185,12 +185,12 @@
 <p><b>⋮ › Browse › New blank page</b> opens an empty editor. Paste or open code, optionally set a pretend address (so relative links and images resolve), then <b>▶ Preview</b> it in a real tab.</p>
 </section>
 
-<section id="playground" data-title="Playground (HTML, CSS, JS, PHP, SQL)">
-<h2>Playground (HTML, CSS, JS, PHP, SQL)</h2>
-<p>Open it with the <b>flask button</b> in the toolbar (between ⟳ and ⋮), or <b>⋮ › Code › Playground</b>. The selector at the top left switches between three modes:</p>
+<section id="playground" data-title="Full Stack Sandbox (HTML, CSS, JS, PHP, SQL)">
+<h2>Full Stack Sandbox (HTML, CSS, JS, PHP, SQL)</h2>
+<p>Open it with the <b>sitemap button</b> in the toolbar (between ⟳ and ⋮), or <b>⋮ › Code › Full Stack Sandbox</b>. (It used to be called the Playground.) The selector at the top left switches between three modes:</p>
 <ul>
   <li><b>HTML:</b> HTML, CSS and JS panes with a live preview, CodePen-style. The preview updates as you type while <em>auto</em> is ticked.</li>
-  <li><b>PHP + SQL:</b> the main pane is PHP, run by the phone's local server, with your CSS and JS added. The <b>SQL</b> tab runs against the <code>playground</code> database (<b>▶ Run SQL</b> or <kbd>Ctrl+Enter</kbd>), and results appear in the console (⌨). The first time you open the playground it loads a <b>working form</b> (PHP + SQL + JS + CSS) and creates its table, so you can use it right away.</li>
+  <li><b>PHP + SQL:</b> the main pane is PHP, run by the phone's local server, with your CSS and JS added. The <b>SQL</b> tab runs against the <code>playground</code> database (<b>▶ Run SQL</b> or <kbd>Ctrl+Enter</kbd>), and results appear in the console (⌨). The first time you open the sandbox it loads a <b>working form</b> (PHP + SQL + JS + CSS) and creates its table, so you can use it right away.</li>
   <li><b>Sites (/www):</b> your whole workspace is the folder <code>/www</code>, and each folder in it is a site, such as <code>/www/example1.com/</code> or <code>/www/example2.com/</code>, holding any mix of files and subfolders.
     <ul>
       <li>Tap the <b>folder</b> button (or the path) to browse <code>/www</code>. At the top level: <b>New site</b>, <b>Upload a folder as a site</b>, or a sample (Simple form, Learning forum). Inside a site: <b>New file</b>, <b>New folder</b>, <b>Upload files</b> or <b>Upload folder</b>. Tap <b>⋮</b> beside anything to rename or delete it.</li>
@@ -356,6 +356,79 @@
 </ul>
 </section>
 
+<section id="builder" data-title="Site Builder">
+<h2>Site Builder</h2>
+<p><b>⋮ › Code › Site Builder</b> builds a page from blocks, then hands all of its code to the Full Stack Sandbox.</p>
+<ul>
+  <li><b>Blocks:</b> Navigation, Hero, Text, Image, Features, Gallery, Quote, Call to action, Contact form and Footer. Tap <b>Add block</b>, tap a block to edit it, and use the arrows to reorder.</li>
+  <li><b>Style:</b> main, accent, background and text colors (or a palette from Color Studio), the font, and corner rounding. Starters: Business, Portfolio, Church / ministry and Blank.</li>
+  <li><b>Preview:</b> the page as visitors will see it, including the mobile menu.</li>
+  <li><b>Contact form:</b> a real PHP + SQL form. It checks the fields in the browser, then saves messages in a <code>contact_messages</code> table. View them in the SQL Editor.</li>
+  <li><b>Send</b> (paper plane):
+    <ul>
+      <li><b>Open as a sandbox pen:</b> the HTML/PHP, CSS, JS and SQL panes are filled in, the table is created and the form works right away.</li>
+      <li><b>Create a site in /www:</b> separate <code>index.php</code> (or <code>index.html</code>), <code>style.css</code>, <code>script.js</code> and <code>setup.sql</code>, with its own database. It's ready to edit in the sandbox's Sites mode and upload with Deploy.</li>
+      <li><b>Save as one HTML file</b> or <b>Copy the page</b>.</li>
+    </ul>
+  </li>
+</ul>
+</section>
+
+<section id="colors" data-title="Color Studio: harmonies, contrast, camera">
+<h2>Color Studio</h2>
+<p><b>⋮ › Toolbox › Color Studio</b>.</p>
+<ul>
+  <li><b>Pick a colour</b> on the wheel, with the H, S and L sliders, by typing any HEX, <code>rgb()</code>, <code>hsl()</code> or color name, or by tapping the big swatch for Android's picker.</li>
+  <li><b>Sample with camera:</b> point at anything and the crosshair reads its color live (averaged over a small spot, so it's steady). Tap to sample a different point, <b>Freeze</b> to hold the picture, <b>Use</b> to make it the base color.</li>
+  <li><b>Harmony:</b> complementary, analogous, triadic, split complementary, tetradic, square, monochromatic, shades, tints and tones, shown on the wheel and as swatches. Each swatch shows whether white or black text reads better on it. Tap a swatch to build from it, or ⧉ to copy its HEX.</li>
+  <li><b>Contrast check:</b> the WCAG ratio for any text and background, with AA/AAA results for normal and large text. <b>Fix contrast</b> adjusts the text colour until it passes AA.</li>
+  <li><b>Save palette</b>, copy it as <b>CSS</b> variables, or <b>Use in Site Builder</b>.</li>
+</ul>
+</section>
+
+<section id="scanner" data-title="Barcode and QR scanner">
+<h2>Barcode and QR scanner</h2>
+<p><b>⋮ › Toolbox › Barcode &amp; QR scanner</b>.</p>
+<ul>
+  <li><b>Formats:</b> QR codes, product barcodes (EAN-13, EAN-8, UPC-A, UPC-E), Code 128, Code 39, Code 93, ITF, Codabar, Data Matrix, PDF417 and Aztec.</li>
+  <li><b>How it reads:</b> it uses the phone's built-in barcode reader when the browser engine has one, otherwise a bundled reader (ZXing).</li>
+  <li><b>What it offers:</b> web addresses open in a tab; Wi-Fi codes show the network name and password, with a copy button; phone, email, text and map codes open the right app; product numbers can be looked up with your search engine.</li>
+  <li><b>Extras:</b> the torch button lights up dark codes, the rotate button switches cameras, and the clock button shows your scan history.</li>
+</ul>
+</section>
+
+<section id="passwords" data-title="Passwords and the password maker">
+<h2>Passwords</h2>
+<ul>
+  <li><b>Saving:</b> when you sign in on a site in a Blink tab, Firmament asks <i>Save password?</i> (or <i>Update</i> if it changed). Choose <b>Never for this site</b> to stop asking there. Turn offers off in <b>⋮ › Passwords › Offer to save passwords</b>.</li>
+  <li><b>Filling:</b> when a page has a login form and you have a saved login for that site, a <b>key</b> appears in the address bar. Tap it to fill in, or pick which account if you have several. Pages never receive a password unless you tap the key.</li>
+  <li><b>Saved passwords</b> (⋮ › Passwords, or long-press the key):
+    <ul>
+      <li>Browse and search by site.</li>
+      <li>Showing, copying or exporting a password asks for your phone's screen lock. It then stays unlocked for two minutes.</li>
+      <li>Add and edit logins, with a generator and a strength meter.</li>
+      <li>Import the CSV that Chrome, Edge, Firefox, Bitwarden or 1Password export. Export a Chrome-style CSV, which isn't encrypted, so delete it after use.</li>
+    </ul>
+  </li>
+  <li><b>Security:</b> logins are stored encrypted (AES-256-GCM) with a key kept in Android's secure hardware. Copied passwords are marked sensitive, so Android hides them from clipboard previews. Saving and filling work in Blink tabs; Gecko tabs aren't supported yet.</li>
+  <li><b>Password maker (Letter Adder)</b> (⋮ › Toolbox, or Toolbox › Password maker): adds two phrases letter by letter.
+    <ul>
+      <li>a/A=1 … z/Z=26. Each column rolls over at 26 with no carry.</li>
+      <li>Two capitals give a number, two lowercase letters give a lowercase letter, and one of each gives a capital. The result ends in <b>!</b>.</li>
+      <li>The roll arrows shift every column together.</li>
+      <li><b>Copy</b>, type it back to check it, or <b>Save to passwords</b>.</li>
+    </ul>
+  </li>
+  <li><b>Presets:</b> save a phrase pair with a rotation schedule (daily, weekly, monthly, every 3 months or yearly). Each period after the start date adds one to the roll, so the password changes by itself.
+    <ul>
+      <li>Each preset shows its next roll date.</li>
+      <li><b>Copy previous</b> gives the old password for "change password" forms, and <b>Copy next</b> gives the coming one.</li>
+      <li>Presets are stored encrypted, like your saved logins.</li>
+    </ul>
+  </li>
+</ul>
+</section>
+
 <section id="toolbox" data-title="Toolbox">
 <h2>Toolbox</h2>
 <p><b>⋮ › Toolbox</b> opens each tool directly, grouped as Network, Encode / Decode, Crypto, Data and Design. Inside the Toolbox, the list at the top switches tools.</p>
@@ -454,7 +527,7 @@
 <tr><td><kbd>F12</kbd></td><td>Inspector</td></tr>
 <tr><td><kbd>Ctrl+P</kbd> / <kbd>Ctrl+S</kbd></td><td>Print / save page</td></tr>
 <tr><td><kbd>Alt+←</kbd> / <kbd>Alt+→</kbd></td><td>Back / forward</td></tr>
-<tr><td><kbd>Ctrl+Enter</kbd></td><td>Run (playground, SQL)</td></tr>
+<tr><td><kbd>Ctrl+Enter</kbd></td><td>Run (sandbox, SQL)</td></tr>
 </table>
 </section>
 

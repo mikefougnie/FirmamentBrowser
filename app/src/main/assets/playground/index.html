@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
-<title>Firmament playground</title>
+<title>Full Stack Sandbox</title>
 <link rel="stylesheet" href="../shared/tool.css">
 <script src="../shared/theme.js"></script>
 <style>
@@ -548,7 +548,13 @@
   } else if (saved && saved.mode === 'project' && Fm.phpAvailable()) {
     setMode('project', true);
   } else if (saved && (saved.html || saved.css || saved.js)) {
-    penName = saved.penName || ''; setAll(saved);
+    penName = saved.penName || '';
+    if (localStorage.getItem('fm.pg.runSqlFirst') && saved.sql && saved.mode === 'php') {
+      // From the Site Builder: create its tables first, then show the page.
+      localStorage.removeItem('fm.pg.runSqlFirst');
+      setMode('php', true); eds.html.set(saved.html || ''); eds.css.set(saved.css || ''); eds.js.set(saved.js || ''); eds.sql.set(saved.sql);
+      call('runSql', [saved.sql]).then(function () { run(); }).catch(function (e) { log('error', 'SQL: ' + e.message); run(); });
+    } else setAll(saved);
   } else if (Fm.phpAvailable()) {
     loadFormSample();          // first visit: a working PHP + SQL + JS + CSS form
   } else setAll(starter);

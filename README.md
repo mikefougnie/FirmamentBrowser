@@ -148,4 +148,4 @@ tools/codemirror/      source for the CodeMirror bundle (npm run build)
 
 Libraries for deploy: Apache Commons Net (FTP/FTPS, Apache 2.0) and JSch (SFTP, BSD).
 
-Third-party: [Font Awesome Free](https://fontawesome.com) icons (CC BY 4.0, font under SIL OFL 1.1), [Eruda](https://github.com/liriliri/eruda) (MIT), [CodeMirror](https://codemirror.net) (MIT), GeckoView (MPL 2.0), [Adminer](https://www.adminer.org) (Apache 2.0), PHP (PHP License) and MariaDB (GPL 2) via [Termux packages](https://github.com/termux/termux-packages). Because MariaDB is GPL, keep this repository's source public if you distribute the APK.
+Third-party: [Font Awesome Free](https://fontawesome.com) icons (CC BY 4.0, font under SIL OFL 1.1), [Eruda](https://github.com/liriliri/eruda) (MIT), [CodeMirror](https://codemirror.net) (MIT), GeckoView (MPL 2.0), [Adminer](https://www.adminer.org) (Apache 2.0), [ZXing](https://github.com/zxing-js/library) barcode reader (Apache 2.0), PHP (PHP License) and MariaDB (GPL 2) via [Termux packages](https://github.com/termux/termux-packages). Because MariaDB is GPL, keep this repository's source public if you distribute the APK.
