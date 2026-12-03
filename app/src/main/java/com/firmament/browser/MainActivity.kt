@@ -174,8 +174,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                 if (a == EditorInfo.IME_ACTION_GO || e?.keyCode == KeyEvent.KEYCODE_ENTER) { go(text.toString()); true } else false
             }
         }
-        backBtn = smallButton("‹") { if (tab()?.goBack() != true) notice("No earlier page in this tab") }
-        fwdBtn = smallButton("›") { val t = tab(); if (t?.canGoForward() == true) t.goForward() else notice("Nothing to go forward to") }
+        backBtn = iconButton("\uf053", "Back") { if (tab()?.goBack() != true) notice("No earlier page in this tab") }
+        fwdBtn = iconButton("\uf054", "Forward") { val t = tab(); if (t?.canGoForward() == true) t.goForward() else notice("Nothing to go forward to") }
         bar.addView(backBtn); bar.addView(fwdBtn)
         // Lock over the start of the address: closed = HTTPS, open = plain HTTP.
         lockIcon = TextView(this).apply {
@@ -204,11 +204,9 @@ class MainActivity : AppCompatActivity(), TabHost {
             addView(keyIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(30) })
         }
         bar.addView(urlBox, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        bar.addView(smallButton("</>") { tab()?.let { showSources(it) } }.apply { textSize = 13f })
-        bar.addView(smallButton("⟳") { tab()?.reload(hard = false) })
-        bar.addView(smallButton("\uf0e8") { openPlayground(null) }.apply {
-            typeface = Fa.font(this@MainActivity); textSize = 15f; setTextColor(pal.accent); contentDescription = "Full Stack Sandbox"
-        })
+        bar.addView(iconButton("\uf121", "View source") { tab()?.let { showSources(it) } })
+        bar.addView(iconButton("\uf2f9", "Reload") { tab()?.reload(hard = false) })
+        bar.addView(iconButton("\uf0e8", "Full Stack Sandbox") { openPlayground(null) }.apply { setTextColor(pal.accent) })
         // Menu button: the Firmament "F" logo.
         menuBtn = android.widget.ImageView(this).apply {
             setImageResource(R.drawable.menu_logo); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
@@ -258,10 +256,24 @@ class MainActivity : AppCompatActivity(), TabHost {
         // Tapping the page always gives it the keyboard focus (fixes typing into page fields
         // going nowhere after the address bar or find bar had focus).
         frame.onTouchDown = {
-            if (urlBar.hasFocus()) urlBar.clearFocus()
-            tab()?.view?.let { v -> if (!v.hasFocus()) { v.isFocusableInTouchMode = true; v.requestFocus() } }
+            // Only step in when the address or find bar is holding the keyboard; otherwise the
+            // page handles focus itself (taking it here would make the keyboard reconnect).
+            val holder = currentFocus
+            if (holder != null && holder !== tab()?.view && holder !is android.webkit.WebView && holder.javaClass.name.indexOf("Gecko") < 0) {
+                holder.clearFocus()
+                tab()?.view?.let { v -> v.isFocusableInTouchMode = true; v.requestFocus() }
+            }
         }
         return outer
+    }
+
+    /** Toolbar icon: a Font Awesome glyph sized to sit with the F logo. */
+    private fun iconButton(glyph: String, desc: String, onClick: () -> Unit) = TextView(this).apply {
+        text = glyph; typeface = Fa.font(this@MainActivity); textSize = 19f; setTextColor(pal.text); gravity = Gravity.CENTER
+        contentDescription = desc; minWidth = dp(40); setPadding(dp(6), 0, dp(6), 0)
+        setOnClickListener { onClick() }
+        foreground = android.util.TypedValue().let { tv -> theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true); getDrawable(tv.resourceId) }
+        layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT)
     }
 
     private fun smallButton(label: String, onClick: () -> Unit) = TextView(this).apply {
