@@ -62,6 +62,8 @@
   #camTop { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; padding: 10px; z-index: 2; }
   #camTop button { background: #000a; border-color: #fff4; color: #fff; }
   #camMsg { position: absolute; left: 0; right: 0; top: 45%; text-align: center; color: #fff; padding: 20px; }
+  .fmt { padding: 2px 0; cursor: pointer; }
+  .fmt:active { color: var(--accent); }
 </style>
 </head>
 <body>
@@ -129,12 +131,36 @@
   function rgbToHsl(r, g, b) { r /= 255; g /= 255; b /= 255; var mx = Math.max(r, g, b), mn = Math.min(r, g, b), h = 0, s = 0, l = (mx + mn) / 2, d = mx - mn;
     if (d) { s = d / (1 - Math.abs(2 * l - 1)); h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; if (h < 0) h += 360; }
     return [Math.round(h), Math.round(s * 100), Math.round(l * 100)]; }
+  /** Plain RGB → CMYK percentages (no ICC profile: a starting point for print, not a proof). */
+  function cmyk(rgb) {
+    var r = rgb[0] / 255, g = rgb[1] / 255, b = rgb[2] / 255, k = 1 - Math.max(r, g, b);
+    if (k >= 1) return [0, 0, 0, 100];
+    return [(1 - r - k) / (1 - k), (1 - g - k) / (1 - k), (1 - b - k) / (1 - k), k].map(function (v) { return Math.round(v * 100); });
+  }
+  function cmykToRgb(c, m, y, k) { return [c, m, y].map(function (v) { return Math.round(255 * (1 - v / 100) * (1 - k / 100)); }); }
+  /** rgb / hsl / cmyk lines; each one copies itself when tapped. */
+  function formats(box, rgb) {
+    var hsl = rgbToHsl(rgb[0], rgb[1], rgb[2]), c = cmyk(rgb);
+    box.innerHTML = '';
+    ['rgb(' + rgb.join(', ') + ')', 'hsl(' + hsl[0] + ', ' + hsl[1] + '%, ' + hsl[2] + '%)', 'C' + c[0] + ' M' + c[1] + ' Y' + c[2] + ' K' + c[3]].forEach(function (t, i) {
+      var d = document.createElement('div'); d.textContent = t; d.className = 'fmt';
+      d.title = i === 2 ? 'Straight conversion with no colour profile. Ask your printer for their profile or a proof.' : 'Tap to copy';
+      d.onclick = function () { Fm.copyText(t, false); }; box.appendChild(d);
+    });
+  }
   function hex(rgb) { return '#' + rgb.map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join(''); }
   function parse(str) {
     str = String(str).trim().toLowerCase(); var m;
     if ((m = /^#?([0-9a-f]{3})$/.exec(str))) return m[1].split('').map(function (c) { return parseInt(c + c, 16); });
     if ((m = /^#?([0-9a-f]{6})$/.exec(str))) return [0, 2, 4].map(function (i) { return parseInt(m[1].substr(i, 2), 16); });
     if ((m = /^rgba?\(\s*(\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(str))) return [+m[1], +m[2], +m[3]].map(function (v) { return clamp(v, 0, 255); });
+    if ((m = /^(?:device-)?cmyk\(\s*([\d.]+)%?[ ,]+([\d.]+)%?[ ,]+([\d.]+)%?[ ,]+([\d.]+)%?/.exec(str))) {
+      var v = [+m[1], +m[2], +m[3], +m[4]], frac = v.every(function (x) { return x <= 1; }) && !/%/.test(str) && /\./.test(str);
+      if (frac) v = v.map(function (x) { return x * 100; });
+      return cmykToRgb.apply(null, v.map(function (x) { return clamp(x, 0, 100); }));
+    }
+    if ((m = /^c\s*([\d.]+)%?[\s,]+m\s*([\d.]+)%?[\s,]+y\s*([\d.]+)%?[\s,]+k\s*([\d.]+)%?$/.exec(str)))
+      return cmykToRgb(clamp(+m[1], 0, 100), clamp(+m[2], 0, 100), clamp(+m[3], 0, 100), clamp(+m[4], 0, 100));
     if ((m = /^hsla?\(\s*([\d.]+)(?:deg)?[ ,]+([\d.]+)%[ ,]+([\d.]+)%/.exec(str))) return hslToRgb(+m[1] % 360, +m[2], +m[3]);
     var c = document.createElement('canvas').getContext('2d'); c.fillStyle = '#010203'; c.fillStyle = str;   // named colors
     return c.fillStyle !== '#010203' || str === '#010203' ? parse(c.fillStyle) : null;
@@ -203,14 +229,17 @@
   $('hex').addEventListener('change', function () { var c = parse(this.value); if (!c) { this.style.borderColor = 'var(--negative)'; return; } this.style.borderColor = ''; setRgb(c); });
   $('hex').addEventListener('keydown', function (e) { if (e.key === 'Enter') this.blur(); });
   $('native').oninput = function () { setRgb(parse(this.value)); };
-  function setRgb(c) { var hsl = rgbToHsl(c[0], c[1], c[2]); H = hsl[0]; S = hsl[1]; L = hsl[2]; update(); }
+  // A colour typed, picked or sampled is kept exactly; HSL is whole numbers, which can shift RGB by 1.
+  var EXACT = null;
+  function setRgb(c) { var hsl = rgbToHsl(c[0], c[1], c[2]); H = hsl[0]; S = hsl[1]; L = hsl[2]; EXACT = { h: H, s: S, l: L, rgb: c.slice(0, 3) }; update(); }
+  function curRgb() { return EXACT && EXACT.h === H && EXACT.s === S && EXACT.l === L ? EXACT.rgb : hslToRgb(H, S, L); }
 
   var cur = [];
   function update(fromSlider) {
-    var rgb = hslToRgb(H, S, L), hx = hex(rgb);
+    var rgb = curRgb(), hx = hex(rgb);
     $('big').style.background = hx; $('native').value = hx;
     if (document.activeElement !== $('hex')) $('hex').value = hx;
-    $('formats').innerHTML = 'rgb(' + rgb.join(', ') + ')<br>hsl(' + H + ', ' + S + '%, ' + L + '%)';
+    formats($('formats'), rgb);
     $('h').value = H; $('s').value = S; $('l').value = L; $('ho').textContent = H + '°'; $('so').textContent = S + '%'; $('lo').textContent = L + '%';
     $('h').style.background = 'linear-gradient(90deg,' + [0, 60, 120, 180, 240, 300, 360].map(function (h) { return hex(hslToRgb(h, S, L)); }).join(',') + ')';
     $('s').style.background = 'linear-gradient(90deg,' + hex(hslToRgb(H, 0, L)) + ',' + hex(hslToRgb(H, 100, L)) + ')';
@@ -306,7 +335,7 @@
     for (var i = 0; i < d.length; i += 4) { t[0] += d[i]; t[1] += d[i + 1]; t[2] += d[i + 2]; }
     var rgb = t.map(function (x) { return Math.round(x / n); }), hsl = rgbToHsl(rgb[0], rgb[1], rgb[2]);
     camHex = hex(rgb); $('camSw').style.background = camHex;
-    $('camTxt').innerHTML = '<b>' + camHex + '</b><br>rgb(' + rgb.join(', ') + ')<br>hsl(' + hsl[0] + ', ' + hsl[1] + '%, ' + hsl[2] + '%)';
+    $('camTxt').innerHTML = '<b>' + camHex + '</b>'; var fb = document.createElement('div'); formats(fb, rgb); $('camTxt').appendChild(fb);
   }
   function camLoop() { if (!camStream) return; if (!frozen) sample(); camRaf = requestAnimationFrame(function () { setTimeout(camLoop, 120); }); }
   function camUse() { var c = parse(camHex); camClose(); setRgb(c); Fm.toastMsg('Sampled ' + camHex); }
