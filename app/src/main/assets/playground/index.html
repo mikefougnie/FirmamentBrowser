@@ -15,6 +15,13 @@
   #previewWrap { flex: 1; min-height: 0; background: #fff; display: none; }
   #previewWrap.on { display: block; }
   #preview { width: 100%; height: 100%; border: 0; background: #fff; }
+  /* Fake screen: the frame gets the screen's CSS width (so media queries and innerWidth are real) and is zoomed to fit */
+  #previewWrap { position: relative; overflow: hidden; }
+  body.fake #previewWrap { background: var(--panel2); }
+  body.fake #preview { position: absolute; left: 0; top: 0; transform-origin: 0 0; box-shadow: 0 0 0 1px var(--border); }
+  #scrTag { display: none; position: absolute; right: 6px; bottom: 6px; padding: 3px 8px; border-radius: 10px; background: rgba(0,0,0,.6); color: #fff; font: 11px system-ui, sans-serif; z-index: 2; }
+  body.fake #scrTag { display: block; }
+  #scrBtn.on { color: var(--accent); }
   @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
   .fa { font-family: FA; font-style: normal; font-weight: 900; font-size: 16px; line-height: 1; }
   /* three-way pill: one track, the chosen option is a filled pill */
@@ -65,6 +72,8 @@
   <div class="seg" id="layoutSeg">
     <span class="thumb"></span><button class="fa" data-l="code" title="Code only" aria-label="Code only">&#xf121;</button><button class="fa on" data-l="split" title="Code and preview (drag the bar to resize)" aria-label="Split"><i style="transform:rotate(90deg)">&#xf0db;</i></button><button class="fa" data-l="view" title="Preview only" aria-label="Preview only">&#xe209;</button>
   </div>
+  <button class="fa" id="scrBtn" onclick="pickScreen()" title="Fake screen: preview at a phone, tablet, laptop or desktop size" aria-label="Fake screen">&#xf390;</button>
+  <select id="scrSel" style="position:absolute;opacity:0;pointer-events:none;width:1px;height:1px" onchange="setScreen(this.value)"></select>
   <button class="fa" id="conBtn" onclick="toggleConsole()" title="Console" aria-label="Console">&#xf120;</button>
   <button onclick="Fm.help('playground')" title="Help">?</button>
 </div>
@@ -90,7 +99,7 @@
   <div class="pane" id="p-file"></div>
 </div>
 <div id="divider" title="Drag to resize · double-tap to reset"><span class="fa" style="font-size:14px">&#xf7a4;</span></div>
-<div id="previewWrap"><iframe id="preview" sandbox="allow-scripts allow-forms allow-modals allow-popups"></iframe></div>
+<div id="previewWrap"><iframe id="preview" sandbox="allow-scripts allow-forms allow-modals allow-popups"></iframe><div id="scrTag" onclick="pickScreen()"></div></div>
 <div id="console"></div>
 <div id="explorer" class="sheet" onclick="if(event.target===this)closeExplorer()"><div>
   <div style="display:flex;align-items:center;gap:8px;padding:6px 2px 8px;border-bottom:1px solid var(--border)">
@@ -166,6 +175,43 @@
 
   // async bridge calls
   var cbs = {}, seq = 0;
+  // ---- fake screens: preview a site as it looks on another device ----
+  var SCREENS = [
+    ['off', 'Fit the preview (no fake screen)'],
+    ['390x844', 'Phone: 390 × 844 (iPhone 15)'], ['412x915', 'Phone: 412 × 915 (Android)'], ['430x932', 'Large phone: 430 × 932'],
+    ['820x1180', 'Tablet: 820 × 1180 (iPad Air)'], ['1180x820', 'Tablet landscape: 1180 × 820'],
+    ['1280x800', 'Small laptop: 1280 × 800'], ['1366x768', 'Laptop: 1366 × 768'], ['1536x864', '15.6″ 1080p laptop at 125%: 1536 × 864'],
+    ['1440x900', 'MacBook: 1440 × 900'], ['1920x1080', 'Desktop: 1920 × 1080'], ['2560x1440', '2K monitor: 2560 × 1440'],
+    ['custom', 'Custom size…'], ['rotate', 'Rotate (swap width and height)']];
+  var screenNow = localStorage.getItem('fm.pg.screen') || 'off';
+  function pickScreen() {
+    var sel = document.getElementById('scrSel'); sel.innerHTML = '';
+    SCREENS.forEach(function (x) { var o = document.createElement('option'); o.value = x[0]; o.textContent = (x[0] === screenNow ? '✓ ' : '') + x[1]; sel.appendChild(o); });
+    var isPreset = SCREENS.some(function (x) { return x[0] === screenNow; });
+    if (!isPreset) { var o = document.createElement('option'); o.value = screenNow; o.textContent = '✓ Custom: ' + screenNow.replace('x', ' × '); sel.insertBefore(o, sel.options[1]); }
+    sel.value = screenNow;
+    if (sel.showPicker) { try { sel.showPicker(); return; } catch (e) {} }
+    sel.focus(); sel.click();
+  }
+  function setScreen(v) {
+    if (v === 'custom') { var c = prompt('Screen size in CSS pixels, width × height', screenNow !== 'off' ? screenNow : '1366x768'); if (!c) return pickScreenReset(); var m = /(\d{2,5})\s*[x×*, ]\s*(\d{2,5})/.exec(c); if (!m) return pickScreenReset(); v = m[1] + 'x' + m[2]; }
+    if (v === 'rotate') { if (screenNow === 'off') return pickScreenReset(); var p = screenNow.split('x'); v = p[1] + 'x' + p[0]; }
+    screenNow = v; localStorage.setItem('fm.pg.screen', v); applyScreen();
+    if (v !== 'off' && layout === 'code') setLayout('split');
+  }
+  function pickScreenReset() { document.getElementById('scrSel').value = screenNow; }
+  function applyScreen() {
+    var f = document.getElementById('preview'), wrap = document.getElementById('previewWrap'), tag = document.getElementById('scrTag');
+    var on = screenNow !== 'off'; document.body.classList.toggle('fake', on); document.getElementById('scrBtn').classList.toggle('on', on);
+    if (!on) { f.style.width = f.style.height = f.style.transform = ''; return; }
+    var wh = screenNow.split('x').map(Number), W = wh[0], H = wh[1], box = wrap.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    // Width is what layouts respond to: show the full width, and fill the visible height at that zoom.
+    var s = Math.min(1, box.width / W), h = Math.max(box.height / s, Math.min(H, box.height / s));
+    f.style.width = W + 'px'; f.style.height = Math.round(h) + 'px'; f.style.transform = 'scale(' + s + ')';
+    tag.textContent = W + ' × ' + H + '  ·  ' + Math.round(s * 100) + '%';
+  }
+  if (window.ResizeObserver) new ResizeObserver(function () { applyScreen(); }).observe(document.getElementById('previewWrap'));
   function call(fn, args) { return new Promise(function (ok, bad) { var id = 'c' + (++seq); cbs[id] = [ok, bad]; Fm[fn].apply(Fm, args.concat([id])); }); }
   window.fmDone = function (id, r) { var c = cbs[id]; delete cbs[id]; if (c) (r.ok ? c[0](r.value) : c[1](new Error(r.error))); };
 
