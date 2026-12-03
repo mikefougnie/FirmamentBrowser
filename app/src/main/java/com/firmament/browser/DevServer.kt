@@ -129,7 +129,11 @@ object DevServer {
             post_max_size=1024M
             max_execution_time=300
             display_errors=On
-            error_reporting=E_ALL
+            ; Like XAMPP/hosting: errors and warnings show, but PHP 8.4/8.5 "Deprecated" notices about older
+            ; code (Textpattern, WordPress plugins…) don't, and output is buffered. Without these, one early
+            ; notice was sent before the headers, so css.php went out as text/html and pages lost their styles.
+            error_reporting=E_ALL & ~E_DEPRECATED
+            output_buffering=4096
             log_errors=On
             error_log=${File(logDir, "php-errors.log").absolutePath}
             date.timezone=${TimeZone.getDefault().id}
