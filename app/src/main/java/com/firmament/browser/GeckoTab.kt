@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.Toast
 import org.json.JSONObject
 import org.mozilla.geckoview.BuildConfig as GeckoBuild
+import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
@@ -35,6 +36,31 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             .usePrivateMode(session.startsWith("p"))                 // private tab: nothing kept after it closes
             .build()
         gs = GeckoSession(settings)
+        gs.permissionDelegate = object : GeckoSession.PermissionDelegate {
+            override fun onAndroidPermissionsRequest(session: GeckoSession, permissions: Array<out String>?, callback: GeckoSession.PermissionDelegate.Callback) {
+                val p = permissions ?: return callback.reject()
+                val m = MainActivity.instance ?: return callback.reject()
+                m.askAndroid(arrayOf(*p)) { ok -> if (ok) callback.grant() else callback.reject() }
+            }
+            override fun onContentPermissionRequest(session: GeckoSession, perm: GeckoSession.PermissionDelegate.ContentPermission): GeckoResult<Int>? {
+                if (perm.permission != GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION)
+                    return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_PROMPT)
+                val host = android.net.Uri.parse(perm.uri).host ?: return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+                val r = GeckoResult<Int>()
+                SitePerms.decide(activity, host, listOf(SitePerms.LOCATION)) { ok ->
+                    r.complete(if (ok) GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW else GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+                }
+                return r
+            }
+            override fun onMediaPermissionRequest(session: GeckoSession, uri: String, video: Array<out GeckoSession.PermissionDelegate.MediaSource>?,
+                                                  audio: Array<out GeckoSession.PermissionDelegate.MediaSource>?, callback: GeckoSession.PermissionDelegate.MediaCallback) {
+                val host = android.net.Uri.parse(uri).host ?: return callback.reject()
+                val kinds = listOfNotNull(if (!video.isNullOrEmpty()) SitePerms.CAMERA else null, if (!audio.isNullOrEmpty()) SitePerms.MIC else null)
+                SitePerms.decide(activity, host, kinds) { ok ->
+                    if (ok) callback.grant(video?.firstOrNull(), audio?.firstOrNull()) else callback.reject()
+                }
+            }
+        }
         gs.contentBlockingDelegate = object : org.mozilla.geckoview.ContentBlocking.Delegate {
             override fun onContentBlocked(session: GeckoSession, event: org.mozilla.geckoview.ContentBlocking.BlockEvent) { Blocker.bump(id) }
         }
@@ -181,6 +207,15 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         private var rt: GeckoRuntime? = null
         private var extension: WebExtension? = null
         private val waiting = mutableListOf<(WebExtension) -> Unit>()
+
+        /** Delete a site's cookies and storage in Gecko (all sessions). */
+        fun clearSiteData(ctx: Context, host: String, done: () -> Unit) {
+            val base = host.removePrefix("www.")
+            runCatching {
+                runtime(ctx).storageController.clearDataFromBaseDomain(base, org.mozilla.geckoview.StorageController.ClearFlags.ALL)
+                    .accept({ _ -> done() }, { _ -> done() })
+            }.onFailure { done() }
+        }
 
         /** Ad & tracker blocker on: Firefox's Enhanced Tracking Protection, Strict. Off: Standard. */
         fun applyBlocking(ctx: Context) {

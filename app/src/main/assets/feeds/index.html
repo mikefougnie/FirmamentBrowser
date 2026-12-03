@@ -1,0 +1,246 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Feeds</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<script src="../shared/theme.js"></script>
+<style>
+  @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
+  .fa { font-family: FA; font-style: normal; font-weight: 900; }
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; margin: 0; }
+  body > .bar { min-height: 52px; gap: 8px; }
+  .title { flex: 1; min-width: 0; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .title .fa { color: var(--accent); }
+  #busy { position: fixed; left: 0; right: 0; top: 0; height: 3px; background: var(--accent); display: none; z-index: 9; animation: pulse 1s infinite alternate; }
+  @keyframes pulse { from { opacity: .4 } to { opacity: 1 } }
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px; scrollbar-width: none; border-bottom: 1px solid var(--line); }
+  .chips button { flex: none; border-radius: 999px; padding: 6px 12px; font-size: 13px; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chips button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .chips .n { opacity: .75; margin-left: 4px; font-size: 11.5px; }
+  main { flex: 1; overflow-y: auto; padding: 6px 10px 70px; }
+  .item { display: flex; gap: 10px; padding: 11px 4px; border-bottom: 1px solid var(--line); }
+  .item:active { background: var(--panel2); }
+  .item .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-top: 7px; }
+  .item.read .dot { background: transparent; }
+  .item .body { flex: 1; min-width: 0; }
+  .item b { display: block; font-size: 15px; line-height: 1.3; font-weight: 600; }
+  .item.read b { font-weight: 400; color: var(--muted); }
+  .item .snip { color: var(--muted); font-size: 13px; margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .item .meta { color: var(--muted); font-size: 11.5px; margin-top: 4px; }
+  .item img.ic { flex: none; width: 16px; height: 16px; border-radius: 3px; margin-top: 2px; }
+  .empty { text-align: center; color: var(--muted); padding: 50px 20px; line-height: 1.5; }
+  h3 { display: flex; align-items: center; gap: 8px; margin: 16px 2px 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  h3::after { content: ''; flex: 1; height: 1px; background: repeating-linear-gradient(to right, var(--border) 0 3px, transparent 3px 6px); }
+  .feed { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--line); }
+  .feed .body { flex: 1; min-width: 0; }
+  .feed .u { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .feed .err { color: var(--negative); font-size: 12px; }
+  .addrow { display: flex; gap: 8px; margin: 10px 0; }
+  .addrow input { flex: 1; min-width: 0; background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; font: inherit; }
+  .found button { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 10px; }
+  .muted { color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div id="busy"></div>
+<div class="bar">
+  <button class="fa" id="close" aria-label="Back">&#xf060;</button>
+  <div class="title"><span class="fa">&#xf09e;</span><span id="heading">Feeds</span></div>
+  <button class="fa" id="markAll" aria-label="Mark all read">&#xf560;</button>
+  <button class="fa" id="refresh" aria-label="Refresh">&#xf021;</button>
+  <button class="fa" id="manage" aria-label="Subscriptions">&#xf013;</button>
+</div>
+<div class="chips" id="chips"></div>
+<main id="main"></main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let data = { feeds: [] }, view = 'items', filter = 'unread';
+let cbs = {}, seq = 0;
+function call(fn, args) {
+  return new Promise((ok, bad) => { const id = 'c' + (++seq); cbs[id] = [ok, bad]; $('#busy').style.display = 'block'; Fm[fn].apply(Fm, args.concat([id])); });
+}
+window.fmDone = (id, r) => {
+  const c = cbs[id]; delete cbs[id]; if (!Object.keys(cbs).length) $('#busy').style.display = 'none';
+  if (!c) return; if (r.ok) c[0](typeof r.value === 'string' ? JSON.parse(r.value) : r.value); else c[1](r.error);
+};
+function save() { Fm.store(JSON.stringify(data)); }
+function host(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } }
+function ago(t) {
+  if (!t) return ''; const s = (Date.now() - t) / 1000;
+  if (s < 3600) return Math.max(1, Math.round(s / 60)) + ' min ago';
+  if (s < 86400) return Math.round(s / 3600) + ' h ago';
+  if (s < 86400 * 7) return Math.round(s / 86400) + ' d ago';
+  return new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+const text = (el, sel) => { const n = el.querySelector(sel); return n ? n.textContent.trim() : ''; };
+function strip(html) { const d = new DOMParser().parseFromString('<body>' + (html || ''), 'text/html'); return (d.body.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 280); }
+
+/** Parse RSS 2.0, RSS 1.0 (RDF) or Atom. Returns {title, site, items} or null. */
+function parseFeed(xml, url) {
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  if (doc.querySelector('parsererror')) return null;
+  const root = doc.documentElement, name = root.localName.toLowerCase();
+  const items = [];
+  if (name === 'rss' || name === 'rdf') {
+    const ch = root.querySelector('channel');
+    for (const it of root.getElementsByTagName('item')) {
+      const link = text(it, 'link') || (it.querySelector('guid[isPermaLink="true"]') || {}).textContent || '';
+      const date = Date.parse(text(it, 'pubDate') || [...it.children].filter(c => c.localName === 'date').map(c => c.textContent)[0] || '') || 0;
+      const desc = [...it.children].find(c => c.localName === 'encoded') ? '' : text(it, 'description');
+      items.push({ id: text(it, 'guid') || link || text(it, 'title'), title: text(it, 'title') || '(untitled)', link: link.trim(), date,
+                   snip: strip(desc || ([...it.children].find(c => c.localName === 'encoded') || {}).textContent) });
+    }
+    return { title: ch ? text(ch, 'title') : host(url), site: ch ? text(ch, 'link') : '', items };
+  }
+  if (name === 'feed') {
+    for (const e of root.getElementsByTagName('entry')) {
+      const ln = [...e.getElementsByTagName('link')];
+      const l = (ln.find(x => (x.getAttribute('rel') || 'alternate') === 'alternate') || ln[0]);
+      const link = l ? new URL(l.getAttribute('href'), url).href : '';
+      items.push({ id: text(e, 'id') || link, title: text(e, 'title') || '(untitled)', link,
+                   date: Date.parse(text(e, 'updated') || text(e, 'published')) || 0, snip: strip(text(e, 'summary') || text(e, 'content')) });
+    }
+    const sl = [...root.children].find(c => c.localName === 'link' && (c.getAttribute('rel') || 'alternate') === 'alternate');
+    return { title: [...root.children].find(c => c.localName === 'title')?.textContent.trim() || host(url), site: sl ? sl.getAttribute('href') : '', items };
+  }
+  return null;
+}
+
+/** Feeds a web page links to (<link rel="alternate" type="application/rss+xml">), plus common paths. */
+function discover(html, pageUrl) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const out = [];
+  for (const l of doc.querySelectorAll('link[rel~="alternate"][href]')) {
+    const t = (l.getAttribute('type') || '').toLowerCase();
+    if (/rss|atom|feed\+json|xml/.test(t)) try { out.push({ url: new URL(l.getAttribute('href'), pageUrl).href, title: l.getAttribute('title') || '' }); } catch (e) {}
+  }
+  return out.filter((f, i) => out.findIndex(g => g.url === f.url) === i);
+}
+
+async function refresh(only) {
+  const list = only ? [only] : data.feeds;
+  await Promise.all(list.map(async f => {
+    try {
+      const r = await call('fetch', [f.url]);
+      const p = r.status < 400 ? parseFeed(r.body, r.url) : null;
+      if (!p) { f.error = r.status >= 400 ? 'HTTP ' + r.status : "Couldn't read this feed"; return; }
+      f.error = ''; f.title = f.title || p.title; f.site = p.site || f.site;
+      const known = new Map((f.items || []).map(i => [i.id, i]));
+      const now = Date.now();
+      for (const it of p.items) if (!it.date) it.date = (known.get(it.id) || {}).date || now;
+      f.items = p.items.sort((a, b) => b.date - a.date).slice(0, 60);
+      // Keep read marks only for items still in the feed.
+      const ids = new Set(f.items.map(i => i.id)); f.read = (f.read || []).filter(id => ids.has(id));
+      f.checked = now;
+    } catch (e) { f.error = String(e); }
+  }));
+  data.lastRefresh = Date.now(); save(); render();
+}
+
+function allItems() {
+  const out = [];
+  for (const f of data.feeds) for (const it of f.items || []) out.push(Object.assign({ feed: f, read: (f.read || []).includes(it.id) }, it));
+  return out.sort((a, b) => b.date - a.date);
+}
+
+function render() {
+  const items = allItems(), unread = items.filter(i => !i.read).length;
+  const chips = $('#chips'); chips.innerHTML = '';
+  chips.style.display = view === 'items' && data.feeds.length ? '' : 'none';
+  const chip = (key, label, n) => {
+    const b = document.createElement('button'); b.className = filter === key ? 'on' : '';
+    b.innerHTML = esc(label) + (n ? '<span class="n">' + n + '</span>' : ''); b.onclick = () => { filter = key; render(); };
+    chips.appendChild(b);
+  };
+  chip('unread', 'Unread', unread); chip('all', 'All');
+  data.feeds.forEach((f, i) => chip('f' + i, f.title || host(f.url), (f.items || []).filter(it => !(f.read || []).includes(it.id)).length));
+  $('#heading').textContent = view === 'manage' ? 'Subscriptions' : 'Feeds';
+  $('#markAll').style.display = view === 'items' && unread ? '' : 'none';
+  const main = $('#main'); main.innerHTML = '';
+  if (view === 'manage') return renderManage(main);
+  if (!data.feeds.length) {
+    main.innerHTML = '<div class="empty">No feeds yet.<br>Open a site in the browser and use <b>F › Browse › Feeds › Subscribe</b>, or tap <span class="fa">&#xf013;</span> to add one by address.</div>';
+    return;
+  }
+  let shown = items;
+  if (filter === 'unread') shown = items.filter(i => !i.read);
+  else if (filter[0] === 'f') shown = items.filter(i => i.feed === data.feeds[+filter.slice(1)]);
+  if (!shown.length) { main.innerHTML = '<div class="empty">' + (filter === 'unread' ? 'All caught up.' : 'Nothing here yet. Tap refresh.') + '</div>'; return; }
+  for (const it of shown.slice(0, 300)) {
+    const d = document.createElement('div'); d.className = 'item' + (it.read ? ' read' : '');
+    d.innerHTML = '<span class="dot"></span><div class="body"><b>' + esc(it.title) + '</b>' + (it.snip ? '<div class="snip">' + esc(it.snip) + '</div>' : '') +
+      '<div class="meta">' + esc(it.feed.title || host(it.feed.url)) + ' · ' + esc(ago(it.date)) + '</div></div>';
+    d.onclick = () => { markRead(it.feed, it.id, true); save(); if (it.link) Fm.openUrl(it.link); else render(); };
+    d.oncontextmenu = ev => { ev.preventDefault(); markRead(it.feed, it.id, !it.read); save(); render(); };
+    main.appendChild(d);
+  }
+}
+function markRead(f, id, on) { f.read = f.read || []; const i = f.read.indexOf(id); if (on && i < 0) f.read.push(id); if (!on && i >= 0) f.read.splice(i, 1); }
+
+function renderManage(main) {
+  main.innerHTML = '<h3>Add a feed</h3><div class="addrow"><input id="addUrl" type="url" placeholder="Site or feed address" autocapitalize="off"><button id="addGo">Add</button></div><div class="found" id="found"></div><h3>Your feeds</h3>';
+  $('#addGo').onclick = () => addFrom($('#addUrl').value.trim());
+  $('#addUrl').onkeydown = e => { if (e.key === 'Enter') addFrom($('#addUrl').value.trim()); };
+  if (!data.feeds.length) main.insertAdjacentHTML('beforeend', '<div class="muted">None yet.</div>');
+  data.feeds.forEach((f, i) => {
+    const d = document.createElement('div'); d.className = 'feed';
+    d.innerHTML = '<div class="body"><b>' + esc(f.title || host(f.url)) + '</b><div class="u">' + esc(f.url) + '</div>' + (f.error ? '<div class="err">' + esc(f.error) + '</div>' : '') + '</div>';
+    const ren = document.createElement('button'); ren.className = 'fa'; ren.innerHTML = '&#xf304;'; ren.setAttribute('aria-label', 'Rename');
+    ren.onclick = () => { const n = prompt('Name', f.title || ''); if (n != null && n.trim()) { f.title = n.trim(); save(); render(); } };
+    const del = document.createElement('button'); del.className = 'fa'; del.innerHTML = '&#xf2ed;'; del.setAttribute('aria-label', 'Unsubscribe');
+    del.onclick = () => { if (confirm('Unsubscribe from ' + (f.title || f.url) + '?')) { data.feeds.splice(i, 1); save(); render(); } };
+    d.append(ren, del); main.appendChild(d);
+  });
+}
+
+/** Subscribe from a site or feed address: if it's a page, find its feeds and offer them. */
+async function addFrom(u) {
+  if (!u) return;
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  const found = $('#found'); if (found) found.innerHTML = '<div class="muted">Looking for feeds…</div>';
+  try {
+    const r = await call('fetch', [u]);
+    if (parseFeed(r.body, r.url)) return subscribe(r.url, '');
+    let list = discover(r.body, r.url);
+    if (!list.length) {
+      // Try the usual places.
+      const base = new URL(r.url).origin;
+      for (const p of ['/feed', '/rss', '/rss.xml', '/feed.xml', '/atom.xml', '/index.xml', '/?format=rss']) {
+        try { const t = await call('fetch', [base + p]); if (t.status < 400 && parseFeed(t.body, t.url)) { list = [{ url: t.url, title: '' }]; break; } } catch (e) {}
+      }
+    }
+    if (!list.length) { if (found) found.innerHTML = '<div class="muted">No feed found on ' + esc(host(u)) + '.</div>'; else alert('No feed found on ' + host(u)); return; }
+    if (list.length === 1) return subscribe(list[0].url, list[0].title);
+    if (view !== 'manage') { view = 'manage'; render(); }
+    const f2 = $('#found'); f2.innerHTML = '<div class="muted">' + esc(host(u)) + ' has ' + list.length + ' feeds. Choose one:</div>';
+    for (const f of list) { const b = document.createElement('button'); b.textContent = f.title || f.url; b.onclick = () => subscribe(f.url, f.title); f2.appendChild(b); }
+  } catch (e) { if (found) found.innerHTML = '<div class="muted">' + esc(String(e)) + '</div>'; else alert(String(e)); }
+}
+async function subscribe(url, title) {
+  if (data.feeds.some(f => f.url === url)) { Fm.toastMsg('Already subscribed'); view = 'items'; render(); return; }
+  const f = { url, title: (title || '').replace(/\s*(RSS|Atom)?\s*Feed$/i, '').trim(), items: [], read: [] };
+  data.feeds.push(f); view = 'items'; filter = 'f' + (data.feeds.length - 1);
+  await refresh(f); Fm.toastMsg('Subscribed to ' + (f.title || host(url)));
+}
+
+$('#close').onclick = () => { if (view === 'manage') { view = 'items'; render(); } else Fm.close(); };
+window.onAppBack = () => { if (view === 'manage') { view = 'items'; render(); return 'stay'; } return 'close'; };
+$('#refresh').onclick = () => refresh();
+$('#manage').onclick = () => { view = view === 'manage' ? 'items' : 'manage'; render(); };
+$('#markAll').onclick = () => {
+  for (const it of allItems()) if (!it.read && (filter === 'unread' || filter === 'all' || it.feed === data.feeds[+filter.slice(1)])) markRead(it.feed, it.id, true);
+  save(); render();
+};
+
+try { data = JSON.parse(Fm.load()); if (!data.feeds) data = { feeds: [] }; } catch (e) { data = { feeds: [] }; }
+render();
+const start = Fm.startWith();
+if (start.startsWith('add=')) addFrom(decodeURIComponent(start.slice(4)));
+else if (data.feeds.length && Date.now() - (data.lastRefresh || 0) > 20 * 60 * 1000) refresh();
+</script>
+</body>
+</html>

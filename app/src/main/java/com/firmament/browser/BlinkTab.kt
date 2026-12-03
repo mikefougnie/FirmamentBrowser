@@ -78,6 +78,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             loadWithOverviewMode = true     // zoom out so the whole fake width fits
             layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL // no font boosting
             textZoom = 100
+            setGeolocationEnabled(true)
             mediaPlaybackRequiresUserGesture = true
             allowFileAccess = false
             setSupportMultipleWindows(true)  // window.open / OAuth popups become tabs
@@ -145,6 +146,21 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onReceivedTitle(v: WebView, t: String?) { title = t ?: title; changed() }
+            // Camera and microphone (getUserMedia): ask, remember per site.
+            override fun onPermissionRequest(req: android.webkit.PermissionRequest) {
+                val kinds = req.resources.mapNotNull {
+                    when (it) { android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE -> SitePerms.CAMERA
+                                android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE -> SitePerms.MIC; else -> null } }
+                val host = req.origin.host
+                if (kinds.isEmpty() || host == null) { req.deny(); return }
+                SitePerms.decide(activity, host, kinds) { ok ->
+                    runCatching { if (ok) req.grant(req.resources.filter { it == android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE || it == android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE }.toTypedArray()) else req.deny() }
+                }
+            }
+            override fun onGeolocationPermissionsShowPrompt(origin: String, cb: android.webkit.GeolocationPermissions.Callback) {
+                val host = android.net.Uri.parse(origin).host ?: return cb.invoke(origin, false, false)
+                SitePerms.decide(activity, host, listOf(SitePerms.LOCATION)) { ok -> cb.invoke(origin, ok, false) }
+            }
             override fun onProgressChanged(v: WebView, p: Int) { progress = p; changed() }
             override fun onReceivedIcon(v: WebView, b: Bitmap) { icon = b; Favicons.remember(url, b); changed() }
 
@@ -363,6 +379,26 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         val b = Bitmap.createBitmap(web.width, web.height, Bitmap.Config.ARGB_8888)
         // WebView draws in page coordinates; the parent normally shifts by the scroll position.
         Canvas(b).apply { translate(-web.scrollX.toFloat(), -web.scrollY.toFloat()) }.let { web.draw(it) }; cb(b)
+    }
+
+    /** Delete this site's cookies and storage (in this tab's login session). */
+    fun clearSiteData(host: String, done: () -> Unit) {
+        val cm = cookieManager()
+        val bare = host.removePrefix("www.")
+        val urls = listOf("https://$host", "http://$host", "https://$bare", "https://www.$bare")
+        urls.forEach { u ->
+            cm.getCookie(u)?.split(';')?.map { it.substringBefore('=').trim() }?.filter { it.isNotEmpty() }?.forEach { name ->
+                listOf(null, bare, ".$bare", host).forEach { d ->
+                    cm.setCookie(u, "$name=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/" + (d?.let { "; Domain=$it" } ?: ""))
+                }
+            }
+        }
+        cm.flush()
+        val storage = if (profilesSupported) runCatching { ProfileStore.getInstance().getProfile(profileName(session))!!.webStorage }.getOrNull() else null
+        (storage ?: android.webkit.WebStorage.getInstance()).let { ws -> urls.forEach { runCatching { ws.deleteOrigin(it) } } }
+        // Cache too, so nothing of the site is left behind.
+        web.clearCache(true)
+        done()
     }
 
     /**

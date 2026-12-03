@@ -59,7 +59,17 @@ class MainActivity : AppCompatActivity(), TabHost {
     private var loadFill: android.graphics.drawable.ClipDrawable? = null
     private var loadAnim: android.animation.ValueAnimator? = null
     private var shownProgress = 100
+    /** The pane showing the current tab (with split screen, one of [paneA] / [paneB]). */
     private lateinit var frame: MonitorFrame
+    private lateinit var paneA: MonitorFrame
+    private lateinit var paneB: MonitorFrame
+    private lateinit var splitBox: LinearLayout
+    private lateinit var splitDivider: View
+    /** With split screen on: the tab in the other pane. */
+    private var splitOther: BrowserTab? = null
+    private val otherPane get() = if (frame === paneA) paneB else paneA
+    /** Small pictures of tabs for the tab overview, taken when you leave a tab. */
+    private val thumbs = HashMap<String, android.graphics.Bitmap>()
     private lateinit var findBar: LinearLayout
     private lateinit var findField: EditText
     private lateinit var findCount: TextView
@@ -115,11 +125,13 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     fun applyTheme() {
         val cur = current; val findOpen = ::findBar.isInitialized && findBar.visibility == View.VISIBLE
-        (frame.getChildAt(0)?.parent as? android.view.ViewGroup)?.removeAllViews()
+        val keepSplit = splitOther; splitOther = null
+        if (::paneA.isInitialized) { paneA.removeAllViews(); paneB.removeAllViews() }
         setContentView(buildUi())
         Breeze.systemBars(this); shownStripColor = 0; applyStripColor()
         current = -1
         if (tabs.isNotEmpty()) switchTo(cur.coerceIn(0, tabs.lastIndex))
+        keepSplit?.takeIf { it in tabs }?.let { startSplit(it) }
         if (findOpen) showFind()
     }
 
@@ -263,14 +275,23 @@ class MainActivity : AppCompatActivity(), TabHost {
         root.addView(findBar, LinearLayout.LayoutParams(MATCH_PARENT, dp(44)))
 
         attachTabSwipe(urlBar)
-        frame = MonitorFrame(this)
-        frame.setBackgroundColor(p.view)
+        paneA = MonitorFrame(this).apply { setBackgroundColor(p.view) }
+        paneB = MonitorFrame(this).apply { setBackgroundColor(p.view); visibility = View.GONE }
+        frame = paneA
+        splitDivider = View(this).apply { setBackgroundColor(p.border); visibility = View.GONE }
+        splitBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(paneA, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(splitDivider, LinearLayout.LayoutParams(MATCH_PARENT, dp(3)))
+            addView(paneB, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (splitOther != null && (r - l != or - ol || b - t != ob - ot)) post { layoutSplit() } }
+        }
         // Pull down at the top of a page to reload (Blink tabs; Gecko pages report no scroll position here).
         refresher = androidx.swiperefreshlayout.widget.SwipeRefreshLayout(this).apply {
             setColorSchemeColors(p.accent); setProgressBackgroundColorSchemeColor(p.view)
             setOnChildScrollUpCallback { _, _ -> val t = tab(); t !is BlinkTab || t.view.canScrollVertically(-1) || t.screen != FakeScreen.OFF }
             setOnRefreshListener { tab()?.reload(false) ?: run { isRefreshing = false } }
-            addView(frame)
+            addView(splitBox)
         }
         root.addView(refresher, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         // Status-bar strip in the tab bar's colour (tabs + status bar read as one band; the open
@@ -287,7 +308,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         androidx.core.view.ViewCompat.requestApplyInsets(outer)
         // Tapping the page always gives it the keyboard focus (fixes typing into page fields
         // going nowhere after the address bar or find bar had focus).
-        frame.onTouchDown = {
+        val focusPage = {
             // Only step in when the address or find bar is holding the keyboard; otherwise the
             // page handles focus itself (taking it here would make the keyboard reconnect).
             val holder = currentFocus
@@ -296,6 +317,9 @@ class MainActivity : AppCompatActivity(), TabHost {
                 tab()?.view?.let { v -> v.isFocusableInTouchMode = true; v.requestFocus() }
             }
         }
+        // With split screen, touching a pane makes its tab the current one.
+        paneA.onTouchDown = { activatePane(paneA); focusPage() }
+        paneB.onTouchDown = { activatePane(paneB); focusPage() }
         return outer
     }
 
@@ -322,6 +346,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         "forward" to ToolItem("\uf054", "Forward") { val t = tab(); if (t?.canGoForward() == true) t.goForward() else notice("Nothing to go forward to") },
         "home" to ToolItem("\uf015", "Home") { go(home) },
         "newtab" to ToolItem("\uf067", "New tab") { newTab(home, newSession = false) },
+        "tabs" to ToolItem("\uf009", "Tab overview") { showOverview() },
+        "split" to ToolItem("\uf0db", "Split screen") { if (splitOther != null) exitSplit() else tabs.lastOrNull { it !== tab() }?.let { startSplit(it) } ?: notice("Open another tab first") },
         "loggedout" to ToolItem("\uf21b", "New logged-out tab") { newTab(home, newSession = true) },
         "sandbox" to ToolItem("\uf0e8", "Full Stack Sandbox") { openPlayground(null) },
         "source" to ToolItem("\uf121", "View source") { tab()?.let { showSources(it) } },
@@ -478,6 +504,22 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     fun sessionInUse(session: String) = tabs.any { it.session == session }
 
+    // Android permissions a site needs (camera, microphone, location), asked when it first uses them.
+    private var androidPermsDone: ((Boolean) -> Unit)? = null
+    private val androidPerms = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        val cb = androidPermsDone; androidPermsDone = null
+        // Everything granted, except that either kind of location (precise or approximate) will do.
+        val loc = r.filterKeys { it.endsWith("_LOCATION") }
+        cb?.invoke(r.filterKeys { !it.endsWith("_LOCATION") }.values.all { it } && (loc.isEmpty() || loc.values.any { it }))
+    }
+    fun askAndroid(perms: Array<String>, cb: (Boolean) -> Unit) {
+        val missing = perms.filter { androidx.core.content.ContextCompat.checkSelfPermission(this, it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) return cb(true)
+        androidPermsDone?.invoke(false)
+        androidPermsDone = cb
+        androidPerms.launch(missing.toTypedArray())
+    }
+
     /** Swipe the address bar sideways to go to the next or previous tab (while it isn't being typed in). */
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     private fun attachTabSwipe(v: View) {
@@ -494,7 +536,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         v.setOnTouchListener { _, e -> gd.onTouchEvent(e) && !v.hasFocus() }
     }
 
-    private fun chipText(t: BrowserTab) = (if (t.isPrivate) "🕶 " else "") + (if (t.engine == Engine.GECKO) "🦊 " else "") +
+    private fun chipText(t: BrowserTab) = (if (t === splitOther) "◫ " else "") + (if (t.isPrivate) "🕶 " else "") + (if (t.engine == Engine.GECKO) "🦊 " else "") +
         (if (t.screen != FakeScreen.OFF) "🖥 " else "") + (if (McpServer.controlledTabId == t.id) "🤖 " else "") + t.title
 
     private fun renderTabs() {
@@ -634,6 +676,166 @@ class MainActivity : AppCompatActivity(), TabHost {
                 runOnUiThread { go(html) }
             }
         }
+    }
+
+    // ---------------- Split screen ----------------
+    private fun layoutSplit() {
+        if (!::splitBox.isInitialized) return
+        val on = splitOther != null
+        val land = if (splitBox.width > 0 && splitBox.height > 0) splitBox.width > splitBox.height
+                   else resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        splitBox.orientation = if (land) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        val lp = { if (land) LinearLayout.LayoutParams(0, MATCH_PARENT, 1f) else LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f) }
+        paneA.layoutParams = lp(); paneB.layoutParams = lp()
+        splitDivider.layoutParams = if (land) LinearLayout.LayoutParams(dp(3), MATCH_PARENT) else LinearLayout.LayoutParams(MATCH_PARENT, dp(3))
+        paneB.visibility = if (on) View.VISIBLE else View.GONE
+        splitDivider.visibility = paneB.visibility
+        fun ring(p: MonitorFrame) = if (on && p === frame) GradientDrawable().apply { setStroke(dp(2), pal.accent); setColor(0) } else null
+        paneA.foreground = ring(paneA); paneB.foreground = ring(paneB)
+        splitBox.requestLayout()
+        updateFrameWidth()
+    }
+
+    /** Show [other] beside the current tab. */
+    private fun startSplit(other: BrowserTab) {
+        val cur = tab() ?: return
+        if (other === cur) return
+        splitOther?.let { otherPane.removeAllViews() }
+        splitOther = other
+        val p = otherPane
+        p.removeAllViews()
+        (other.view.parent as? android.view.ViewGroup)?.removeView(other.view)
+        p.screen = other.screen; p.fill = other.scrolled || Settings.fillPhone(this)
+        p.addView(other.view)
+        layoutSplit(); renderTabs()
+    }
+
+    private fun exitSplit() {
+        val o = splitOther ?: return
+        splitOther = null
+        otherPane.removeView(o.view)
+        if (frame === paneB) {
+            val t = tab()
+            paneB.removeAllViews(); frame = paneA; paneA.removeAllViews()
+            if (t != null) { paneA.screen = t.screen; paneA.fill = t.scrolled || Settings.fillPhone(this); paneA.addView(t.view) }
+        }
+        layoutSplit(); renderTabs()
+    }
+
+    /** Make the tab in pane [p] the current one (split screen). */
+    private fun activatePane(p: MonitorFrame) {
+        val o = splitOther ?: return
+        if (p === frame) return
+        val cur = tab()
+        (cur as? GeckoTab)?.setActive(false)
+        splitOther = cur
+        frame = p
+        current = tabs.indexOf(o)
+        (o as? GeckoTab)?.setActive(true)
+        if (!urlBar.hasFocus()) urlBar.setText(if (Dial.isDial(o.url)) "" else o.url)
+        applyStripColor(); layoutSplit(); onTabChanged(o)
+    }
+
+    private fun splitChoices(): List<MenuChoice> {
+        val cur = tab()
+        val others = tabs.filter { it !== cur && it !== splitOther }
+        val out = mutableListOf<MenuChoice>()
+        if (splitOther != null) out += MenuChoice("Close split screen", icon = "\uf2d0") { exitSplit() }
+        out += MenuChoice(if (splitOther != null) "New tab beside" else "New tab beside this one", icon = "\uf067") {
+            val keep = splitOther; if (keep != null) exitSplit()
+            val prev = tab(); newTab(home, false); if (prev != null) startSplit(prev)
+        }
+        others.forEach { t -> out += MenuChoice(t.title.ifBlank { t.url }, icon = "\uf0db") { startSplit(t) } }
+        return out
+    }
+
+    // ---------------- Tab overview ----------------
+    private fun snapThumb(t: BrowserTab) {
+        if (t.view.width == 0) return
+        runCatching { t.screenshot { b -> if (b != null) thumbs[t.id] = android.graphics.Bitmap.createScaledBitmap(b, 360, (360f * b.height / b.width).toInt().coerceAtLeast(1), true) } }
+    }
+
+    private fun showOverview() {
+        tab()?.let { snapThumb(it) }
+        val d = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(pal.window) }
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(10), dp(8), dp(10)) }
+        head.addView(TextView(this).apply { text = "${tabs.size} tab" + (if (tabs.size == 1) "" else "s"); textSize = 18f; setTextColor(pal.text); typeface = android.graphics.Typeface.DEFAULT_BOLD },
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        head.addView(smallButton("+  New tab") { d.dismiss(); newTab(home, false) })
+        head.addView(smallButton("✕") { d.dismiss() })
+        box.addView(head)
+        val grid = android.widget.GridLayout(this).apply { columnCount = if (resources.configuration.screenWidthDp > 600) 3 else 2; setPadding(dp(8), 0, dp(8), dp(20)) }
+        val cols = grid.columnCount
+        val cardW = (resources.displayMetrics.widthPixels - dp(16)) / cols - dp(8)
+        tabs.forEachIndexed { i, t ->
+            val active = t === tab()
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable().apply { setColor(pal.view); cornerRadius = dp(10).toFloat(); setStroke(dp(if (active) 2 else 1), if (active) pal.accent else pal.border) }
+                clipToOutline = true; outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+                setOnClickListener { d.dismiss(); switchTo(tabs.indexOf(t)) }
+            }
+            val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, 0, 0) }
+            t.group?.let { g -> groups[g] }?.let { g -> top.addView(View(this).apply { background = GradientDrawable().apply { setColor(g.color); cornerRadius = dp(2).toFloat() } },
+                LinearLayout.LayoutParams(dp(4), dp(14)).apply { marginEnd = dp(6) }) }
+            t.icon?.let { ic -> top.addView(android.widget.ImageView(this).apply { setImageBitmap(ic) }, LinearLayout.LayoutParams(dp(14), dp(14)).apply { marginEnd = dp(6) }) }
+            top.addView(TextView(this).apply { text = chipText(t).ifBlank { "New tab" }; textSize = 12f; setTextColor(pal.text); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END },
+                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            top.addView(TextView(this).apply {
+                text = "✕"; textSize = 13f; setTextColor(pal.muted); gravity = Gravity.CENTER; setPadding(dp(10), dp(8), dp(10), dp(8))
+                setOnClickListener { closeTab(t); d.dismiss(); if (tabs.size > 1) showOverview() }
+            })
+            card.addView(top)
+            val img = android.widget.ImageView(this).apply {
+                scaleType = android.widget.ImageView.ScaleType.MATRIX; setBackgroundColor(pal.window)
+                thumbs[t.id]?.let { b -> setImageBitmap(b); imageMatrix = android.graphics.Matrix().apply { val sc = cardW.toFloat() / b.width; setScale(sc, sc) } }
+                    ?: run { scaleType = android.widget.ImageView.ScaleType.CENTER; setImageBitmap(null) }
+            }
+            card.addView(img, LinearLayout.LayoutParams(MATCH_PARENT, (cardW * 1.25f).toInt()))
+            if (thumbs[t.id] == null) card.addView(TextView(this).apply {
+                text = Uri.parse(t.url).host ?: ""; textSize = 11f; setTextColor(pal.muted); setPadding(dp(8), dp(4), dp(8), dp(6)); setSingleLine()
+            })
+            grid.addView(card, android.widget.GridLayout.LayoutParams().apply {
+                width = cardW; height = WRAP_CONTENT; setMargins(dp(4), dp(4), dp(4), dp(4))
+                columnSpec = android.widget.GridLayout.spec(i % cols); rowSpec = android.widget.GridLayout.spec(i / cols)
+            })
+        }
+        box.addView(ScrollView(this).apply { addView(grid) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        d.setContentView(box)
+        d.window?.let { w -> w.statusBarColor = pal.window; w.navigationBarColor = pal.window }
+        d.show()
+    }
+
+    // ---------------- Site settings ----------------
+    private fun siteChoices(): List<MenuChoice> {
+        val t = tab(); val h = pageHost() ?: return listOf(MenuChoice("Open a web page first", icon = "\uf05a") {})
+        val names = mapOf("ask" to "Ask", "allow" to "Allow", "block" to "Block")
+        val out = mutableListOf<MenuChoice>()
+        SitePerms.KINDS.forEach { k ->
+            val v = SitePerms.get(this, h, k)
+            out += MenuChoice("${SitePerms.LABELS[k]}: ${names[v]}", icon = SitePerms.ICONS[k], children = {
+                names.map { (key, label) -> MenuChoice(label, key == v, icon = SitePerms.ICONS[k]) {
+                    SitePerms.set(this, h, k, key); notice("${SitePerms.LABELS[k]} on $h: $label" + if (key == "allow" || v == "allow") ". Reload the page if it's already asked." else "")
+                } }
+            })
+        }
+        out += MenuChoice("Text size: ${SitePerms.zoom(this, h) ?: 100}%", icon = "\uf034", children = {
+            ZOOMS.map { z -> MenuChoice("$z%", z == (SitePerms.zoom(this, h) ?: 100), icon = "\uf034") { SitePerms.setZoom(this, h, z); runCatching { t?.textZoom = z } } }
+        })
+        out += MenuChoice(if (Blocker.isAllowed(this, h)) "Ads: allowed" else "Ads: blocked", icon = "\uf3ed") {
+            val allow = !Blocker.isAllowed(this, h); Blocker.setAllowed(this, h, allow); notice(if (allow) "Ads allowed on $h" else "Blocking on $h again"); t?.reload(false)
+        }
+        out += MenuChoice("Clear cookies and site data", icon = "\uf2ed") {
+            android.app.AlertDialog.Builder(this).setTitle("Clear data for $h?")
+                .setMessage("This signs you out of $h and deletes what it stored on this phone.")
+                .setPositiveButton("Clear") { _, _ ->
+                    val done = { runOnUiThread { notice("Cleared $h"); t?.reload(false) } }
+                    if (t is BlinkTab) t.clearSiteData(Uri.parse(t.url).host ?: h) { done() } else GeckoTab.clearSiteData(this, h) { done() }
+                }.setNegativeButton("Cancel", null).show()
+        }
+        if (SitePerms.hasAny(this, h)) out += MenuChoice("Reset permissions and text size", icon = "\uf2ea") { SitePerms.reset(this, h); runCatching { t?.textZoom = 100 }; notice("$h reset") }
+        return out
     }
 
     // ---------------- Reading list ----------------
@@ -844,6 +1046,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val t = tab() ?: return
         val z = t.textZoom
         t.textZoom = if (dir > 0) ZOOMS.firstOrNull { it > z } ?: ZOOMS.last() else ZOOMS.lastOrNull { it < z } ?: ZOOMS.first()
+        pageHost()?.let { SitePerms.setZoom(this, it, t.textZoom) }   // remembered for this site
     }
 
     private fun showStar(u: String) {
@@ -991,6 +1194,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     private val visitedKey = HashMap<String, String>()
+    private val zoomHost = HashMap<String, String>()
     private lateinit var refresher: androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 
     // ---------------- Tab bar colour (like Vivaldi) ----------------
@@ -1037,6 +1241,13 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     override fun onTabChanged(tab: BrowserTab) {
+        // Per-site text size: applied when a tab arrives on a different site.
+        val h = tab.url.takeIf { it.startsWith("http") }?.let { runCatching { Uri.parse(it).host }.getOrNull() }?.removePrefix("www.")
+        if (h != null && zoomHost[tab.id] != h) {
+            zoomHost[tab.id] = h
+            val z = SitePerms.zoom(this, h) ?: 100
+            if (tab.textZoom != z) runCatching { tab.textZoom = z }
+        }
         if (tab === tab() && tabBarMode() == "page") applyStripColor()
         // History: one visit per finished page load; the title is filled in when it arrives.
         if (tab.progress >= 100 && tab.url.startsWith("http") && !tab.isPrivate) {
@@ -1080,6 +1291,9 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     fun switchTo(i: Int) {
         if (i !in tabs.indices) return
+        if (splitOther != null && tabs[i] === splitOther) { activatePane(otherPane); return }
+        // A picture of the tab we're leaving, for the tab overview.
+        tabs.getOrNull(current)?.takeIf { it !== tabs[i] }?.let { snapThumb(it) }
         if (current != i) (tabs.getOrNull(current) as? GeckoTab)?.setActive(false)
         current = i
         (tabs[i] as? GeckoTab)?.setActive(true)
@@ -1096,9 +1310,11 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     override fun closeTab(tab: BrowserTab) {
         val i = tabs.indexOf(tab); if (i < 0) return
+        if (splitOther != null && (tab === splitOther || tab === tab())) exitSplit()
+        thumbs.remove(tab.id)
         tabs.removeAt(i)
         if (!tab.isPrivate) History.closedTab(tab.url, tab.title, tab.session, tab.engine)
-        frame.removeView(tab.view); tab.destroy()
+        (tab.view.parent as? android.view.ViewGroup)?.removeView(tab.view); tab.destroy()
         if (tabs.isEmpty()) { newTab(home, newSession = true); return }
         current = -1
         switchTo(minOf(i, tabs.lastIndex))
@@ -1243,10 +1459,10 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** Headings inside each submenu. Items not listed keep their place under [fallback]. */
     private fun groupEntries(c: MenuCategory): List<MenuEntry> {
         val (groups, fallback) = when (c.title) {
-            "Browse" -> linkedMapOf("Tabs" to listOf("New tab", "New tab · separate login", "New private tab", "Login session", "History"),
+            "Browse" -> linkedMapOf("Tabs" to listOf("New tab", "New tab · separate login", "New private tab", "Tab overview", "Split screen", "Login session", "History"),
                 "This page" to listOf("Reader view", "Translate page", "Find in page", "Screenshot", "Share page", "Hard reload (keep login)", "Print", "Save page"),
-                "Library" to listOf("Reading list", "Notes", "Saved sessions"),
-                "Protection" to listOf("Block ads & trackers") + listOfNotNull(pageHost()?.let { "Allow ads on $it" }),
+                "Library" to listOf("Reading list", "Notes", "Feeds", "Saved sessions"),
+                "Protection" to listOf("Block ads & trackers") + listOfNotNull(pageHost()?.let { "Allow ads on $it" }) + "Site settings",
                 "Elsewhere" to listOf("Downloads", "Open in installed browser")) to null
             "Bookmarks" -> linkedMapOf("This page" to listOf("Edit this bookmark", "Bookmark this page"), "Manage" to listOf("Manage bookmarks")) to "Your bookmarks"
             "Extensions" -> linkedMapOf("Manage" to listOf("Manage extensions", "Get Firefox add-ons", "Get userscripts")) to "Add-on buttons"
@@ -1281,6 +1497,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("New tab", icon = "\uf067", hint = "Ctrl+T") { newTab(home, false) },
                 MenuEntry("New tab · separate login", icon = "\uf21b", hint = "⇧Ctrl+T") { newTab(home, true) },
                 MenuEntry("New private tab", icon = "\uf070", hint = "no history · wiped on close") { newPrivateTab() },
+                MenuEntry("Tab overview", icon = "\uf009", hint = "all tabs as pictures") { showOverview() },
+                MenuEntry("Split screen", icon = "\uf0db", value = { if (splitOther != null) "On" else null }, choices = { splitChoices() }),
                 MenuEntry("Login session", icon = "\uf2bd", value = {
                     t?.let { cur -> "#${cur.session} · ${tabs.count { it.session == cur.session }} tab" + (if (tabs.count { it.session == cur.session } == 1) "" else "s") }
                 }, choices = {
@@ -1316,7 +1534,11 @@ class MainActivity : AppCompatActivity(), TabHost {
                 },
                 MenuEntry("Reading list", icon = "\uf02d", value = { Library.unreadCount(this).takeIf { it > 0 }?.let { "$it unread" } }, choices = { readingChoices() }),
                 MenuEntry("Notes", icon = "\uf249") { startActivity(Intent(this, NotesActivity::class.java)) },
+                MenuEntry("Feeds", icon = "\uf09e", choices = { listOfNotNull(
+                    MenuChoice("Open Feeds", icon = "\uf09e") { start(FeedsActivity::class.java) },
+                    pageHost()?.let { h -> MenuChoice("Subscribe to $h", icon = "\uf067") { start(FeedsActivity::class.java, "add=" + Uri.encode(tab()?.url.orEmpty())) } }) }),
                 MenuEntry("Saved sessions", icon = "\uf2d2", choices = { sessionChoices() }),
+                MenuEntry("Site settings", icon = "\uf1de", value = { pageHost() }, choices = { siteChoices() }),
                 MenuEntry("Downloads", icon = "\uf019") { runCatching { startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) }.onFailure { notice("No downloads app found") } },
                 MenuEntry("Open in installed browser", icon = "\uf08e", choices = {
                     installedBrowsers().map { (label, pkg) -> MenuChoice(label) { openIn(pkg, t?.url.orEmpty()) } }
