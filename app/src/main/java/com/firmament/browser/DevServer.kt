@@ -345,6 +345,7 @@ object DevServer {
         return "http://127.0.0.1:$WEB_PORT/__firmament/pen/?t=${System.currentTimeMillis()}"
     }
 
+    fun logFile(name: String) = File(logDir, safeName(name))
     fun log(name: String): String = File(logDir, name).takeIf { it.exists() }?.readText()?.takeLast(20_000) ?: ""
 
     // ---------------- projects ----------------

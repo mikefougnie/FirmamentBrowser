@@ -232,7 +232,13 @@
   <li>Claude can use it as a base too. Ask: "Create a project from the forum template and add categories."</li>
 </ul>
 <h3>Import, run, edit, export</h3>
-<p>Sites opens as a file browser of <code>/www</code>: each site is a folder. Tap one to browse its files; long-press it, then <b>⋯</b>, for everything you can do with it.</p>
+<p>The server works like a file manager on Windows or Linux (it looks like KDE's Dolphin). Its file system is:</p>
+<ul>
+  <li><code>/www/</code>: your sites, one folder each (<code>/www/example.com/</code>).</li>
+  <li><code>/databases/</code>: each MariaDB database, with its size, its tables and the site that uses it.</li>
+  <li><code>/logs/</code>: the PHP and database logs.</li>
+</ul>
+<p><b>Back</b> and <b>Forward</b> work like a desktop file manager. Tap a part of the path to jump there, or an empty part of the path bar to type a location such as <code>/www/example.com/images</code>. The <b>☰</b> button shows the Places panel: Server, www, databases, logs, Server tools, and every site with its folders. The status bar shows how many folders and files there are, and the free space. Every item has a <b>⋮</b> menu, and long-pressing selects items.</p>
 <ol>
   <li><b>Import:</b> tap <b>+</b> › <b>Import site…</b>. Pick the site's <code>.zip</code>, and its <code>.sql</code> too if it's a separate file. All of these work: <code>example.zip</code> with <code>index.php</code> at the top (the site becomes <code>/www/example/</code>), a zip with an <code>example.com/</code> folder inside (<code>/www/example.com/</code>), and a zip holding both <code>example.com/</code> and <code>database.sql</code>. A dump can also come later, whatever its name: <b>⋮</b> on the site › <b>Import database (.sql)…</b>.
     <ul>

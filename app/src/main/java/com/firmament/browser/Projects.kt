@@ -489,6 +489,31 @@ open class ProjectsActivity : WebToolActivity() {
         }
 
         @JavascriptInterface fun log(which: String): String = DevServer.log(which)
+        /** For the server file view: free space, the log files, and each database's size and table count. */
+        @JavascriptInterface fun serverInfo(): String {
+            val st = android.os.StatFs(DevServer.projectsDir.apply { mkdirs() }.path)
+            val logs = JSONArray()
+            listOf("php-server.log", "php-errors.log", "mariadb.err", "mariadb-init.log").forEach { n ->
+                val f = DevServer.logFile(n); if (f.exists()) logs.put(JSONObject().put("name", n).put("size", f.length()).put("mtime", f.lastModified()))
+            }
+            return JSONObject().put("free", st.availableBytes).put("total", st.totalBytes).put("logs", logs).toString()
+        }
+        @JavascriptInterface fun dbInfo(cb: String) = async(cb) {
+            DevServer.start(null)
+            val sizes = HashMap<String, Pair<Long, Int>>()
+            DevServer.query("SELECT table_schema, COALESCE(SUM(data_length + index_length), 0), COUNT(*) FROM information_schema.tables GROUP BY table_schema")
+                .lines().drop(1).forEach { l -> val c = l.split('\t'); if (c.size >= 3) sizes[c[0]] = (c[1].toLongOrNull() ?: 0L) to (c[2].toIntOrNull() ?: 0) }
+            val used = HashMap<String, MutableList<String>>()
+            DevServer.projects().forEach { p -> DevServer.settings(p).optString("database").takeIf { it.isNotBlank() }?.let { used.getOrPut(it) { mutableListOf() } += p } }
+            JSONArray(DevServer.databases().map { d ->
+                JSONObject().put("name", d).put("size", sizes[d]?.first ?: 0).put("tables", sizes[d]?.second ?: 0).put("sites", JSONArray(used[d].orEmpty()))
+            })
+        }
+        @JavascriptInterface fun dropDatabase(db: String, cb: String) = async(cb) {
+            DevServer.query("DROP DATABASE IF EXISTS `${db.replace("`", "")}`")
+            DevServer.projects().forEach { p -> if (DevServer.settings(p).optString("database") == db) DevServer.saveSettings(p, DevServer.settings(p).put("database", "")) }
+            "Deleted database $db"
+        }
         @JavascriptInterface fun diag(): String = DevServer.diag()
     }
 }

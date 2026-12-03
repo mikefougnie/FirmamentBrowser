@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
-<title>Sites</title>
+<title>Server</title>
 <link rel="stylesheet" href="../shared/tool.css">
 <script src="../shared/theme.js"></script>
 <style>
@@ -29,6 +29,18 @@
   .ib.danger { color: #e5534b; }
   .ib.on { color: var(--accent); background: var(--panel2); }
   .mpBar { display: flex; align-items: center; gap: 2px; padding: 4px 6px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .locEdit { flex: 1; min-width: 0; height: 34px; background: var(--input); color: var(--text); border: 1px solid var(--accent); border-radius: 4px; padding: 0 8px; font: 13px "Hack", ui-monospace, monospace; }
+  .locEdit.hidden, .crumbs.hidden { display: none; }
+  .ib:disabled { opacity: .35; }
+  .tree .th { padding: 10px 12px 4px; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: none; }
+  .tree .muted { color: var(--muted); padding-left: 32px; }
+  .mpFoot { display: flex; align-items: center; gap: 12px; }
+  .mpFoot > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .mpFoot .free { display: flex; align-items: center; gap: 6px; flex: none; }
+  .mpFoot .free b { font-weight: normal; }
+  .mpFoot .meter { width: 60px; height: 6px; border-radius: 3px; background: var(--panel2); overflow: hidden; display: inline-block; }
+  .mpFoot .meter i { display: block; height: 100%; background: var(--accent); }
+  .crumbs a .fa { font-size: 12px; }
   .crumbs { flex: 1; min-width: 0; display: flex; align-items: center; overflow-x: auto; white-space: nowrap; scrollbar-width: none; font-size: 13px; }
   .crumbs::-webkit-scrollbar { display: none; }
   .crumbs a { color: var(--muted); padding: 6px 3px; text-decoration: none; }
@@ -140,7 +152,7 @@
 <div id="busy"></div>
 <div class="bar">
   <button onclick="Fm.close()">✕</button>
-  <b style="flex:1">Sites</b>
+  <b style="flex:1">Server</b>
   <button onclick="Fm.help('projects')" title="Help">?</button>
   <span id="status"></span>
 </div>
@@ -157,7 +169,7 @@
 
   <!-- Project list -->
   <section id="listView">
-    <div class="btns" style="margin-top:4px"><button class="go" onclick="openFiles('', '')">&#8249; Sites</button></div>
+    <div class="btns" style="margin-top:4px"><button class="go" onclick="go(fv.hist[fv.hi] || '/', true)">&#8249; Back to files</button></div>
     <h2>Server &amp; databases</h2>
     <div id="projects" class="hidden"></div>
     <h2>Databases</h2>
@@ -189,10 +201,11 @@
   <!-- File browser: laid out like a media pool (folder tree | grid or list) -->
   <section id="filesView" class="hidden">
     <div class="mpBar">
-      <button class="ib" id="upBtn" onclick="upDir()" title="Up"><i class="fa">&#xf053;</i></button>
-      <button class="ib" id="srvBtn" onclick="backToList()" title="Server &amp; databases"><i class="fa">&#xf233;</i></button>
-      <button class="ib" id="treeBtn" onclick="toggleTree()" title="Folder tree"><i class="fa">&#xf802;</i></button>
-      <div class="crumbs" id="crumbs"></div>
+      <button class="ib" id="backBtn" onclick="histGo(-1)" title="Back"><i class="fa">&#xf060;</i></button>
+      <button class="ib" id="fwdBtn" onclick="histGo(1)" title="Forward"><i class="fa">&#xf061;</i></button>
+      <button class="ib" id="treeBtn" onclick="toggleTree()" title="Places"><i class="fa">&#xf0c9;</i></button>
+      <div class="crumbs" id="crumbs" title="Tap an empty part to type a location"></div>
+      <input id="locEdit" class="locEdit hidden" spellcheck="false" autocapitalize="off" autocomplete="off">
       <button class="ib" id="viewBtn" onclick="toggleView()" title="Grid or list"><i class="fa"></i></button>
       <button class="ib" onclick="sortMenu(this)" title="Sort"><i class="fa">&#xf161;</i></button>
       <button class="ib" onclick="addMenu(this)" title="New and import"><i class="fa">&#xf067;</i></button>
@@ -217,7 +230,7 @@
 
   <section id="deployView" class="hidden">
     <h2 id="deployTitle">Deploy</h2>
-    <div class="btns"><button onclick="backToList()">‹ Projects</button><button onclick="Fm.help('deploy')">? Help</button></div>
+    <div class="btns"><button onclick="go(fv.hist[fv.hi] || '/www', true)">‹ Back</button><button onclick="Fm.help('deploy')">? Help</button></div>
     <div class="card" style="margin-top:8px">
       <select id="dpSel" style="width:100%;margin-bottom:6px" onchange="fillProfile()"></select>
       <div class="row" style="display:flex;gap:6px">
@@ -249,7 +262,7 @@
 
   <section id="logsView" class="hidden">
     <h2>Logs</h2>
-    <div class="btns"><button onclick="backToList()">‹ Back</button>
+    <div class="btns"><button onclick="go('/logs')">‹ logs</button>
       <button onclick="log('php-server.log')">PHP server</button><button onclick="log('php-errors.log')">PHP errors</button>
       <button onclick="log('mariadb.err')">MariaDB</button><button onclick="log('mariadb-init.log')">DB setup</button></div>
     <pre id="logText"></pre>
@@ -283,7 +296,7 @@
       '<span class="dot ' + (st.db ? 'on' : '') + '"></span>DB  <span class="dot ' + (st.web ? 'on' : '') + '"></span>' + (st.project || 'Web');
     document.getElementById('stopBtn').style.display = (st.db || st.web) ? '' : 'none';
     document.getElementById('port').textContent = st.dbPort;
-    if (!document.getElementById('filesView').classList.contains('hidden') && !cur.name && !fv.selecting && !document.querySelector('.sheetBg')) setTimeout(function () { openFiles('', ''); });
+    if (!document.getElementById('filesView').classList.contains('hidden') && cur.area === 'www' && !fv.selecting && !document.querySelector('.sheetBg, .ddBg')) setTimeout(function () { go('/www', true); });
     var box = document.getElementById('projects'); box.innerHTML = '';
     var list = JSON.parse(Fm.list());
     if (!list.length) box.appendChild(el('div', { className: 's' }, 'No sites yet. Start with the sample (a simple form using PHP, SQL, JavaScript and CSS), or import a site.'));
@@ -400,20 +413,83 @@
   var IMG = /\.(png|jpe?g|gif|webp|bmp|svg|ico)$/i;
   var BINARY = /\.(png|jpe?g|gif|webp|bmp|ico|zip|gz|tar|rar|7z|pdf|mp3|wav|ogg|mp4|webm|mov|woff2?|ttf|otf|eot|sqlite|db|phar|exe|so|bin|jar)$/i;
   function ext(n) { var i = n.lastIndexOf('.'); return i < 0 ? '' : n.slice(i + 1).toLowerCase(); }
-  function typeOf(f) { return f.dir ? ['f07b', 'var(--accent)'] : (TYPES[ext(f.name)] || (IMG.test(f.name) ? ['f1c5', '#e86fb0'] : ['f15b', '#a1a9b1'])); }
+  function typeOf(f) {
+    if (f.glyph) return [f.glyph, f.color || 'var(--accent)'];
+    if (f.db) return ['f1c0', '#4db33d'];
+    if (f.log) return ['f15c', '#a1a9b1'];
+    return f.dir ? ['f07b', 'var(--accent)'] : (TYPES[ext(f.name)] || (IMG.test(f.name) ? ['f1c5', '#e86fb0'] : ['f15b', '#a1a9b1'])); }
   function fa(hex) { return el('i', { className: 'fa' }, String.fromCharCode(parseInt(hex, 16))); }
-  function human(n) { return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
+  function human(n) { return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(1) + ' GB'; }
   function when(t) { if (!t) return ''; var d = new Date(t), now = new Date();
     return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }); }
-  function relOf(n) { return cur.name ? (cur.dir ? cur.dir + '/' : '') + n : n; }
+  function relOf(n) { return cur.area === 'site' ? (cur.dir ? cur.dir + '/' : '') + n : n; }
 
-  function openFiles(name, dir) {
-    if (fv.site !== name) { fv.site = name; fv.thumbs = {}; fv.open = {}; }
-    cur = { name: name, dir: dir || '' }; show('filesView');
+  // ---- the server as a file system:  /  ·  /www  ·  /www/<site>/…  ·  /databases  ·  /logs ----
+  function G(h) { return String.fromCharCode(parseInt(h, 16)); }
+  fv.hist = []; fv.hi = -1;
+  function pathNow() {
+    if (cur.area === 'root') return '/';
+    if (cur.area === 'db') return '/databases';
+    if (cur.area === 'logs') return '/logs';
+    return '/www' + (cur.name ? '/' + cur.name + (cur.dir ? '/' + cur.dir : '') : '');
+  }
+  /** Go to a path like /www/example.com/images. Returns false if it doesn't exist. */
+  function go(path, noHist) {
+    var p = String(path || '/').trim().replace(/\\/g, '/').replace(/\/+/g, '/').replace(/\/$/, '') || '/';
+    if (p.charAt(0) !== '/') p = '/' + p;
+    var parts = p.split('/').filter(Boolean);
+    if (!parts.length) openArea('root');
+    else if (parts[0] === 'databases' && parts.length === 1) openArea('db');
+    else if (parts[0] === 'logs' && parts.length === 1) openArea('logs');
+    else if (parts[0] === 'www') {
+      if (parts.length > 1 && !JSON.parse(Fm.list()).some(function (x) { return x.name === parts[1]; })) { Fm.toastMsg('No such site: /www/' + parts[1]); return false; }
+      openFiles(parts[1] || '', parts.slice(2).join('/'), true);
+    } else { Fm.toastMsg('No such location: ' + p); return false; }
+    if (!noHist) { fv.hist = fv.hist.slice(0, fv.hi + 1); if (fv.hist[fv.hi] !== pathNow()) { fv.hist.push(pathNow()); fv.hi = fv.hist.length - 1; } }
+    navButtons();
+    return true;
+  }
+  function histGo(d) { var i = fv.hi + d; if (i < 0 || i >= fv.hist.length) return; fv.hi = i; go(fv.hist[i], true); }
+  function navButtons() {
+    document.getElementById('backBtn').disabled = fv.hi <= 0;
+    document.getElementById('fwdBtn').disabled = fv.hi >= fv.hist.length - 1;
+    document.getElementById('siteBtn').style.display = cur.area === 'site' ? '' : 'none';
+  }
+  function chrome() {
+    show('filesView');
     document.getElementById('filesView').style.setProperty('--hdr', document.querySelector('body > .bar').getBoundingClientRect().bottom + 'px');
-    endSelect(true);
+    endSelect(true); closeMenus(); endEdit();
     document.getElementById('mpQ').value = ''; document.getElementById('mpQx').classList.add('hidden');
     fv.sites = JSON.parse(Fm.list());
+    try { fv.info = JSON.parse(Fm.serverInfo()); } catch (e) { fv.info = { logs: [] }; }
+    var treeOn = localStorage.getItem('fm.files.tree'); if (treeOn === null) treeOn = innerWidth >= 600 ? '1' : '0';
+    document.getElementById('tree').classList.toggle('hidden', treeOn !== '1');
+    document.getElementById('treeBtn').classList.toggle('on', treeOn === '1');
+  }
+  /** The server's top level, its databases, or its logs. */
+  function openArea(area) {
+    cur = { area: area, name: '', dir: '' }; chrome(); fv.folders = [];
+    if (area === 'root') {
+      fv.items = [
+        { name: 'www', dir: true, go: '/www', note: fv.sites.length + (fv.sites.length === 1 ? ' site' : ' sites'), items: fv.sites.length, size: 0, mtime: 0 },
+        { name: 'databases', dir: true, go: '/databases', glyph: 'f1c0', color: '#4db33d', note: 'MariaDB', size: 0, mtime: 0 },
+        { name: 'logs', dir: true, go: '/logs', glyph: 'f15c', color: '#a1a9b1', note: (fv.info.logs || []).length + ' logs', size: 0, mtime: 0 }];
+    } else if (area === 'logs') {
+      fv.items = (fv.info.logs || []).map(function (l) { return { name: l.name, log: true, size: l.size, mtime: l.mtime }; });
+    } else {
+      fv.items = [];
+      call('dbInfo', [], function (list) {
+        if (cur.area !== 'db') return;
+        fv.items = list.map(function (d) { return { name: d.name, db: true, size: d.size, tables: d.tables, sites: d.sites, mtime: 0 }; });
+        renderFiles();
+      });
+    }
+    renderCrumbs(); renderTree(); renderFiles();
+  }
+  function openFiles(name, dir, viaGo) {
+    if (!viaGo) return go('/www' + (name ? '/' + name + (dir ? '/' + dir : '') : ''));
+    if (fv.site !== name) { fv.site = name; fv.thumbs = {}; fv.open = {}; }
+    cur = { area: name ? 'site' : 'www', name: name, dir: dir || '' }; chrome();
     if (!name) {   // /www: every site is a folder
       fv.items = fv.sites.map(function (p) { return { name: p.name, dir: true, site: true, database: p.database || '', size: 0, mtime: p.mtime || 0, items: p.items || 0 }; });
       fv.folders = [];
@@ -421,55 +497,63 @@
       try { fv.items = JSON.parse(Fm.listDir(name, cur.dir)); } catch (e) { fv.items = []; }
       try { fv.folders = JSON.parse(Fm.listFolders(name)); } catch (e) { fv.folders = []; }
     }
-    document.getElementById('upBtn').style.display = name ? '' : 'none';
-    document.getElementById('srvBtn').style.display = name ? 'none' : '';
-    document.getElementById('siteBtn').style.display = name ? '' : 'none';
     var parts = cur.dir ? cur.dir.split('/') : [];
     for (var i = 1; i <= parts.length; i++) fv.open[parts.slice(0, i).join('/')] = true;
-    var treeOn = localStorage.getItem('fm.files.tree'); if (treeOn === null) treeOn = innerWidth >= 600 ? '1' : '0';
-    document.getElementById('tree').classList.toggle('hidden', treeOn !== '1');
-    document.getElementById('treeBtn').classList.toggle('on', treeOn === '1');
     renderCrumbs(); renderTree(); renderFiles();
   }
+  // Breadcrumbs like Dolphin's location bar; tap an empty part (or the pencil) to type a path.
   function renderCrumbs() {
     var box = document.getElementById('crumbs'); box.innerHTML = '';
-    var parts = cur.dir ? cur.dir.split('/') : [];
-    var w = el('a', { href: '#' }, 'www'); w.onclick = function (e) { e.preventDefault(); openFiles('', ''); }; box.appendChild(w);
-    if (cur.name) {
-      box.appendChild(el('span', { className: 'sep' }, '\uf054'));
-      var a = el('a', { href: '#' }, cur.name); a.onclick = function (e) { e.preventDefault(); openFiles(cur.name, ''); }; box.appendChild(a);
-    }
-    parts.forEach(function (p, i) {
-      box.appendChild(el('span', { className: 'sep' }, '\uf054'));
-      var b = el('a', { href: '#' }, p); b.onclick = function (e) { e.preventDefault(); openFiles(cur.name, parts.slice(0, i + 1).join('/')); }; box.appendChild(b);
+    var segs = [['/', '/']], acc = '';
+    pathNow().split('/').filter(Boolean).forEach(function (p) { acc += '/' + p; segs.push([p, acc]); });
+    segs.forEach(function (sg, i) {
+      if (i) box.appendChild(el('span', { className: 'sep' }, G('f054')));
+      var a = el('a', { href: '#' }); if (i === 0) { a.appendChild(el('i', { className: 'fa' }, G('f233'))); a.title = 'Server'; } else a.textContent = sg[0];
+      a.onclick = function (e) { e.preventDefault(); e.stopPropagation(); go(sg[1]); }; box.appendChild(a);
     });
+    box.onclick = function (e) { if (e.target === box) startEdit(); };
     setTimeout(function () { box.scrollLeft = box.scrollWidth; });
   }
+  function startEdit() {
+    var inp = document.getElementById('locEdit'), box = document.getElementById('crumbs');
+    box.classList.add('hidden'); inp.classList.remove('hidden'); inp.value = pathNow(); inp.focus(); inp.select();
+    inp.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); var v = inp.value; endEdit(); go(v); } if (e.key === 'Escape') endEdit(); };
+    inp.onblur = function () { setTimeout(endEdit, 150); };
+  }
+  function endEdit() { var inp = document.getElementById('locEdit'); if (!inp || inp.classList.contains('hidden')) return false; inp.classList.add('hidden'); document.getElementById('crumbs').classList.remove('hidden'); return true; }
+  // Places panel, like Dolphin's: the server's places, then each site (the open one unfolds).
   function renderTree() {
     var t = document.getElementById('tree'); if (t.classList.contains('hidden')) return; t.innerHTML = '';
+    var here = pathNow();
+    function head(txt) { t.appendChild(el('div', { className: 'th' }, txt)); }
+    function place(label, glyph, color, path, depth, twisty) {
+      var n = el('div', { className: 'tn' + (here === path ? ' cur' : '') }); n.style.setProperty('--d', depth || 0);
+      var tw = el('span', { className: 'tw' }, twisty || ''); n.appendChild(tw);
+      var ic = el('span', { className: 'ti' }, G(glyph)); if (color) ic.style.color = color; n.appendChild(ic);
+      n.appendChild(el('span', {}, label)); n.onclick = function () { go(path); }; t.appendChild(n); return tw;
+    }
+    head('Places');
+    place('Server', 'f233', '', '/');
+    place('www', 'f07b', '', '/www');
+    place('databases', 'f1c0', '#4db33d', '/databases');
+    place('logs', 'f15c', '#a1a9b1', '/logs');
+    var tl = el('div', { className: 'tn' }); tl.style.setProperty('--d', 0); tl.appendChild(el('span', { className: 'tw' }, ''));
+    tl.appendChild(el('span', { className: 'ti' }, G('f7d9'))); tl.appendChild(el('span', {}, 'Server tools'));
+    tl.onclick = function () { backToList(); }; t.appendChild(tl);
+    head('Sites');
+    if (!fv.sites.length) t.appendChild(el('div', { className: 'tn muted' }, 'No sites yet'));
     var kids = {}; fv.folders.slice().sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; }).forEach(function (f) {
       var p = f.indexOf('/') < 0 ? '' : f.slice(0, f.lastIndexOf('/')); (kids[p] = kids[p] || []).push(f);
     });
-    function node(path, label, depth) {
-      var has = !!kids[path], open = path === '' || fv.open[path];
-      var n = el('div', { className: 'tn' + (cur.name && path === cur.dir ? ' cur' : '') }); n.style.setProperty('--d', depth);
-      var tw = el('span', { className: 'tw' }, has && path !== '' ? (open ? '\uf0d7' : '\uf0da') : '');
+    function folder(path, depth) {
+      var has = !!kids[path], open = fv.open[path];
+      var tw = place(path.slice(path.lastIndexOf('/') + 1), open && has ? 'f07c' : 'f07b', '', '/www/' + cur.name + '/' + path, depth, has ? G(open ? 'f0d7' : 'f0da') : '');
       tw.onclick = function (e) { e.stopPropagation(); if (has) { fv.open[path] = !fv.open[path]; renderTree(); } };
-      n.appendChild(tw);
-      n.appendChild(el('span', { className: 'ti' }, path === '' ? '\uf0ac' : (open && has ? '\uf07c' : '\uf07b')));
-      n.appendChild(el('span', {}, label));
-      n.onclick = function () { openFiles(cur.name, path); };
-      t.appendChild(n);
-      if (has && open) kids[path].forEach(function (k) { node(k, k.slice(k.lastIndexOf('/') + 1), depth + 1); });
+      if (has && open) kids[path].forEach(function (k) { folder(k, depth + 1); });
     }
-    var top = el('div', { className: 'tn' + (cur.name ? '' : ' cur') }); top.style.setProperty('--d', 0);
-    top.appendChild(el('span', { className: 'tw' }, '')); top.appendChild(el('span', { className: 'ti' }, '\uf233')); top.appendChild(el('span', {}, 'www'));
-    top.onclick = function () { openFiles('', ''); }; t.appendChild(top);
-    (fv.sites || []).forEach(function (p) {
-      if (p.name === cur.name) return node('', p.name, 1);
-      var n = el('div', { className: 'tn' }); n.style.setProperty('--d', 1);
-      n.appendChild(el('span', { className: 'tw' }, '')); n.appendChild(el('span', { className: 'ti' }, '\uf0ac')); n.appendChild(el('span', {}, p.name));
-      n.onclick = function () { openFiles(p.name, ''); }; t.appendChild(n);
+    fv.sites.forEach(function (p) {
+      place(p.name, 'f0ac', '', '/www/' + p.name, 0, p.name === cur.name && kids[''] ? G('f0d7') : '');
+      if (p.name === cur.name) (kids[''] || []).forEach(function (k) { folder(k, 1); });
     });
     var c = t.querySelector('.cur'); if (c) c.scrollIntoView({ block: 'nearest' });
   }
@@ -497,7 +581,7 @@
     if (fv.selecting) box.classList.add('selecting');
     if (fv.view !== 'grid' && list.length) {
       var lh = el('div', { className: 'lh' });
-      [['name', cur.name ? 'Name' : 'Site'], ['size', cur.name ? 'Size' : 'Database'], ['date', cur.name ? 'Modified' : '']].forEach(function (c) {
+      [['name', cur.area === 'www' ? 'Site' : 'Name'], ['size', cur.area === 'www' ? 'Database' : 'Size'], ['date', cur.area === 'site' || cur.area === 'logs' ? 'Modified' : '']].forEach(function (c) {
         var h = el('span', { className: 'h-' + c[0] + (fv.sort === c[0] ? ' on' : '') }, c[1] + (fv.sort === c[0] && c[1] ? (fv.desc ? ' \u25be' : ' \u25b4') : ''));
         if (c[1]) h.onclick = function () { setSort(c[0]); };
         lh.appendChild(h);
@@ -508,7 +592,8 @@
     if (!list.length) pane.appendChild(el('div', { className: 'empty' }, fv.items.length ? 'Nothing matches.' : cur.name ? 'This folder is empty. Tap + to add or import files.' : 'No sites yet. Tap + › Import site to bring in a site\'s .zip and its .sql, or start a new one.'));
     list.forEach(function (f) {
       var rel = relOf(f.name), ty = typeOf(f), item;
-      var meta = f.site ? (f.database ? 'DB ' + f.database : 'no database') : f.dir ? f.items + (f.items === 1 ? ' item' : ' items') : human(f.size);
+      var meta = f.note ? f.note : f.db ? f.tables + (f.tables === 1 ? ' table' : ' tables') + '  ·  ' + human(f.size) + (f.sites && f.sites.length ? '  ·  ' + f.sites.join(', ') : '') :
+                 f.site ? (f.database ? 'DB ' + f.database : 'no database') : f.dir ? f.items + (f.items === 1 ? ' item' : ' items') : human(f.size);
       if (fv.view === 'grid') {
         item = el('div', { className: 'tile' + (f.dir ? ' dir' : '') });
         var th = el('div', { className: 'th' }); th.style.setProperty('--c', ty[1]); th.appendChild(fa(ty[0]));
@@ -530,14 +615,23 @@
       item.appendChild(kb);
       item.appendChild(el('span', { className: 'chk' }, '\uf00c'));
       if (fv.sel[rel]) item.classList.add('sel');
-      press(item, function () { tap(f, rel, item); }, function () { startSelect(rel); });
+      press(item, function () { tap(f, rel, item); }, function () { if (cur.area === 'site' || cur.area === 'www') startSelect(rel); else itemMenu(f, rel, kb); });
       box.appendChild(item);
     });
     pane.appendChild(box);
     var nd = fv.items.filter(function (f) { return f.dir; }).length, nf = fv.items.length - nd;
     var tot = fv.items.reduce(function (s, f) { return s + (f.dir ? 0 : f.size); }, 0);
-    if (!cur.name) { var st = JSON.parse(Fm.status()); document.getElementById('mpFoot').textContent = nd + (nd === 1 ? ' site' : ' sites') + ' in /www · database ' + (st.db ? 'running' : 'stopped') + ' · web ' + (st.web ? 'running' : 'stopped'); updateSelBar(); return; }
-    document.getElementById('mpFoot').textContent = nd + (nd === 1 ? ' folder' : ' folders') + ' · ' + nf + (nf === 1 ? ' file' : ' files') + (nf ? ' · ' + human(tot) : '') + ' · sorted by ' + fv.sort + (fv.desc ? ' ↓' : '');
+    var foot = document.getElementById('mpFoot'), left, st = JSON.parse(Fm.status());
+    if (cur.area === 'db') left = fv.items.length + (fv.items.length === 1 ? ' database' : ' databases') + (st.db ? '' : ' (server stopped)');
+    else if (cur.area === 'logs') left = fv.items.length + (fv.items.length === 1 ? ' log' : ' logs');
+    else if (cur.area === 'www') left = nd + (nd === 1 ? ' site' : ' sites') + '  \u00b7  web server ' + (st.web ? 'running' : 'stopped');
+    else if (cur.area === 'root') left = 'database ' + (st.db ? 'running' : 'stopped') + '  \u00b7  web ' + (st.web ? 'running' : 'stopped');
+    else left = nd + (nd === 1 ? ' folder' : ' folders') + ', ' + nf + (nf === 1 ? ' file' : ' files') + (nf ? ' (' + human(tot) + ')' : '');
+    foot.innerHTML = ''; foot.appendChild(el('span', {}, left));
+    if (fv.info && fv.info.free) {
+      var fr = el('span', { className: 'free' }); var bar = el('i'); bar.style.width = Math.round(100 * (1 - fv.info.free / fv.info.total)) + '%';
+      fr.appendChild(el('b', {}, human(fv.info.free) + ' free')); var meter = el('span', { className: 'meter' }); meter.appendChild(bar); fr.appendChild(meter); foot.appendChild(fr);
+    }
     updateSelBar();
   }
   // Tap opens; a long press starts selecting (like a media pool).
@@ -551,6 +645,9 @@
   }
   function tap(f, rel, node) {
     if (fv.selecting) { if (fv.sel[rel]) delete fv.sel[rel]; else fv.sel[rel] = f; if (!Object.keys(fv.sel).length) endSelect(); else renderFiles(); return; }
+    if (f.go) return go(f.go);
+    if (f.db) return itemMenu(f, rel, node);
+    if (f.log) return viewLog(f.name);
     if (f.site) return openFiles(f.name, '');
     if (f.dir) return openFiles(cur.name, rel);
     if (BINARY.test(f.name)) return itemMenu(f, rel, node);
@@ -660,6 +757,18 @@
   // The ⋮ menu for one file, folder or site.
   function itemMenu(f, rel, anchor) {
     var A = [];
+    if (f.go) return dropdown(anchor, f.name, [['f07c', 'Open', function () { go(f.go); }]]);
+    if (f.log) return dropdown(anchor, f.name + '  \u00b7  ' + human(f.size), [['f06e', 'View', function () { viewLog(f.name); }]]);
+    if (f.db) {
+      A.push(['f121', 'Open in SQL Editor', function () { Fm.openSqlEditor(); }]);
+      A.push(['f0ce', 'Open in Adminer', function () { tool('adminer'); }]);
+      A.push('-');
+      A.push(['f56e', 'Export (.sql)\u2026', function () { call('exportSql', [f.name], function (m) { Fm.toastMsg(m); }); }]);
+      A.push(['f56f', 'Import a .sql into it\u2026', function () { call('importSql', [f.name], function (m) { Fm.toastMsg(m, true); go('/databases', true); }); }]);
+      A.push('-');
+      A.push(['f1f8', 'Delete database', function () { if (confirm('Delete the database ' + f.name + ' and all its tables? This can\'t be undone.')) call('dropDatabase', [f.name], function (m) { Fm.toastMsg(m); go('/databases', true); }); }, 'danger']);
+      return dropdown(anchor, f.name + '  \u00b7  ' + f.tables + ' tables', A);
+    }
     if (f.site) {
       A.push(['f0ac', 'Open in browser', function () { openSite(f.name); }]);
       A.push(['f07c', 'Browse files', function () { openFiles(f.name, ''); }]);
@@ -692,6 +801,7 @@
     A.push(['f1f8', 'Delete', function () { if (confirm('Delete ' + rel + (f.dir ? ' and everything in it' : '') + '? This can\'t be undone.')) { Fm.deletePath(cur.name, rel); reload(); } }, 'danger']);
     dropdown(anchor, f.name + (f.dir ? '' : '  \u00b7  ' + human(f.size)), A);
   }
+  function viewLog(n) { show('logsView'); log(n); }
   function copyItems(rs, to) {
     var errs = [];
     rs.forEach(function (r) { var e = Fm.copyPath(cur.name, r, (to ? to + '/' : '') + r.split('/').pop()); if (e) errs.push(e); });
@@ -758,6 +868,10 @@
     }));
   }
   function addMenu(anchor) {
+    if (cur.area === 'db') return dropdown(anchor, 'New database', [
+      ['f56f', 'Import a database (.sql)\u2026', function () { call('importSql', [''], function (m) { Fm.toastMsg(m, true); go('/databases', true); }); }],
+      ['f1c0', 'New empty database\u2026', function () { var n = prompt('Database name'); if (n) call('query', ['', 'CREATE DATABASE `' + n.replace(/`/g, '') + '`'], function () { go('/databases', true); }); }]]);
+    if (cur.area === 'logs') return Fm.toastMsg('Logs are written by the server');
     if (!cur.name) return menuAt(anchor, 'New site in /www', [
       ['\uf56f Import site (.zip, and its .sql if you have it)…', importSite],
       ['\uf1c0 Import a database (.sql) only…', importSite],
@@ -778,7 +892,11 @@
       ['\uf56e Export site (.zip + .sql)…', function () { exportSite(cur.name, true); }]
     ]);
   }
-  function upDir() { if (fv.selecting) return endSelect(); if (!cur.name) return; if (!cur.dir) return openFiles('', ''); openFiles(cur.name, cur.dir.split('/').slice(0, -1).join('/')); }
+  function upDir() {
+    if (fv.selecting) return endSelect();
+    var p = pathNow(); if (p === '/') return;
+    go(p.slice(0, p.lastIndexOf('/')) || '/');
+  }
   function renameSite(name) {
     var n = prompt('New name for /www/' + name + '/ (it becomes the address, e.g. ' + name + '.localhost)', name);
     if (n === null || !n.trim() || n === name) return;
@@ -854,14 +972,15 @@
   window.onAppBack = function () {
     var sb = document.querySelector('.sheetBg, .ddBg'); if (sb) { sb.remove(); return 'stay'; }
     if (!document.getElementById('filesView').classList.contains('hidden')) {
-      if (cur.name || fv.selecting) { upDir(); return 'stay'; }
+      if (endEdit()) return 'stay';
+      if (pathNow() !== '/' || fv.selecting) { upDir(); return 'stay'; }
       return 'close';
     }
     openFiles('', ''); return 'stay';
   };
   window.fmDoneError = null;
   refresh();
-  if (!location.hash) openFiles('', '');
+  if (!location.hash) go('/www');
   // Opened from the drawer at a section: #logs or #deploy
   (function () {
     var h = location.hash.slice(1);
