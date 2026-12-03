@@ -61,7 +61,10 @@ object DropdownMenu {
                       val step: Pair<() -> Unit, () -> Unit>? = null, val iconColor: Int? = null, val onTap: () -> Unit)
     private class Level(val title: String?, val icon: String?, val rows: () -> List<Row>)
 
-    fun show(a: Activity, anchor: View, cats: List<MenuCategory>) {
+    /** A round button in the row at the top of the menu (back, home, forward…). */
+    class Quick(val glyph: String, val label: String, val enabled: Boolean, val highlight: Boolean = false, val action: () -> Unit)
+
+    fun show(a: Activity, anchor: View, cats: List<MenuCategory>, quick: List<Quick> = emptyList()) {
         val d = a.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).roundToInt()
         val pal = Breeze.pal(a)
@@ -139,9 +142,28 @@ object DropdownMenu {
             }
         }
 
+        fun quickRow() = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            setPadding(dp(8), dp(8), dp(8), dp(10))
+            quick.forEach { q ->
+                addView(android.widget.FrameLayout(a).apply { addView(TextView(a).apply {
+                    text = q.glyph; typeface = Fa.font(a); textSize = 18f; gravity = Gravity.CENTER
+                    setTextColor(if (q.highlight) pal.accentText else pal.text); contentDescription = q.label
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (q.highlight) pal.accent else pal.alt); setStroke(dp(1), pal.border) }
+                    alpha = if (q.enabled) 1f else 0.35f; isEnabled = q.enabled
+                    setOnClickListener { popup.dismiss(); q.action() }
+                    setOnLongClickListener { android.widget.Toast.makeText(a, q.label, android.widget.Toast.LENGTH_SHORT).show(); true }
+                }, android.widget.FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER)) }, LinearLayout.LayoutParams(0, dp(52), 1f))
+            }
+        }
+
         render = {
             list.removeAllViews()
             val lvl = stack.last()
+            if (lvl.title == null && quick.isNotEmpty()) {
+                list.addView(quickRow())
+                list.addView(View(a).apply { setBackgroundColor(pal.border) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply { bottomMargin = dp(4) })
+            }
             if (lvl.title != null) list.addView(rowView(Row(Fa.BACK, lvl.title) { stack.removeLast(); render() }, header = true))
             val rows = lvl.rows()
             if (rows.isEmpty()) list.addView(TextView(a).apply { text = "Nothing here right now"; setTextColor(pal.muted); setPadding(dp(18), dp(12), dp(18), dp(12)) })

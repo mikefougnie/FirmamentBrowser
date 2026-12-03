@@ -50,8 +50,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     private lateinit var tabRow: LinearLayout
     private lateinit var tabScroll: HorizontalScrollView
     private lateinit var urlBar: EditText
-    private lateinit var backBtn: TextView
-    private lateinit var fwdBtn: TextView
+    private var backBtn: TextView? = null
+    private var fwdBtn: TextView? = null
     private lateinit var lockIcon: TextView
     private lateinit var starIcon: TextView
     private lateinit var keyIcon: TextView
@@ -174,9 +174,6 @@ class MainActivity : AppCompatActivity(), TabHost {
                 if (a == EditorInfo.IME_ACTION_GO || e?.keyCode == KeyEvent.KEYCODE_ENTER) { go(text.toString()); true } else false
             }
         }
-        backBtn = iconButton("\uf053", "Back") { if (tab()?.goBack() != true) notice("No earlier page in this tab") }
-        fwdBtn = iconButton("\uf054", "Forward") { val t = tab(); if (t?.canGoForward() == true) t.goForward() else notice("Nothing to go forward to") }
-        bar.addView(backBtn); bar.addView(fwdBtn)
         // Lock over the start of the address: closed = HTTPS, open = plain HTTP.
         lockIcon = TextView(this).apply {
             typeface = Fa.font(this@MainActivity); textSize = 13f; gravity = Gravity.CENTER
@@ -197,21 +194,39 @@ class MainActivity : AppCompatActivity(), TabHost {
             setOnClickListener { fillLoginMenu() }
             setOnLongClickListener { start(PasswordsActivity::class.java); true }
         }
+        // Reload, inside the address bar at the end (long-press: hard reload, keeping logins).
+        val reloadIcon = TextView(this).apply {
+            text = "\uf2f9"; typeface = Fa.font(this@MainActivity); textSize = 15f; gravity = Gravity.CENTER
+            setPadding(dp(6), 0, dp(10), 0); setTextColor(p.text); contentDescription = "Reload"
+            setOnClickListener { tab()?.reload(hard = false) }
+            setOnLongClickListener { tab()?.reload(hard = true); notice("Hard reload (logins kept)"); true }
+        }
         val urlBox = FrameLayout(this).apply {
             addView(urlBar, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
             addView(lockIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL))
-            addView(starIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL))
-            addView(keyIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(30) })
+            addView(reloadIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL))
+            addView(starIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(31) })
+            addView(keyIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(61) })
         }
         bar.addView(urlBox, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        bar.addView(iconButton("\uf121", "View source") { tab()?.let { showSources(it) } })
-        bar.addView(iconButton("\uf2f9", "Reload") { tab()?.reload(hard = false) })
-        bar.addView(iconButton("\uf0e8", "Full Stack Sandbox") { openPlayground(null) }.apply { setTextColor(pal.accent) })
-        // Menu button: the Firmament "F" logo.
+        // Your toolbar shortcuts (⋮ › Settings & Help › Toolbar buttons, or long-press one).
+        backBtn = null; fwdBtn = null
+        toolbarIds().forEach { id ->
+            val it = TOOLBAR[id] ?: return@forEach
+            val b = iconButton(it.glyph, it.label) { it.action() }
+            if (id == "sandbox") b.setTextColor(pal.accent)
+            if (id == "back") backBtn = b
+            if (id == "forward") fwdBtn = b
+            b.setOnLongClickListener { customizeToolbar(); true }
+            bar.addView(b)
+        }
+        // Menu button: the Firmament "F" (simple drawing, or the full logo; see Settings).
         menuBtn = android.widget.ImageView(this).apply {
-            setImageResource(R.drawable.menu_logo); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            setPadding(dp(6), dp(7), dp(8), dp(7))
-            contentDescription = "Menu"; setOnClickListener { if (tabs.isNotEmpty()) DropdownMenu.show(this@MainActivity, menuBtn, menu()) }
+            if (getSharedPreferences("prefs", MODE_PRIVATE).getString("menuIcon", "simple") == "rich") { setImageResource(R.drawable.menu_logo); setPadding(dp(6), dp(7), dp(8), dp(7)) }
+            else { setImageDrawable(FLogoDrawable(p.text, p.accent)); setPadding(dp(6), dp(8), dp(8), dp(8)) }
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Menu"; setOnClickListener { if (tabs.isNotEmpty()) DropdownMenu.show(this@MainActivity, menuBtn, menu(), quickActions()) }
+            setOnLongClickListener { customizeToolbar(); true }
             layoutParams = LinearLayout.LayoutParams(dp(46), MATCH_PARENT)
         }
         bar.addView(menuBtn)
@@ -265,6 +280,83 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
         }
         return outer
+    }
+
+    // ---------------- Customisable toolbar ----------------
+    private class ToolItem(val glyph: String, val label: String, val action: () -> Unit)
+    private val TOOLBAR: LinkedHashMap<String, ToolItem> by lazy { linkedMapOf(
+        "back" to ToolItem("\uf053", "Back") { if (tab()?.goBack() != true) notice("No earlier page in this tab") },
+        "forward" to ToolItem("\uf054", "Forward") { val t = tab(); if (t?.canGoForward() == true) t.goForward() else notice("Nothing to go forward to") },
+        "home" to ToolItem("\uf015", "Home") { go(home) },
+        "newtab" to ToolItem("\uf067", "New tab") { newTab(home, newSession = false) },
+        "loggedout" to ToolItem("\uf21b", "New logged-out tab") { newTab(home, newSession = true) },
+        "sandbox" to ToolItem("\uf0e8", "Full Stack Sandbox") { openPlayground(null) },
+        "source" to ToolItem("\uf121", "View source") { tab()?.let { showSources(it) } },
+        "inspector" to ToolItem("\uf188", "Inspector (Eruda)") { tab()?.toggleInspector((frame.width / density).roundToInt()) },
+        "bookmarks" to ToolItem("\uf02e", "Bookmarks") { start(BookmarksActivity::class.java) },
+        "history" to ToolItem("\uf1da", "History") { start(HistoryActivity::class.java) },
+        "passwords" to ToolItem("\uf084", "Passwords") { start(PasswordsActivity::class.java) },
+        "find" to ToolItem("\uf002", "Find in page") { showFind() },
+        "builder" to ToolItem("\uf5fd", "Site Builder") { start(BuilderActivity::class.java) },
+        "sites" to ToolItem("\uf07c", "Sites (/www)") { start(ProjectsActivity::class.java) },
+        "sql" to ToolItem("\uf1c0", "SQL Editor") { start(SqlEditorActivity::class.java) },
+        "colors" to ToolItem("\uf53f", "Color Studio") { start(ColorStudioActivity::class.java) },
+        "scanner" to ToolItem("\uf02a", "Scanner") { start(ScannerActivity::class.java) },
+        "network" to ToolItem("\uf6ff", "Network Tools") { netTool("info") },
+        "toolbox" to ToolItem("\uf7d9", "Toolbox") { start(ToolboxActivity::class.java) },
+        "screen" to ToolItem("\uf390", "Fake screen") { if (tab()?.screen == FakeScreen.OFF) setScreen(FakeScreen.PRESETS.first { it != FakeScreen.OFF }) else setScreen(FakeScreen.OFF) },
+        "print" to ToolItem("\uf02f", "Print") { tab()?.print() },
+    ) }
+    private fun toolbarIds(): List<String> =
+        (getSharedPreferences("prefs", MODE_PRIVATE).getString("toolbar", "sandbox") ?: "sandbox").split(',').filter { it in TOOLBAR }
+
+    /** Choose and order the toolbar shortcuts. */
+    private fun customizeToolbar() {
+        val p = pal
+        val order = (toolbarIds() + TOOLBAR.keys.filter { it !in toolbarIds() }).toMutableList()
+        val on = toolbarIds().toMutableSet()
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(6), dp(8), dp(6)) }
+        lateinit var draw: () -> Unit
+        draw = {
+            list.removeAllViews()
+            list.addView(TextView(this).apply { text = "Tick the buttons to show; use the arrows to reorder. The address bar and the F menu are always there."; setTextColor(p.muted); textSize = 12f; setPadding(dp(8), 0, dp(8), dp(8)) })
+            order.forEachIndexed { i, id ->
+                val it = TOOLBAR[id]!!
+                list.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(44)
+                    addView(android.widget.CheckBox(this@MainActivity).apply { isChecked = id in on; setOnCheckedChangeListener { _, c -> if (c) on += id else on -= id } })
+                    addView(TextView(this@MainActivity).apply { text = it.glyph; typeface = Fa.font(this@MainActivity); textSize = 16f; setTextColor(p.accent); gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(30), WRAP_CONTENT))
+                    addView(TextView(this@MainActivity).apply { text = it.label; textSize = 15f; setTextColor(p.text); setPadding(dp(8), 0, 0, 0) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                    fun arrow(g: String, d: Int) = TextView(this@MainActivity).apply {
+                        text = g; typeface = Fa.font(this@MainActivity); textSize = 14f; setTextColor(p.muted); gravity = Gravity.CENTER; setPadding(dp(10), dp(8), dp(10), dp(8))
+                        val j = i + d; if (j < 0 || j >= order.size) alpha = 0.2f else setOnClickListener { order.add(j, order.removeAt(i)); draw() }
+                    }
+                    addView(arrow("\uf062", -1)); addView(arrow("\uf063", 1))
+                })
+            }
+        }
+        draw()
+        android.app.AlertDialog.Builder(this).setTitle("Toolbar buttons")
+            .setView(android.widget.ScrollView(this).apply { addView(list) })
+            .setPositiveButton("Save") { _, _ ->
+                getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("toolbar", order.filter { it in on }.joinToString(",")).apply()
+                applyTheme()
+            }
+            .setNeutralButton("Reset") { _, _ -> getSharedPreferences("prefs", MODE_PRIVATE).edit().remove("toolbar").apply(); applyTheme() }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    /** Round buttons at the top of the menu: back, home, forward, bookmark, reload. */
+    private fun quickActions(): List<DropdownMenu.Quick> {
+        val t = tab()
+        val marked = t?.url?.let { Bookmarks.isBookmarked(it) } == true
+        return listOf(
+            DropdownMenu.Quick("\uf053", "Back", t?.canGoBack() == true) { t?.goBack() },
+            DropdownMenu.Quick("\uf015", "Home", true) { go(home) },
+            DropdownMenu.Quick("\uf054", "Forward", t?.canGoForward() == true) { t?.goForward() },
+            DropdownMenu.Quick("\uf005", if (marked) "Edit bookmark" else "Bookmark", t?.url?.startsWith("http") == true, highlight = marked) { toggleBookmark() },
+            DropdownMenu.Quick("\uf2f9", "Reload", t != null) { t?.reload(hard = false) },
+        )
     }
 
     /** Toolbar icon: a Font Awesome glyph sized to sit with the F logo. */
@@ -417,7 +509,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
             else -> lockIcon.visibility = View.GONE
         }
-        urlBar.setPadding(if (lockIcon.visibility == View.VISIBLE) dp(30) else dp(10), dp(6), dp(34), dp(6))
+        urlBar.setPadding(if (lockIcon.visibility == View.VISIBLE) dp(30) else dp(10), dp(6), if (keyIcon.visibility == View.VISIBLE) dp(88) else dp(62), dp(6))
     }
 
     private val ZOOMS = listOf(50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300)
@@ -511,7 +603,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun showKey(t: BrowserTab) {
         val has = savedFor(t).isNotEmpty()
         keyIcon.visibility = if (has) View.VISIBLE else View.GONE
-        urlBar.setPadding(urlBar.paddingLeft, dp(6), if (has) dp(60) else dp(34), dp(6))
+        urlBar.setPadding(urlBar.paddingLeft, dp(6), if (has) dp(88) else dp(62), dp(6))
     }
 
     override fun onLoginForm(tab: BrowserTab, origin: String) {
@@ -631,8 +723,8 @@ class MainActivity : AppCompatActivity(), TabHost {
             showStar(tab.url)
             showKey(tab)
             tab.icon?.let { ic -> if (Bookmarks.isBookmarked(tab.url)) Bookmarks.setIcon(tab.url, ic) }
-            backBtn.alpha = if (tab.canGoBack()) 1f else 0.35f
-            fwdBtn.alpha = if (tab.canGoForward()) 1f else 0.35f
+            backBtn?.alpha = if (tab.canGoBack()) 1f else 0.35f
+            fwdBtn?.alpha = if (tab.canGoForward()) 1f else 0.35f
         }
         renderTabs()
     }
@@ -965,6 +1057,11 @@ class MainActivity : AppCompatActivity(), TabHost {
             MenuCategory("\uf013", "Settings & Help", listOf(
                 MenuEntry("Help & guide", icon = "\uf059") { start(HelpActivity::class.java) },
             ) + (if (Support.links().isNotEmpty()) listOf(MenuEntry("Buy me a coffee", icon = "\uf7b6") { Support.show(this, fromMenu = true) }) else emptyList()) + listOf(
+                MenuEntry("Toolbar buttons…", icon = "\uf0ca", hint = "or long-press the toolbar") { customizeToolbar() },
+                MenuEntry("Menu button icon", icon = "\uf111", value = { if (getSharedPreferences("prefs", MODE_PRIVATE).getString("menuIcon", "simple") == "rich") "Full logo" else "Simple" }, choices = {
+                    val cur = getSharedPreferences("prefs", MODE_PRIVATE).getString("menuIcon", "simple")
+                    listOf("simple" to "Simple F", "rich" to "Full logo").map { (k, l) -> MenuChoice(l, cur == k) { getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("menuIcon", k).apply(); applyTheme() } }
+                }),
                 MenuEntry("Tab bar colour", icon = "\uf1fc", value = {
                     when (val m = tabBarMode()) { "theme" -> "Theme"; "accent" -> "Accent"; "page" -> "Page"; else -> TAB_COLORS.entries.firstOrNull { it.value == m }?.key ?: "Custom" }
                 }, choices = {
