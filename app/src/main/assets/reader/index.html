@@ -1,0 +1,151 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reader view</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<script src="../shared/theme.js"></script>
+<script src="Readability.js"></script>
+<style>
+  @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
+  .fa { font-family: FA; font-style: normal; font-weight: 900; }
+  /* Reading themes (independent of the app theme) */
+  body { --r-bg: #1b1e20; --r-text: #e8e6e3; --r-muted: #9aa3ab; --r-link: #5cb8ee; --r-rule: #3a3f44; }
+  body.light { --r-bg: #fbfbf9; --r-text: #1f2326; --r-muted: #66717c; --r-link: #1d6fa5; --r-rule: #dcdfe2; }
+  body.sepia { --r-bg: #f4ecd8; --r-text: #4b3b2a; --r-muted: #857058; --r-link: #8b4f1d; --r-rule: #dccfb2; }
+  body.dark  { --r-bg: #1b1e20; --r-text: #e8e6e3; --r-muted: #9aa3ab; --r-link: #5cb8ee; --r-rule: #3a3f44; }
+  body.black { --r-bg: #000; --r-text: #d8d8d8; --r-muted: #8a8a8a; --r-link: #5cb8ee; --r-rule: #2a2a2a; }
+  html, body { margin: 0; background: var(--r-bg); color: var(--r-text); }
+  body { display: flex; flex-direction: column; min-height: 100vh; }
+  .bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 4px; padding: 6px 8px; min-height: 48px; box-sizing: border-box;
+         background: var(--r-bg); border-bottom: 1px solid var(--r-rule); }
+  .bar button { background: transparent; border: 0; color: var(--r-text); width: 42px; height: 40px; border-radius: 8px; font-size: 16px; padding: 0; }
+  .bar button:active, .bar button.on { background: rgba(127,127,127,.18); }
+  .bar .sp { flex: 1; min-width: 0; font-size: 13px; color: var(--r-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #panel { display: none; position: sticky; top: 48px; z-index: 4; background: var(--r-bg); border-bottom: 1px solid var(--r-rule); padding: 10px 14px; }
+  #panel.open { display: block; }
+  #panel .row { display: flex; align-items: center; gap: 10px; margin: 6px 0; font-size: 13px; color: var(--r-muted); }
+  #panel .row > span { width: 5em; }
+  #panel .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  #panel .chip { border: 1px solid var(--r-rule); border-radius: 999px; padding: 6px 12px; background: transparent; color: var(--r-text); font: inherit; font-size: 13px; }
+  #panel .chip.on { border-color: var(--r-link); color: var(--r-link); }
+  .sw { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--r-rule); padding: 0; }
+  .sw.on { border-color: var(--r-link); }
+  #art { max-width: var(--w, 38em); margin: 0 auto; padding: 18px 20px 80px; box-sizing: border-box; width: 100%;
+            font-size: var(--fs, 19px); line-height: var(--lh, 1.65); font-family: var(--ff, Georgia, 'Noto Serif', serif); overflow-wrap: anywhere; }
+  #art .site { font: 13px system-ui, sans-serif; color: var(--r-muted); margin-bottom: 6px; }
+  #art h1.t { font-size: 1.55em; line-height: 1.25; margin: 0 0 8px; font-family: system-ui, sans-serif; }
+  #art .by { font: 14px system-ui, sans-serif; color: var(--r-muted); margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--r-rule); }
+  #art a { color: var(--r-link); }
+  #art img, #art video, #art figure, #art iframe { max-width: 100%; height: auto; }
+  #art figure { margin: 1em 0; }
+  #art figcaption { font-size: .8em; color: var(--r-muted); }
+  #art pre { white-space: pre-wrap; font-size: .8em; background: rgba(127,127,127,.12); padding: 10px; border-radius: 6px; }
+  #art blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid var(--r-rule); color: var(--r-muted); }
+  #art table { border-collapse: collapse; display: block; overflow-x: auto; font-size: .85em; }
+  #art td, #art th { border: 1px solid var(--r-rule); padding: 4px 6px; }
+  .speaking { background: rgba(61,174,233,.18); border-radius: 4px; }
+  .msg { text-align: center; padding: 60px 24px; color: var(--r-muted); font: 15px system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button class="fa" id="back" aria-label="Back to the page">&#xf060;</button>
+  <div class="sp" id="host"></div>
+  <button class="fa" id="listen" aria-label="Read aloud">&#xf028;</button>
+  <button class="fa" id="aa" aria-label="Text and colours">&#xf031;</button>
+  <button class="fa" id="open" aria-label="Open the page">&#xf35d;</button>
+</div>
+<div id="panel">
+  <div class="row"><span>Size</span><button class="chip" id="smaller">A−</button><b id="fsv" style="min-width:3em;text-align:center;color:var(--r-text)"></b><button class="chip" id="bigger">A+</button></div>
+  <div class="row"><span>Font</span><div class="chips" id="fonts"></div></div>
+  <div class="row"><span>Width</span><div class="chips" id="widths"></div></div>
+  <div class="row"><span>Colours</span><div class="chips" id="themes"></div></div>
+</div>
+<article id="art"><div class="msg">Getting the article…</div></article>
+<script>
+const $ = s => document.querySelector(s);
+const store = { get(k, d) { try { const v = localStorage.getItem('reader.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem('reader.' + k, JSON.stringify(v)); } catch (e) {} } };
+const FONTS = { Serif: "Georgia, 'Noto Serif', serif", Sans: "system-ui, 'Roboto', sans-serif", Mono: "ui-monospace, 'Roboto Mono', monospace" };
+const WIDTHS = { Narrow: '30em', Normal: '38em', Wide: '52em' };
+const THEMES = { light: '#fbfbf9', sepia: '#f4ecd8', dark: '#1b1e20', black: '#000' };
+let st = { fs: store.get('fs', 19), font: store.get('font', 'Serif'), width: store.get('width', 'Normal'),
+           theme: store.get('theme', (document.documentElement.dataset.theme === 'light') ? 'light' : 'dark') };
+function apply() {
+  const a = document.body.style;
+  a.setProperty('--fs', st.fs + 'px'); a.setProperty('--ff', FONTS[st.font]); a.setProperty('--w', WIDTHS[st.width]);
+  document.body.className = st.theme; $('#fsv').textContent = st.fs + ' px';
+  for (const b of document.querySelectorAll('[data-k]')) b.classList.toggle('on', st[b.dataset.k] === b.dataset.v);
+  for (const k of ['fs', 'font', 'width', 'theme']) store.set(k, st[k]);
+}
+function chips(id, k, map, swatch) {
+  const box = $(id);
+  for (const name of Object.keys(map)) {
+    const b = document.createElement('button');
+    b.className = swatch ? 'sw' : 'chip'; b.dataset.k = k; b.dataset.v = name;
+    if (swatch) { b.style.background = map[name]; b.title = name; b.setAttribute('aria-label', name); } else b.textContent = name;
+    b.onclick = () => { st[k] = name; apply(); };
+    box.appendChild(b);
+  }
+}
+chips('#fonts', 'font', FONTS); chips('#widths', 'width', WIDTHS); chips('#themes', 'theme', THEMES, true);
+$('#smaller').onclick = () => { st.fs = Math.max(12, st.fs - 1); apply(); };
+$('#bigger').onclick = () => { st.fs = Math.min(34, st.fs + 1); apply(); };
+$('#aa').onclick = () => { $('#panel').classList.toggle('open'); $('#aa').classList.toggle('on'); };
+$('#back').onclick = () => Fm.close();
+apply();
+
+let pageUrl = '';
+$('#open').onclick = () => { if (pageUrl) Fm.openPage(pageUrl); };
+
+function show() {
+  let d;
+  try { d = JSON.parse(Fm.article()); } catch (e) { d = null; }
+  if (!d || !d.html) { $('#art').innerHTML = '<div class="msg">There\'s no page to read.</div>'; return; }
+  pageUrl = d.url;
+  let host = ''; try { host = new URL(d.url).hostname.replace(/^www\./, ''); } catch (e) {}
+  $('#host').textContent = host;
+  const doc = new DOMParser().parseFromString(d.html, 'text/html');
+  const base = doc.createElement('base'); base.href = d.url; (doc.head || doc.documentElement).prepend(base);
+  let r = null;
+  try { r = new Readability(doc, { charThreshold: 300 }).parse(); } catch (e) {}
+  if (!r || !r.content) {
+    $('#art').innerHTML = '<div class="msg">This page doesn\'t look like an article, so there\'s nothing for Reader view to show.</div>';
+    return;
+  }
+  document.title = r.title || 'Reader view'; if (r.lang) document.documentElement.lang = r.lang;
+  const art = $('#art'); art.innerHTML = '';
+  const site = document.createElement('div'); site.className = 'site'; site.textContent = r.siteName || host; art.appendChild(site);
+  const h = document.createElement('h1'); h.className = 't'; h.textContent = r.title || ''; art.appendChild(h);
+  const mins = Math.max(1, Math.round((r.length || 0) / 1100));
+  const by = document.createElement('div'); by.className = 'by';
+  by.textContent = [r.byline, mins + ' min read'].filter(Boolean).join(' · '); art.appendChild(by);
+  const body = document.createElement('div'); body.innerHTML = r.content; art.appendChild(body);
+  // Links open in the browser; images and frames load lazily and never script.
+  for (const a of body.querySelectorAll('a[href]')) a.addEventListener('click', ev => { ev.preventDefault(); Fm.openPage(a.href); });
+  for (const s of body.querySelectorAll('script, style, link')) s.remove();
+}
+
+// Read aloud: paragraphs are queued in Android's text-to-speech; the one being read is highlighted.
+let paras = [], speaking = false;
+function blocks() { return [...document.querySelectorAll('#art h1.t, #art p, #art li, #art h2, #art h3, #art h4, #art blockquote')].filter(e => e.innerText.trim().length > 1 && !e.querySelector('p, li')); }
+window.fmSpeaking = i => {
+  for (const p of paras) p.classList.remove('speaking');
+  if (i < 0) { speaking = false; $('#listen').classList.remove('on'); return; }
+  const el = paras[i]; if (!el) return; el.classList.add('speaking');
+  const r = el.getBoundingClientRect(); if (r.top < 60 || r.bottom > innerHeight - 40) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+};
+$('#listen').onclick = () => {
+  if (speaking) { Fm.stopSpeaking(); window.fmSpeaking(-1); return; }
+  paras = blocks(); if (!paras.length) return;
+  // Start from the first paragraph on screen.
+  let from = paras.findIndex(p => p.getBoundingClientRect().bottom > 60); if (from < 0) from = 0;
+  speaking = true; $('#listen').classList.add('on');
+  Fm.speak(JSON.stringify(paras.map(p => p.innerText.trim())), from, document.documentElement.lang || '');
+};
+show();
+</script>
+</body>
+</html>

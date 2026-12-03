@@ -35,6 +35,9 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             .usePrivateMode(session.startsWith("p"))                 // private tab: nothing kept after it closes
             .build()
         gs = GeckoSession(settings)
+        gs.contentBlockingDelegate = object : org.mozilla.geckoview.ContentBlocking.Delegate {
+            override fun onContentBlocked(session: GeckoSession, event: org.mozilla.geckoview.ContentBlocking.BlockEvent) { Blocker.bump(id) }
+        }
         gs.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onTitleChange(session: GeckoSession, t: String?) { title = t ?: title; changed() }
             // A Firefox add-on link (addons.mozilla.org "Add to Firefox"): install it.
@@ -53,7 +56,7 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         }
         gs.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onProgressChange(session: GeckoSession, p: Int) { progress = p; changed() }
-            override fun onPageStart(session: GeckoSession, u: String) {
+            override fun onPageStart(session: GeckoSession, u: String) { Blocker.reset(id)
                 if (Favicons.origin(u) != Favicons.origin(url)) {
                     icon = Favicons.cached(u)
                     if (icon == null) Favicons.load(u, userAgent) { b -> activity.runOnUiThread { if (Favicons.origin(url) == Favicons.origin(u)) { icon = b; changed() } } }
@@ -179,11 +182,29 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         private var extension: WebExtension? = null
         private val waiting = mutableListOf<(WebExtension) -> Unit>()
 
+        /** Ad & tracker blocker on: Firefox's Enhanced Tracking Protection, Strict. Off: Standard. */
+        fun applyBlocking(ctx: Context) {
+            val r = rt ?: return
+            runCatching {
+                val cb = r.settings.contentBlocking
+                if (Blocker.enabled(ctx)) {
+                    cb.setEnhancedTrackingProtectionLevel(org.mozilla.geckoview.ContentBlocking.EtpLevel.STRICT)
+                    cb.setAntiTracking(org.mozilla.geckoview.ContentBlocking.AntiTracking.STRICT)
+                    cb.setStrictSocialTracking(true)
+                } else {
+                    cb.setEnhancedTrackingProtectionLevel(org.mozilla.geckoview.ContentBlocking.EtpLevel.DEFAULT)
+                    cb.setAntiTracking(org.mozilla.geckoview.ContentBlocking.AntiTracking.DEFAULT)
+                    cb.setStrictSocialTracking(false)
+                }
+            }
+        }
+
         /** The built-in extension installs asynchronously; tabs made before then wait for it. */
         fun whenExtensionReady(cb: (WebExtension) -> Unit) { extension?.let(cb) ?: waiting.add(cb) }
 
         fun runtime(ctx: Context): GeckoRuntime = rt ?: GeckoRuntime.create(ctx.applicationContext).also { r ->
             rt = r
+            applyBlocking(ctx)
             r.webExtensionController.ensureBuiltIn("resource://android/assets/gecko-ext/", "gecko-ext@firmament")
                 .accept { ext -> if (ext != null) { extension = ext; waiting.forEach { it(ext) }; waiting.clear() } }
         }

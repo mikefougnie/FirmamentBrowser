@@ -69,7 +69,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     // ---------------- lifecycle ----------------
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        CrashLog.install(this)
+        CrashLog.install(this); Blocker.init(this)
         Breeze.applyNightMode(this)
         super.onCreate(savedInstanceState)
         instance = this
@@ -606,6 +606,61 @@ class MainActivity : AppCompatActivity(), TabHost {
         ListPopup.show(this, anchor, items)
     }
 
+    private fun pageHost(): String? = tab()?.url?.takeIf { it.startsWith("http") }?.let { runCatching { Uri.parse(it).host }.getOrNull() }?.removePrefix("www.")
+
+    // ---------------- Reader view ----------------
+    private fun openReader() {
+        val t = tab() ?: return
+        val url = t.url
+        if (!url.startsWith("http")) { notice("Open an article first"); return }
+        fun go(html: String?) {
+            if (html.isNullOrBlank()) { notice("Couldn't get this page's text"); return }
+            ReaderActivity.pendingUrl = url; ReaderActivity.pendingHtml = html
+            startActivity(Intent(this, ReaderActivity::class.java))
+        }
+        if (t is BlinkTab) t.evaluate("document.documentElement.outerHTML") { r ->
+            go(if (r == null || r == "null") null else runCatching { JSONArray("[$r]").getString(0) }.getOrNull())
+        } else {
+            // Gecko can't hand over its page, so fetch it (with this tab's cookies when known).
+            val cookies = runCatching { t.cookieHeader(url) }.getOrNull()
+            kotlin.concurrent.thread {
+                val html = runCatching {
+                    val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                    c.connectTimeout = 12000; c.readTimeout = 20000
+                    c.setRequestProperty("User-Agent", "Mozilla/5.0 (Android 14; Mobile; rv:131.0) Gecko/131.0 Firefox/131.0")
+                    if (!cookies.isNullOrBlank()) c.setRequestProperty("Cookie", cookies)
+                    c.inputStream.use { it.readBytes() }.toString(Charsets.UTF_8)
+                }.getOrNull()
+                runOnUiThread { go(html) }
+            }
+        }
+    }
+
+    // ---------------- Translate ----------------
+    private val LANGS = linkedMapOf("en" to "English", "es" to "Spanish", "fr" to "French", "de" to "German", "pt" to "Portuguese",
+        "it" to "Italian", "nl" to "Dutch", "ru" to "Russian", "uk" to "Ukrainian", "pl" to "Polish", "el" to "Greek", "he" to "Hebrew",
+        "ar" to "Arabic", "hi" to "Hindi", "zh-CN" to "Chinese (Simplified)", "zh-TW" to "Chinese (Traditional)", "ja" to "Japanese",
+        "ko" to "Korean", "vi" to "Vietnamese", "tl" to "Filipino", "sw" to "Swahili", "la" to "Latin")
+    private fun langName(code: String) = LANGS[code] ?: java.util.Locale.forLanguageTag(code).displayName
+    private fun translateLang(): String = getSharedPreferences("prefs", MODE_PRIVATE).getString("translateTo", null)
+        ?: java.util.Locale.getDefault().language.let { l -> if (l == "zh") "zh-CN" else l.ifBlank { "en" } }
+    private fun translateChoices(): List<MenuChoice> {
+        val cur = translateLang()
+        val first = listOf(cur) + LANGS.keys.filter { it != cur }
+        return first.map { code -> MenuChoice(langName(code), code == cur, icon = "\uf1ab") { translatePage(code) } }
+    }
+    private fun translatePage(code: String) {
+        getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("translateTo", code).apply()
+        val t = tab() ?: return
+        val u = t.url
+        when {
+            !u.startsWith("http") -> notice("Open a web page first")
+            isLocalHost(u) -> notice("Pages on this phone's own server can't be translated: the translator can't reach them")
+            u.contains(".translate.goog") || u.startsWith("https://translate.google.") -> notice("This page is already translated")
+            else -> t.load("https://translate.google.com/translate?sl=auto&tl=" + Uri.encode(code) + "&hl=" + Uri.encode(code) + "&u=" + Uri.encode(u))
+        }
+    }
+
     /** A private tab: its own cookie jar, no history, wiped when closed. */
     fun newPrivateTab() { newTab(home, false, session = "p${nextPrivate++}"); notice("Private tab: nothing is kept after you close it") }
 
@@ -1071,7 +1126,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun groupEntries(c: MenuCategory): List<MenuEntry> {
         val (groups, fallback) = when (c.title) {
             "Browse" -> linkedMapOf("Tabs" to listOf("New tab", "New tab · separate login", "New private tab", "Login session", "History"),
-                "This page" to listOf("Find in page", "Hard reload (keep login)", "Print", "Save page"),
+                "This page" to listOf("Reader view", "Translate page", "Find in page", "Hard reload (keep login)", "Print", "Save page"),
+                "Protection" to listOf("Block ads & trackers") + listOfNotNull(pageHost()?.let { "Allow ads on $it" }),
                 "Elsewhere" to listOf("Downloads", "Open in installed browser")) to null
             "Bookmarks" -> linkedMapOf("This page" to listOf("Edit this bookmark", "Bookmark this page"), "Manage" to listOf("Manage bookmarks")) to "Your bookmarks"
             "Extensions" -> linkedMapOf("Manage" to listOf("Manage extensions", "Get Firefox add-ons", "Get userscripts")) to "Add-on buttons"
@@ -1102,7 +1158,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         fun blinkOnly(f: (BlinkTab) -> Unit) { val b = tab() as? BlinkTab; if (b == null) notice("Switch this tab to the Blink engine first") else f(b) }
         fun tool(id: String) = { start(ToolboxActivity::class.java, id) }
         return listOf(
-            MenuCategory("\uf0ac", "Browse", listOf(
+            MenuCategory("\uf0ac", "Browse", listOfNotNull(
                 MenuEntry("New tab", icon = "\uf067", hint = "Ctrl+T") { newTab(home, false) },
                 MenuEntry("New tab · separate login", icon = "\uf21b", hint = "⇧Ctrl+T") { newTab(home, true) },
                 MenuEntry("New private tab", icon = "\uf070", hint = "no history · wiped on close") { newPrivateTab() },
@@ -1118,10 +1174,23 @@ class MainActivity : AppCompatActivity(), TabHost {
                     }
                 }),
                 MenuEntry("History", icon = "\uf1da", hint = "Ctrl+H", choices = { historyChoices() }),
+                MenuEntry("Reader view", icon = "\uf518", hint = "article only · read aloud") { openReader() },
+                MenuEntry("Translate page", icon = "\uf1ab", value = { langName(translateLang()) }, choices = { translateChoices() }),
                 MenuEntry("Find in page", icon = "\uf002", hint = "Ctrl+F") { showFind() },
                 MenuEntry("Hard reload (keep login)", icon = "\uf021", hint = "⇧Ctrl+R") { t?.reload(hard = true) },
                 MenuEntry("Print", icon = "\uf02f", hint = "Ctrl+P") { t?.print() },
                 MenuEntry("Save page", icon = "\uf0c7", hint = "Ctrl+S") { t?.save() },
+                MenuEntry("Block ads & trackers", icon = "\uf3ed", hint = t?.let { "${Blocker.count(it.id)} blocked on this page" + if (it.engine == Engine.GECKO) " · Firefox Strict protection" else "" },
+                    toggle = { Blocker.enabled(this) }) {
+                    val on = !Blocker.enabled(this); Blocker.setEnabled(this, on)
+                    notice(if (on) "Blocking ads and trackers. Reload pages to see the difference." else "Ads and trackers are no longer blocked")
+                },
+                pageHost()?.let { h ->
+                    MenuEntry("Allow ads on $h", icon = "\uf058", toggle = { Blocker.isAllowed(this, h) }) {
+                        val allow = !Blocker.isAllowed(this, h); Blocker.setAllowed(this, h, allow)
+                        notice(if (allow) "Ads allowed on $h" else "Blocking on $h again"); t?.reload(false)
+                    }
+                },
                 MenuEntry("Downloads", icon = "\uf019") { runCatching { startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) }.onFailure { notice("No downloads app found") } },
                 MenuEntry("Open in installed browser", icon = "\uf08e", choices = {
                     installedBrowsers().map { (label, pkg) -> MenuChoice(label) { openIn(pkg, t?.url.orEmpty()) } }

@@ -114,6 +114,12 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): android.webkit.WebResourceResponse? {
                 // The app's own pages (Speed Dial, reader view…) come from its assets.
                 if (r.url.host == "appassets.androidplatform.net") return assetLoader.shouldInterceptRequest(r.url)
+                // Ad & tracker blocker: known ad/tracking hosts get an empty answer.
+                if (r.isForMainFrame) Blocker.reset(id)
+                else if (Blocker.shouldBlock(activity, r.url.host, runCatching { android.net.Uri.parse(url).host }.getOrNull())) {
+                    Blocker.bump(id)
+                    return android.webkit.WebResourceResponse("text/plain", "utf-8", 204, "No Content", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+                }
                 // Fallback for the Network panel when DevTools isn't connected: log, don't intercept.
                 if (com.firmament.browser.net.NetLog.observing && cdp?.connected != true)
                     com.firmament.browser.net.NetLog.onBasic(id, r.method, r.url.toString(), r.requestHeaders ?: emptyMap())
