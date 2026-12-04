@@ -95,6 +95,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         Breeze.systemBars(this); shownStripColor = 0; applyStripColor()
         onBackPressedDispatcher.addCallback(this) {
             when {
+                customView != null -> hideCustomView()
                 fullscreen -> setFullscreen(false)
                 findBar.visibility == View.VISIBLE -> hideFind()
                 tab()?.goBack() == true -> {}
@@ -131,6 +132,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** System light/dark changed (or the Theme setting): redraw in the right Breeze palette, keeping tabs. */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (inPip || isInPictureInPictureMode || customView != null) return   // the small window / a video full screen: don't rebuild
         applyTheme()
     }
 
@@ -160,6 +162,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val p = pal
         newTabBtns.clear(); shownStripColor = 0
         val outer = FrameLayout(this).apply { setBackgroundColor(p.window) }
+        outerView = outer
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(p.window) }
         outer.addView(root, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
@@ -390,6 +393,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         "keys" to ToolItem("\uf11c", "Developer keyboard") { toggleDevKeys() },
         "gamekeys" to ToolItem("\uf11b", "Gaming keyboard") { toggleGameKeys() },
         "fullscreen" to ToolItem("\uf065", "Full screen (F11)") { setFullscreen(true) },
+        "pip" to ToolItem("\uf2d2", "Pop out video") { popOutVideo() },
         "desktop" to ToolItem("\uf108", "Desktop site") { toggleDesktop() },
         "split" to ToolItem("\uf0db", "Split screen") { if (splitOther != null) exitSplit() else tabs.lastOrNull { it !== tab() }?.let { startSplit(it) } ?: notice("Open another tab first") },
         "loggedout" to ToolItem("\uf21b", "New logged-out tab") { newTab(home, newSession = true) },
@@ -547,6 +551,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     private val GROUP_COLOR_NAMES = listOf("Blue", "Purple", "Green", "Orange", "Red", "Teal", "Yellow", "Grey")
 
     fun sessionInUse(session: String) = tabs.any { it.session == session }
+    /** A tab started or stopped playing: show or hide its speaker. */
+    fun onPlaybackChanged() { if (::tabRow.isInitialized) renderTabs() }
 
     // Speed Dial wallpaper: pick a picture from the phone.
     private val dialWallpaper = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
@@ -643,7 +649,17 @@ class MainActivity : AppCompatActivity(), TabHost {
                     text = "\uf078"; typeface = Fa.font(this@MainActivity); textSize = 9f; gravity = Gravity.CENTER
                     setTextColor(if (active) pal.muted else onStrip(true)); setPadding(dp(8), 0, dp(10), 0)
                 }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
-            } else
+            } else {
+                // Sound: a speaker that drops down a volume slider with mute.
+                if (Playback.isPlaying(t.id) || t.muted || t.volume < 1f) chip.addView(TextView(this).apply {
+                    text = if (t.muted || t.volume == 0f) "\uf6a9" else if (t.volume < 0.5f) "\uf027" else "\uf028"
+                    typeface = Fa.font(this@MainActivity); textSize = 12f; gravity = Gravity.CENTER
+                    setTextColor(if (t.muted) pal.muted else pal.accent); setPadding(dp(8), 0, dp(2), 0); minWidth = dp(30)
+                    contentDescription = "Volume"
+                    setOnClickListener { v -> VolumePopup.show(this@MainActivity, v, t) { renderTabs() } }
+                }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+            }
+            if (g == null)
                 // Close: a big touch area (full tab height, wide to the left) but only a small gap on the right.
                 chip.addView(TextView(this).apply {
                     text = "✕"; setTextColor(if (active) pal.muted else onStrip(true)); textSize = 13f
@@ -1388,7 +1404,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private val chromeViews = mutableListOf<View>()
     private var fullscreen = false
     private lateinit var exitFull: TextView
-    fun setFullscreen(on: Boolean) {
+    fun setFullscreen(on: Boolean, quiet: Boolean = false) {
         fullscreen = on
         chromeViews.forEach { it.visibility = if (on) View.GONE else View.VISIBLE }
         if (on) { storeBar.visibility = View.GONE; if (findBar.visibility == View.VISIBLE) hideFind() }
@@ -1396,14 +1412,73 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (on) {
             c.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-            notice("Full screen. Press F11 or Back, or swipe down from the top, to leave.")
-            flashExit()
+            if (!quiet) { notice("Full screen. Press F11 or Back, or swipe down from the top, to leave."); flashExit() }
         } else {
             c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
             exitFull.visibility = View.GONE
         }
         updateFrameWidth()
     }
+    // ---------------- Video full screen (a player's own ⛶ button) ----------------
+    private lateinit var outerView: FrameLayout
+    private var customView: View? = null
+    private var customCb: android.webkit.WebChromeClient.CustomViewCallback? = null
+    fun showCustomView(v: View, cb: android.webkit.WebChromeClient.CustomViewCallback) {
+        hideCustomView()
+        customView = v; customCb = cb
+        v.setBackgroundColor(0xFF000000.toInt())
+        outerView.addView(v, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        setFullscreen(true, quiet = true)
+        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+    }
+    fun hideCustomView() {
+        val v = customView ?: return
+        customView = null
+        outerView.removeView(v)
+        customCb?.let { runCatching { it.onCustomViewHidden() } }; customCb = null
+        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        setFullscreen(false)
+    }
+
+    // ---------------- Pop-out video player (picture-in-picture) ----------------
+    private var inPip = false
+    private fun pipRatio(s: String): android.util.Rational {
+        val (w, h) = s.split('x').map { it.toIntOrNull() ?: 0 }.let { (it.getOrNull(0) ?: 16) to (it.getOrNull(1) ?: 9) }
+        val r = if (w > 0 && h > 0) w.toDouble() / h else 16.0 / 9
+        val c = r.coerceIn(1 / 2.3, 2.3)
+        return android.util.Rational((c * 1000).toInt(), 1000)
+    }
+    private fun pipParams(r: android.util.Rational): android.app.PictureInPictureParams {
+        val pi = android.app.PendingIntent.getService(this, 77, Intent(this, PlaybackService::class.java).putExtra("cmd", "toggle"), android.app.PendingIntent.FLAG_IMMUTABLE)
+        val act = android.app.RemoteAction(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_pause), "Play / Pause", "Play or pause", pi)
+        return android.app.PictureInPictureParams.Builder().setAspectRatio(r).setActions(listOf(act)).build()
+    }
+    /** Pop the playing video out into a small floating window (like Vivaldi's pop-out player). */
+    fun popOutVideo(quietIfNone: Boolean = false) {
+        if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) { if (!quietIfNone) notice("This phone doesn't support picture-in-picture"); return }
+        val t = tab() ?: return
+        fun go(r: android.util.Rational) { runCatching { enterPictureInPictureMode(pipParams(r)) }.onFailure { if (!quietIfNone) notice("Couldn't pop out the video: ${it.message}") } }
+        if (t is BlinkTab) t.evaluate("window.__fmPip?__fmPip(true):''") { res ->
+            val s = res?.trim('"') ?: ""
+            if (s.isBlank()) { if (!quietIfNone) notice("There's no video on this page to pop out") } else go(pipRatio(s))
+        } else if (t is GeckoTab) { t.pip(true); go(android.util.Rational(16, 9)) }
+    }
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPip = isInPictureInPictureMode
+        val hide = inPip || fullscreen
+        chromeViews.forEach { it.visibility = if (hide) View.GONE else View.VISIBLE }
+        if (::devKeys.isInitialized) devKeys.view.visibility = if (!inPip && DevKeys.enabled(this)) View.VISIBLE else View.GONE
+        if (::gameKeys.isInitialized) gameKeys.view.visibility = if (!inPip && GameKeys.enabled(this)) View.VISIBLE else View.GONE
+        if (inPip) { storeBar.visibility = View.GONE; if (findBar.visibility == View.VISIBLE) hideFind() }
+        else tab()?.let { t -> if (t is BlinkTab) t.evaluate("window.__fmPip&&__fmPip(false)") {} else (t as? GeckoTab)?.pip(false) }
+    }
+    /** Leaving the app with a video playing: pop it out, as Chrome and Vivaldi do. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("autoPip", true) && tab()?.let { Playback.isPlaying(it.id) } == true) popOutVideo(quietIfNone = true)
+    }
+
     private val hideExit = Runnable { if (::exitFull.isInitialized) exitFull.animate().alpha(0f).withEndAction { exitFull.visibility = View.GONE }.duration = 250 }
     private fun flashExit() {
         if (!::exitFull.isInitialized) return
@@ -1486,6 +1561,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     override fun onTabChanged(tab: BrowserTab) {
+        if (tab.progress >= 100 && (tab.muted || tab.volume < 1f)) tab.applyVolume()
         if (tab === tab()) storeCheck(tab)
         // Per-site text size: applied when a tab arrives on a different site.
         val h = tab.url.takeIf { it.startsWith("http") }?.let { runCatching { Uri.parse(it).host }.getOrNull() }?.removePrefix("www.")
@@ -1732,7 +1808,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun groupEntries(c: MenuCategory): List<MenuEntry> {
         val (groups, fallback) = when (c.title) {
             "Browse" -> linkedMapOf("Tabs" to listOf("New tab", "New tab in group", "New tab · separate login", "New private tab", "Tab overview", "Split screen", "Login session", "History"),
-                "This page" to listOf("Desktop site", "Text size", "Full screen", "Reader view", "Translate page", "Find in page", "Screenshot", "Share page", "Hard reload (keep login)", "Print", "Save page"),
+                "This page" to listOf("Desktop site", "Text size", "Full screen", "Pop out video", "Reader view", "Translate page", "Find in page", "Screenshot", "Share page", "Hard reload (keep login)", "Print", "Save page"),
                 "Library" to listOf("Reading list", "Notes", "Feeds", "Saved sessions"),
                 "Protection" to listOf("Block ads & trackers") + listOfNotNull(pageHost()?.let { "Allow ads on $it" }) + "Site settings",
                 "Elsewhere" to listOf("Downloads", "Open in installed browser")) to null
@@ -1749,7 +1825,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 "HTTP" to listOf("HTTP timing", "HTTP client"), "Watch" to listOf("Traffic capture")) to null
             "Toolbox" -> linkedMapOf("Keyboard" to listOf("Gaming keyboard", "Developer keyboard"), "Scan" to listOf("Barcode & QR scanner"), "Convert" to listOf("Encode / Decode", "Crypto", "Data"), "Design" to listOf("Design")) to null
             "Settings & Help" -> linkedMapOf("Look" to listOf("Theme", "App icon", "Menu button icon", "Tab bar colour", "Toolbar buttons…"),
-                "Browsing" to listOf("Home page", "Search engine", "Desktop sites by default", "Spell check in pages"),
+                "Browsing" to listOf("Home page", "Search engine", "Desktop sites by default", "Pop out videos when leaving", "Spell check in pages"),
                 "About" to listOf("Help & guide", "About Firmament", "Buy me a coffee")) to null
             else -> return c.entries
         }
@@ -1790,6 +1866,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Text size", icon = "\uf034", value = { "${tab()?.textZoom ?: 100}%" },
                     stepper = Pair({ stepTextZoom(-1) }, { stepTextZoom(1) })) { tab()?.textZoom = 100; pageHost()?.let { SitePerms.setZoom(this, it, 100) } },
                 MenuEntry("Full screen", icon = "\uf065", hint = "F11") { setFullscreen(true) },
+                MenuEntry("Pop out video", icon = "\uf2d2", hint = "floating player") { popOutVideo() },
                 MenuEntry("Find in page", icon = "\uf002", hint = "Ctrl+F") { showFind() },
                 MenuEntry("Screenshot", icon = "\uf030", choices = { listOf(
                     MenuChoice("Visible part", icon = "\uf3fa") { capture(false) },
@@ -2005,6 +2082,9 @@ class MainActivity : AppCompatActivity(), TabHost {
                         }
                     }
                 }),
+                MenuEntry("Pop out videos when leaving", icon = "\uf2d2", hint = "a playing video keeps going in a small window", toggle = { getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("autoPip", true) }) {
+                    val p = getSharedPreferences("prefs", MODE_PRIVATE); p.edit().putBoolean("autoPip", !p.getBoolean("autoPip", true)).apply()
+                },
                 MenuEntry("Desktop sites by default", icon = "\uf108", hint = "new tabs ask for desktop pages", toggle = { desktopDefault() }) {
                     val on = !desktopDefault(); getSharedPreferences("prefs", MODE_PRIVATE).edit().putBoolean("desktopDefault", on).apply()
                     notice(if (on) "New tabs will ask for desktop sites. Use This page › Desktop site to switch one tab." else "New tabs will ask for phone sites")

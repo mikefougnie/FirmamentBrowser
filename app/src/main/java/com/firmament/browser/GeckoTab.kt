@@ -83,6 +83,8 @@ class GeckoTab(host: TabHost, id: String, session: String, deferOpen: Boolean = 
         gs.contentDelegate = object : GeckoSession.ContentDelegate {
             // Android may stop the page's process while Firmament is in the background (memory);
             // the page would stay black. Start it again and reload where it was.
+            // A video's (or page's) own full-screen button.
+            override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) { (host as? MainActivity)?.let { m -> m.runOnUiThread { m.setFullscreen(fullScreen, quiet = true) } } }
             override fun onKill(session: GeckoSession) { revive("Android closed this page to save memory; reloaded it.") }
             override fun onCrash(session: GeckoSession) { revive("The page crashed; reloaded it.") }
             override fun onTitleChange(session: GeckoSession, t: String?) { title = t ?: title; changed() }
@@ -224,6 +226,10 @@ class GeckoTab(host: TabHost, id: String, session: String, deferOpen: Boolean = 
 
     /** Tell add-ons which tab is in front (tabs.query({active: true}) and toolbar actions use it). */
     fun setActive(on: Boolean) { runCatching { runtime(activity).webExtensionController.setTabActive(gs, on) } }
+
+    fun pip(on: Boolean) { runCatching { port?.postMessage(JSONObject().put("type", "pip").put("on", on)) } }
+
+    override fun applyVolume() { runCatching { port?.postMessage(JSONObject().put("type", "volume").put("v", volume.toDouble()).put("muted", muted)) } }
 
     override fun destroy() { Playback.forget(activity, id); gs.close() }
 

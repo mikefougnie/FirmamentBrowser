@@ -65,6 +65,23 @@
       cfg = m;
       try { sessionStorage.setItem("__fmScreen", JSON.stringify(m)); } catch (e) {}
       if (changed) { patched = false; patch(); }
+    } else if (m.type === "pip") {
+      // Pop-out player: the main video fills the page while the app is in picture-in-picture.
+      let st = document.getElementById("__fmPipCss");
+      document.querySelectorAll("[data-fm-pip]").forEach((v) => v.removeAttribute("data-fm-pip"));
+      if (!m.on) { if (st) st.remove(); return; }
+      const vids = [...document.querySelectorAll("video")].filter((v) => v.readyState > 0);
+      const v = vids.find((x) => !x.paused) || vids.sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+      if (!v) return;
+      v.setAttribute("data-fm-pip", "1");
+      if (!st) { st = document.createElement("style"); st.id = "__fmPipCss"; document.documentElement.appendChild(st); }
+      st.textContent = "video[data-fm-pip]{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:2147483647!important;background:#000!important;object-fit:contain!important;transform:none!important;margin:0!important}html,body{overflow:hidden!important}";
+    } else if (m.type === "volume") {
+      // The tab's speaker button: volume and mute for every video and audio on the page, now and later.
+      const apply = () => document.querySelectorAll("video, audio").forEach((el) => { try { el.volume = m.v; el.muted = m.muted; } catch (e) {} });
+      apply();
+      if (!window.__fmVolObs) { window.__fmVolObs = new MutationObserver(() => apply()); window.__fmVolObs.observe(document.documentElement, { childList: true, subtree: true }); }
+      else { window.__fmVolObs.disconnect(); window.__fmVolObs = new MutationObserver(() => apply()); window.__fmVolObs.observe(document.documentElement, { childList: true, subtree: true }); }
     } else if (m.type === "dom") {
       port.postMessage({ type: "dom", html: document.documentElement.outerHTML });
     } else if (m.type === "live") {

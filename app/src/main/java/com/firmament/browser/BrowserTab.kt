@@ -53,6 +53,10 @@ abstract class BrowserTab(val host: TabHost, val id: String, val session: String
     var group: String? = null
     /** Private tabs use sessions named p1, p2…: their own cookie jar, no history, wiped on close. */
     val isPrivate: Boolean get() = session.startsWith("p")
+    /** The tab's speaker button: volume 0–1 and mute for the page's media. */
+    var volume = 1f
+    var muted = false
+    open fun applyVolume() {}
     abstract val view: View
 
     var title: String = "New tab"; protected set

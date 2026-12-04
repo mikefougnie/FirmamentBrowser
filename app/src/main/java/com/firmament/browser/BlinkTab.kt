@@ -171,6 +171,9 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onReceivedTitle(v: WebView, t: String?) { title = t ?: title; changed() }
+            // A video's own full-screen button (YouTube's ⛶): the player fills the screen.
+            override fun onShowCustomView(view: View, cb: CustomViewCallback) { (host as? MainActivity)?.showCustomView(view, cb) ?: cb.onCustomViewHidden() }
+            override fun onHideCustomView() { (host as? MainActivity)?.hideCustomView() }
             // Console output, kept for the Claude connector's read_console tool.
             override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
                 synchronized(consoleLog) {
@@ -437,6 +440,8 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         }
         @android.webkit.JavascriptInterface fun close(nid: Int) = Notifier.close(activity, nid)
     }
+
+    override fun applyVolume() { web.evaluateJavascript("window.__fmSetVolume&&__fmSetVolume($volume,$muted)", null) }
 
     /** Delete this site's cookies and storage (in this tab's login session). */
     fun clearSiteData(host: String, done: () -> Unit) {

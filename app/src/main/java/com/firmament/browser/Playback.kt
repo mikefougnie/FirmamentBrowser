@@ -23,17 +23,24 @@ object Playback {
     /** Gecko tabs' media sessions, for the notification's buttons. */
     val gecko = ConcurrentHashMap<String, org.mozilla.geckoview.MediaSession>()
 
+    fun isPlaying(tabId: String) = tabs[tabId]?.playing == true
+    /** Tabs with sound show a speaker; redraw the tab bar when that changes. */
+    private fun changed() { MainActivity.instance?.let { m -> m.runOnUiThread { m.onPlaybackChanged() } } }
+
     fun current(): State? = tabs.values.firstOrNull { it.playing } ?: tabs.values.lastOrNull()
 
     fun update(c: Context, tabId: String, playing: Boolean, title: String, site: String) {
+        val isNew = !tabs.containsKey(tabId)
         val s = tabs.getOrPut(tabId) { State(tabId, playing, title, site) }
+        val was = if (isNew) !playing else s.playing
         s.playing = playing; if (title.isNotBlank()) s.title = title; if (site.isNotBlank()) s.site = site
+        if (was != playing) changed()
         if (tabs.values.any { it.playing }) PlaybackService.show(c.applicationContext)
         else if (PlaybackService.running) PlaybackService.show(c.applicationContext)   // keep it, showing Play
     }
 
     fun forget(c: Context, tabId: String) {
-        tabs.remove(tabId); gecko.remove(tabId)
+        tabs.remove(tabId); gecko.remove(tabId); changed()
         if (tabs.isEmpty()) stop(c)
     }
 

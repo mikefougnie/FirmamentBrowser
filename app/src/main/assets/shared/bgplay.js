@@ -26,6 +26,27 @@
     }, 150);
   }
   ['playing', 'play', 'pause', 'ended', 'emptied'].forEach(function (t) { document.addEventListener(t, report, true); });
+  // The tab's speaker button: volume (0–1) and mute for all media on the page, including media added later.
+  var vol = null;
+  function applyVol(root) { if (!vol) return; [].slice.call((root || document).querySelectorAll('video, audio')).forEach(function (m) { m.volume = vol.v; m.muted = vol.muted; }); }
+  window.__fmSetVolume = function (v, muted) {
+    vol = { v: v, muted: muted }; applyVol();
+    if (!window.__fmVolObs) { window.__fmVolObs = new MutationObserver(function () { applyVol(); }); window.__fmVolObs.observe(document.documentElement, { childList: true, subtree: true }); }
+    document.addEventListener('play', function (e) { if (vol && e.target.tagName) { e.target.volume = vol.v; e.target.muted = vol.muted; } }, true);
+  };
+  // Pop-out player: the main video fills the page (the app then shrinks into picture-in-picture).
+  window.__fmPip = function (on) {
+    var st = document.getElementById('__fmPipCss');
+    if (!on) { if (st) st.remove(); [].slice.call(document.querySelectorAll('[data-fm-pip]')).forEach(function (v) { v.removeAttribute('data-fm-pip'); }); return ''; }
+    var vids = [].slice.call(document.querySelectorAll('video')).filter(function (v) { return v.readyState > 0; });
+    var v = vids.filter(function (x) { return !x.paused; })[0] || vids.sort(function (a, b) { return b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight; })[0];
+    if (!v) return '';
+    v.setAttribute('data-fm-pip', '1');
+    if (!st) { st = document.createElement('style'); st.id = '__fmPipCss'; document.documentElement.appendChild(st); }
+    st.textContent = 'video[data-fm-pip]{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;' +
+      'z-index:2147483647!important;background:#000!important;object-fit:contain!important;transform:none!important;margin:0!important}html,body{overflow:hidden!important}';
+    return (v.videoWidth || 16) + 'x' + (v.videoHeight || 9);
+  };
   window.__fmMediaToggle = function (cmd) {
     var media = [].slice.call(document.querySelectorAll('video, audio'));
     var on = media.filter(function (m) { return !m.paused; });
