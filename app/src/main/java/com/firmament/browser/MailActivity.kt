@@ -51,7 +51,7 @@ class MailActivity : WebToolActivity() {
         @JavascriptInterface fun openUrl(url: String) = runOnUiThread {
             MainActivity.instance?.let { m -> m.runOnUiThread { m.newTab(url, false) } }; finish()
         }
-        @JavascriptInterface fun openFile(path: String) = runOnUiThread {
+        @JavascriptInterface fun openSaved(path: String) = runOnUiThread {
             runCatching {
                 val f = File(path)
                 val uri = androidx.core.content.FileProvider.getUriForFile(this@MailActivity, "$packageName.files", f)

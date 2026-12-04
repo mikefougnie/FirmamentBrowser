@@ -171,7 +171,7 @@ function showRead(r, again) {
   } else m.querySelectorAll('pre.msg a').forEach(a => a.onclick = e => { e.preventDefault(); Fm.openUrl(a.href); });
   const si = $('#showImg'); if (si) si.onclick = () => { allowImages = true; showRead(r); allowImages = false; };
   m.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
-    try { const p = await call('attachment', acc, folder, r.uid, r.attachments[+b.dataset.a].path); toast('Saved to ' + p); Fm.openFile(p); } catch (e) { toast(e); }
+    try { const p = await call('attachment', acc, folder, r.uid, r.attachments[+b.dataset.a].path); toast('Saved to ' + p); Fm.openSaved(p); } catch (e) { toast(e); }
   });
   const quote = () => '\n\n— On ' + new Date(r.date).toLocaleString() + ', ' + r.from + ' wrote:\n' + (r.text || htmlText(r.html)).split('\n').map(l => '> ' + l).join('\n');
   const re = s => /^re:/i.test(s) ? s : 'Re: ' + s;
