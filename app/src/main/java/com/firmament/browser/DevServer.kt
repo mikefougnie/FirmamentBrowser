@@ -72,6 +72,12 @@ object DevServer {
         stamp.writeText(version)
     }
 
+    /** Secret for Firmament's server tools (Adminer…): only links made by the app carry it. */
+    val toolKey: String get() = app.getSharedPreferences("devserver", Context.MODE_PRIVATE).let { p ->
+        p.getString("toolKey", null) ?: java.util.UUID.randomUUID().toString().replace("-", "").also { p.edit().putString("toolKey", it).apply() } }
+    /** A link to one of the server's tools, with its key. */
+    fun toolUrl(tool: String) = "http://127.0.0.1:$WEB_PORT/__firmament/$tool" + (if ('?' in tool) "&" else "?") + "fmk=$toolKey"
+
     private fun env(pb: ProcessBuilder): ProcessBuilder {
         val e = pb.environment()
         e["LD_LIBRARY_PATH"] = nativeDir.absolutePath
@@ -79,6 +85,8 @@ object DevServer {
         e["HOME"] = base.absolutePath
         e["FM_TOOLS"] = toolsDir.absolutePath
         e["FM_DB_PORT"] = DB_PORT.toString()
+        e["FM_KEY"] = toolKey
+        e["FM_SMTP_KEY"] = Mail.smtpPassword()
         e["FM_PEN"] = penDir.absolutePath
         e["FM_WWW"] = projectsDir.absolutePath
         e["TZ"] = TimeZone.getDefault().id

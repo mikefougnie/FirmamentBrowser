@@ -69,7 +69,9 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             ProfileStore.getInstance().getOrCreateProfile(name)
             WebViewCompat.setProfile(web, name)
         }
-        WebView.setWebContentsDebuggingEnabled(true) // needed for precise mode + chrome://inspect
+        // DevTools access (chrome://inspect over USB) only when asked for; Precise mode and the
+        // network panel switch it on for themselves when they start.
+        WebView.setWebContentsDebuggingEnabled(activity.getSharedPreferences("prefs", android.content.Context.MODE_PRIVATE).getBoolean("remoteDebug", false))
 
         web.settings.apply {
             javaScriptEnabled = true
@@ -303,6 +305,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     private fun fitScale() = if (screen == FakeScreen.OFF || scrolled) 1.0 else frameCssWidth.toDouble() / screen.cssW
 
     private fun startCdp(quiet: Boolean = false) {
+        WebView.setWebContentsDebuggingEnabled(true)
         val c = CdpBridge(id); cdp = c
         c.connect { ok ->
             activity.runOnUiThread {

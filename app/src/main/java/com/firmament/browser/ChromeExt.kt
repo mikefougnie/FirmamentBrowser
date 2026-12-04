@@ -208,7 +208,7 @@ self.registration={showNotification:function(t,o){chrome.notifications.create({t
         @JavascriptInterface fun storageSet(area: String, json: String): String = id()?.let { runCatching { storageSet(a, it, area, json) }.getOrDefault("{}") } ?: "{}"
         @JavascriptInterface fun storageRemove(area: String, keys: String) { id()?.let { runCatching { storageRemove(a, it, area, keys) } } }
         @JavascriptInterface fun storageClear(area: String) { id()?.let { storageClear(a, it, area) } }
-        @JavascriptInterface fun activeTab(): String = activeTabJson()
+        @JavascriptInterface fun activeTab(): String = if (id() == null) "{}" else activeTabJson()
         @JavascriptInterface fun tabsCreate(url: String, active: Boolean): String {
             if (id() == null) return "{}"
             openTab(url); onClose?.let { c -> a.runOnUiThread { c() } }

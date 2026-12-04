@@ -110,11 +110,17 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
         EditorBus.handler = ::onEditorAction
         val restored = restoreTabs()
-        val incoming = intent?.dataString
+        val incoming = intent?.dataString?.let(::safeIncoming)
         when {
             incoming != null -> newTab(incoming, newSession = !restored)
             !restored -> newTab(home, newSession = true)
         }
+    }
+
+    /** Links other apps hand us: web pages only (no javascript:, file:, content: or app pages). */
+    private fun safeIncoming(u: String): String? {
+        val scheme = u.substringBefore(':', "").lowercase()
+        return if (scheme == "http" || scheme == "https") u else null
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -129,7 +135,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
             return
         }
-        intent.dataString?.let { newTab(it, newSession = false) }
+        intent.dataString?.let(::safeIncoming)?.let { newTab(it, newSession = false) }
     }
 
     override fun onPause() { isResumedNow = false; super.onPause(); saveTabs(); History.save() }
@@ -1929,7 +1935,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val dev = devGroups.values.flatten()
         val devCats = devGroups.flatMap { (g, names) -> names.mapNotNull { n -> all.firstOrNull { it.title == n } }.map { c ->
             (if (c.title == "Toolbox") MenuCategory("\uf7d9", c.title, c.entries) else c).inGroup(g) } }
-        val top = mapOf("Browse" to "Browse", "Bookmarks" to "Browse", "Passwords" to "Browse", "Extensions" to "App",
+        val top = mapOf("Browse" to "Browse", "Bookmarks" to "Browse", "Passwords" to "Browse", "Messaging" to "Messaging", "Extensions" to "App",
                         "Developer" to "Develop", "AI Assistant" to "Develop", "Settings & Help" to "App")
         val out = mutableListOf<MenuCategory>()
         all.forEach { c ->
@@ -1939,7 +1945,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 else -> out += c
             }
         }
-        val order = listOf("Browse", "Develop", "App")
+        val order = listOf("Browse", "Messaging", "Develop", "App")
         return out.map { it.inGroup(top[it.title]) }.sortedBy { order.indexOf(it.group).let { i -> if (i < 0) order.size else i } }
     }
 
@@ -1949,7 +1955,6 @@ class MainActivity : AppCompatActivity(), TabHost {
             "Browse" -> linkedMapOf("Tabs" to listOf("New tab", "New tab in group", "New tab · separate login", "New private tab", "Tab overview", "Split screen", "Login session", "History"),
                 "This page" to listOf("Desktop site", "Text size", "Full screen", "Pop out video", "Reader view", "Translate page", "Find in page", "Screenshot", "Share page", "Hard reload (keep login)", "Print", "Save page"),
                 "Library" to listOf("Reading list", "Notes", "Feeds", "Saved sessions"),
-                "Messaging" to listOf("Email"),
                 "Protection" to listOf("Block ads & trackers") + listOfNotNull(pageHost()?.let { "Allow ads on $it" }) + "Site settings",
                 "Elsewhere" to listOf("Downloads", "Open in installed browser")) to null
             "Bookmarks" -> linkedMapOf("This page" to listOf("Edit this bookmark", "Bookmark this page"), "Manage" to listOf("Manage bookmarks")) to "Your bookmarks"
@@ -1989,7 +1994,6 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("New tab · separate login", icon = "\uf21b", hint = "⇧Ctrl+T") { newTab(home, true) },
                 MenuEntry("New tab in group", icon = "\uf247", choices = { groupTabChoices() }),
                 MenuEntry("New private tab", icon = "\uf070", hint = "no history · wiped on close") { newPrivateTab() },
-                MenuEntry("Email", icon = "\uf0e0", hint = "your accounts and Local mail") { start(MailActivity::class.java) },
                 MenuEntry("Tab overview", icon = "\uf009", hint = "all tabs as pictures") { showOverview() },
                 MenuEntry("Split screen", icon = "\uf0db", value = { if (splitOther != null) "On" else null }, choices = { splitChoices() }),
                 MenuEntry("Login session", icon = "\uf2bd", value = {
@@ -2081,6 +2085,11 @@ class MainActivity : AppCompatActivity(), TabHost {
                     getSharedPreferences("prefs", MODE_PRIVATE).edit().putBoolean("offerPasswords", Passwords.offerToSave).apply()
                 },
             )),
+            MenuCategory("\uf086", "Messaging", listOf(
+                MenuEntry("Email", icon = "\uf0e0", hint = "your accounts and Local mail") { start(MailActivity::class.java) },
+                MenuEntry("Write an email", icon = "\uf304") { start(MailActivity::class.java, "to=") },
+                MenuEntry("Mail server (SMTP)", icon = "\uf233", hint = "for your local sites", value = { if (MailServer.running) "\u25cf on" else null }) { start(MailActivity::class.java, "server") },
+            )),
             MenuCategory("\uf390", "Display", listOf(
                 MenuEntry("Rendering engine", icon = "\uf085", value = { if (t?.engine == Engine.GECKO) "Gecko" else "Blink" }, choices = {
                     listOf(
@@ -2128,6 +2137,12 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Inspector (Eruda)", icon = "\uf188", hint = "F12") { t?.toggleInspector((frame.width / density).roundToInt()) },
                 MenuEntry("Pick element → Sandbox", icon = "\uf25a") { t?.startPicker() },
                 MenuEntry("Network panel", icon = "\uf0ec", hint = "requests · headers · bodies") { netTool("traffic-tabs") },
+                MenuEntry("Remote debugging (USB)", icon = "\uf287", hint = "chrome://inspect on a computer", toggle = { getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("remoteDebug", false) }) {
+                    val on = !getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("remoteDebug", false)
+                    getSharedPreferences("prefs", MODE_PRIVATE).edit().putBoolean("remoteDebug", on).apply()
+                    android.webkit.WebView.setWebContentsDebuggingEnabled(on)
+                    notice(if (on) "Remote debugging on: connect by USB and open chrome://inspect on your computer" else "Remote debugging off")
+                },
             )),
             MenuCategory("\uf121", "Build Website", listOf(
                 MenuEntry("Design tools", icon = "\uf1fc", hint = "CSS generators") { start(DesignActivity::class.java) },
@@ -2171,8 +2186,8 @@ class MainActivity : AppCompatActivity(), TabHost {
             )),
             MenuCategory("\uf1c0", "Database", listOf(
                 MenuEntry("SQL Editor", icon = "\uf0ce", hint = "MariaDB·SQLite·remote") { start(SqlEditorActivity::class.java) },
-                MenuEntry("Adminer", icon = "\uf7d9") { openLocal("/__firmament/adminer") },
-                MenuEntry("Search & replace URLs", icon = "\uf0ec") { openLocal("/__firmament/replace") },
+                MenuEntry("Adminer", icon = "\uf7d9") { withServer { newTab(DevServer.toolUrl("adminer"), false, Engine.BLINK) } },
+                MenuEntry("Search & replace URLs", icon = "\uf0ec") { withServer { newTab(DevServer.toolUrl("replace"), false, Engine.BLINK) } },
             )),
             MenuCategory("\uf0ee", "Deploy", listOf(
                 MenuEntry("Deploy a site or files…", icon = "\uf135", hint = "SFTP·FTPS·FTP") { start(ProjectsActivity::class.java, "deploy") },

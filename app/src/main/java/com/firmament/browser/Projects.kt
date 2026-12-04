@@ -132,7 +132,7 @@ open class ProjectsActivity : WebToolActivity() {
             DevServer.start(name); runOnUiThread { DevServerService.ensure(this@ProjectsActivity); openTab("http://127.0.0.1:${DevServer.WEB_PORT}/$path") }; null
         }
         @JavascriptInterface fun openTool(tool: String, cb: String) = async(cb) {
-            DevServer.ensureWeb(); runOnUiThread { DevServerService.ensure(this@ProjectsActivity); openTab("http://127.0.0.1:${DevServer.WEB_PORT}/__firmament/$tool") }; null
+            DevServer.ensureWeb(); runOnUiThread { DevServerService.ensure(this@ProjectsActivity); openTab(DevServer.toolUrl(tool)) }; null
         }
 
         // ---- files ----

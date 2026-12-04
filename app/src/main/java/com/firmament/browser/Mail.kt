@@ -56,8 +56,14 @@ object Mail {
     fun relayAccount() = prefs().getString("relay", "") ?: ""
     fun localAddress() = prefs().getString("address", "") ?: ""
     fun lanAccess() = prefs().getBoolean("lan", false)
+    /**
+     * The SMTP password. Mail that would leave the phone (through an account or directly), and
+     * anything from another device on the Wi-Fi, must sign in with it, so no other app or device
+     * can send mail as you. PHP's mail() signs in by itself.
+     */
+    fun smtpPassword(): String = prefs().getString("smtpPass", null) ?: Passwords.generate(16).replace(Regex("[^A-Za-z0-9]"), "x").also { prefs().edit().putString("smtpPass", it).apply() }
     fun settings() = JSONObject().put("delivery", delivery()).put("relay", relayAccount()).put("address", localAddress())
-        .put("lan", lanAccess()).put("port", SMTP_PORT).put("running", MailServer.running).put("ip", lanIp() ?: "")
+        .put("lan", lanAccess()).put("port", SMTP_PORT).put("running", MailServer.running).put("ip", lanIp() ?: "").put("password", smtpPassword())
     fun saveSettings(j: JSONObject) {
         prefs().edit().putString("delivery", j.optString("delivery", "keep")).putString("relay", j.optString("relay"))
             .putString("address", j.optString("address").trim()).putBoolean("lan", j.optBoolean("lan")).apply()
@@ -315,6 +321,8 @@ object Mail {
      * Mail from the SMTP server (and Local mail's Send): local addresses land in Local mail; the
      * rest goes out by the delivery setting. Always logged. Returns a short summary.
      */
+    fun isRemote(a: String) = !isLocalAddr(a) && delivery() != "keep"
+
     fun deliver(from: String, rcpts: List<String>, raw: ByteArray, fromApp: Boolean = false): String {
         val (local, remote) = rcpts.partition { isLocalAddr(it) || delivery() == "keep" }
         // Mail from sites is always caught in Local mail (like Mailpit), so you can see what they sent.
@@ -434,6 +442,10 @@ object MailServer {
         fun say(s: String) { out.write((s + "\r\n").toByteArray(Charsets.ISO_8859_1)); out.flush() }
         say("220 firmament.local ESMTP Firmament")
         var from = ""; val rcpts = mutableListOf<String>()
+        val lan = !sock.inetAddress.isLoopbackAddress
+        var authed = false
+        val pass = Mail.smtpPassword()
+        fun b64(s: String?) = runCatching { String(android.util.Base64.decode((s ?: "").trim(), android.util.Base64.DEFAULT), Charsets.UTF_8) }.getOrDefault("")
         while (true) {
             val line = inp.readLine() ?: return
             val cmd = line.substringBefore(' ').uppercase()
@@ -442,19 +454,24 @@ object MailServer {
                 "EHLO" -> { say("250-firmament.local"); say("250-8BITMIME"); say("250-SIZE 52428800"); say("250-AUTH PLAIN LOGIN"); say("250 SMTPUTF8") }
                 "HELO" -> say("250 firmament.local")
                 "AUTH" -> {
+                    // Any username; the password is Firmament's SMTP password (Mail server settings).
                     val parts = line.split(' ')
-                    when {
-                        parts.getOrNull(1).equals("PLAIN", true) && parts.size > 2 -> say("235 2.7.0 Authentication successful")
-                        parts.getOrNull(1).equals("PLAIN", true) -> { say("334 "); inp.readLine(); say("235 2.7.0 Authentication successful") }
-                        parts.getOrNull(1).equals("LOGIN", true) -> {
-                            if (parts.size <= 2) { say("334 VXNlcm5hbWU6"); inp.readLine() }
-                            say("334 UGFzc3dvcmQ6"); inp.readLine(); say("235 2.7.0 Authentication successful")
-                        }
-                        else -> say("504 Unrecognized authentication type")
+                    val given = when {
+                        parts.getOrNull(1).equals("PLAIN", true) -> b64(if (parts.size > 2) parts[2] else { say("334 "); inp.readLine() }).split('\u0000').lastOrNull()
+                        parts.getOrNull(1).equals("LOGIN", true) -> { if (parts.size <= 2) { say("334 VXNlcm5hbWU6"); inp.readLine() }; say("334 UGFzc3dvcmQ6"); b64(inp.readLine()) }
+                        else -> { say("504 Unrecognized authentication type"); null }
+                    }
+                    if (given != null) {
+                        if (given == pass) { authed = true; say("235 2.7.0 Authentication successful") }
+                        else { say("535 5.7.8 Wrong password: use the SMTP password from Firmament's Mail server settings"); Thread.sleep(1000) }
                     }
                 }
-                "MAIL" -> { from = arg(); rcpts.clear(); say("250 OK") }
-                "RCPT" -> { rcpts += arg(); say("250 OK") }
+                "MAIL" -> { if (lan && !authed) { say("530 5.7.0 Sign in first (Firmament's SMTP password)"); continue }; from = arg(); rcpts.clear(); say("250 OK") }
+                "RCPT" -> {
+                    val to = arg()
+                    if (!authed && Mail.isRemote(to)) say("530 5.7.0 Sign in with Firmament's SMTP password to send outside the phone")
+                    else { rcpts += to; say("250 OK") }
+                }
                 "DATA" -> {
                     if (rcpts.isEmpty()) { say("503 Need RCPT first"); continue }
                     say("354 End data with <CR><LF>.<CR><LF>")

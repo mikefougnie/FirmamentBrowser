@@ -18,6 +18,40 @@ $uri = urldecode(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?? '/');
 $port = (int)($_SERVER['SERVER_PORT'] ?? 8080);
 
 function fm_h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
+
+// ---------------- safety ----------------
+// Only names that mean "this phone": stops DNS rebinding (a website renaming itself to
+// 127.0.0.1 to read your local sites and databases).
+$fm_host = strtolower(preg_replace('/:\d+$/', '', $_SERVER['HTTP_HOST'] ?? '127.0.0.1'));
+if (!($fm_host === '127.0.0.1' || $fm_host === 'localhost' || $fm_host === '[::1]' || substr($fm_host, -10) === '.localhost')) {
+    http_response_code(421); header('Content-Type: text/plain'); echo "Firmament's server only answers to 127.0.0.1 and *.localhost."; return true;
+}
+// Firmament's tools (Adminer, search & replace, phpinfo) need the key Firmament puts in their
+// links; it becomes a same-site-only cookie. Other apps on the phone and websites can't use them.
+function fm_key_ok() {
+    $k = (string)getenv('FM_KEY');
+    if ($k === '') return true;
+    if (isset($_GET['fmk']) && hash_equals($k, (string)$_GET['fmk'])) {
+        setcookie('fmk', $k, ['path' => '/__firmament/', 'httponly' => true, 'samesite' => 'Strict']);
+        return true;
+    }
+    return isset($_COOKIE['fmk']) && hash_equals($k, (string)$_COOKIE['fmk']);
+}
+function fm_need_key() {
+    if (fm_key_ok()) return false;
+    http_response_code(403); header('Content-Type: text/html; charset=utf-8');
+    echo '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><body style="font:16px system-ui,sans-serif;margin:20px">',
+        '<h2>Open this from Firmament</h2><p>For your safety, Firmament\'s database tools only open from Firmament\'s own menu (Developer › Database), not from other apps or websites.</p>';
+    return true;
+}
+/** Settings switches (Legacy PHP, warnings, web root) only from Firmament or the site itself, never from another website. */
+function fm_cross_site() {
+    $sfs = $_SERVER['HTTP_SEC_FETCH_SITE'] ?? '';
+    if ($sfs !== 'cross-site') return false;
+    $ref = $_SERVER['HTTP_REFERER'] ?? ($_SERVER['HTTP_ORIGIN'] ?? '');
+    return strpos($ref, 'https://appassets.androidplatform.net/') !== 0;
+}
+function fm_back() { $b = (string)($_GET['back'] ?? '/'); return ($b !== '' && $b[0] === '/' && (strlen($b) < 2 || ($b[1] !== '/' && $b[1] !== '\\'))) ? $b : '/'; }
 function fm_site_ok($www, $s) { return $s !== '' && $s[0] !== '.' && strpos($s, '/') === false && is_dir("$www/$s"); }
 
 // ---------------- Firmament tools ----------------
@@ -35,9 +69,9 @@ if (strpos($uri, '/__firmament/') === 0 && strpos($uri, '/__firmament/webroot/')
         http_response_code(404); echo 'No such site'; return true;
     }
     switch ($tool) {
-        case 'adminer': require $tools . '/adminer-wrapper.php'; return true;
-        case 'replace': require $tools . '/replace.php'; return true;
-        case 'info':    phpinfo(); return true;
+        case 'adminer': if (fm_need_key()) return true; require $tools . '/adminer-wrapper.php'; return true;
+        case 'replace': if (fm_need_key()) return true; require $tools . '/replace.php'; return true;
+        case 'info':    if (fm_need_key()) return true; phpinfo(INFO_GENERAL | INFO_CONFIGURATION | INFO_MODULES); return true;
         case 'sites':   $site = ''; goto listing;
     }
     http_response_code(404); echo 'Unknown Firmament tool'; return true;
@@ -78,6 +112,7 @@ if ($site === '') {
 $siteDir = "$www/$site";
 $cfg = @json_decode((string)@file_get_contents("$siteDir/.firmament.json"), true) ?: [];
 // /__firmament/webroot/<folder> (from the 404 page below): serve this site from that folder.
+if (strpos($uri, '/__firmament/') === 0 && fm_cross_site()) { http_response_code(403); echo 'Not from another website.'; return true; }
 if (strpos($uri, '/__firmament/webroot/') === 0) {
     $want = trim(substr($uri, strlen('/__firmament/webroot/')), '/');
     $real = realpath("$siteDir/$want");
@@ -91,13 +126,13 @@ if (strpos($uri, '/__firmament/webroot/') === 0) {
 if (preg_match('#^/__firmament/errors/(on|off)#', $uri, $lm)) {
     $cfg['showErrors'] = $lm[1] === 'on';
     @file_put_contents("$siteDir/.firmament.json", json_encode($cfg, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
-    header('Location: ' . ($_GET['back'] ?? '/')); return true;
+    header('Location: ' . fm_back()); return true;
 }
 // /__firmament/legacy/on|off: this site's "Legacy PHP" (old PHP 5/7 code on PHP 8).
 if (preg_match('#^/__firmament/legacy/(on|off)#', $uri, $lm)) {
     $cfg['legacyPhp'] = $lm[1] === 'on';
     @file_put_contents("$siteDir/.firmament.json", json_encode($cfg, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
-    header('Location: ' . ($_GET['back'] ?? '/')); return true;
+    header('Location: ' . fm_back()); return true;
 }
 $root = !empty($cfg['docroot']) ? "$siteDir/" . trim($cfg['docroot'], '/') : (is_file("$siteDir/public/index.php") ? "$siteDir/public" : $siteDir);
 $root = rtrim(realpath($root) ?: $siteDir, '/');

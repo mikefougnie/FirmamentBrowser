@@ -41,6 +41,7 @@ $read = function () use ($s) { $r = ''; while (($l = fgets($s, 1024)) !== false)
 $cmd = function ($c, $want) use ($s, $read) { fwrite($s, $c . "\r\n"); $r = $read(); if ((int)substr($r, 0, 3) !== $want) { fwrite(STDERR, "fm-sendmail: $c → $r"); exit(1); } return $r; };
 $read();
 $cmd('EHLO localhost', 250);
+if (getenv('FM_SMTP_KEY')) $cmd('AUTH PLAIN ' . base64_encode("\0php\0" . getenv('FM_SMTP_KEY')), 235);
 $cmd("MAIL FROM:<$from>", 250);
 foreach ($rcpt as $r) $cmd("RCPT TO:<$r>", 250);
 $cmd('DATA', 354);

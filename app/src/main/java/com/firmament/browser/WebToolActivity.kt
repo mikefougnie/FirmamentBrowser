@@ -107,6 +107,15 @@ abstract class WebToolActivity : AppCompatActivity() {
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? =
                 loader.shouldInterceptRequest(r.url)
+            // A tool never turns into another site: links that would leave Firmament's own pages
+            // open in a browser tab instead (the tool's bridge stays with the tool).
+            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+                if (!r.isForMainFrame || r.url.host == "appassets.androidplatform.net") return false
+                val u = r.url.toString()
+                if (u.startsWith("http://") || u.startsWith("https://"))
+                    MainActivity.instance?.let { m -> m.runOnUiThread { m.newTab(u, false) } }
+                return true
+            }
         }
         web.settings.mediaPlaybackRequiresUserGesture = false
         // prompt()/confirm() dialogs, and the camera for our own pages only (Color Studio, scanner)
@@ -118,7 +127,17 @@ abstract class WebToolActivity : AppCompatActivity() {
                 else { pendingCam = request; camPerm.launch(android.Manifest.permission.CAMERA) }
             }
         }
-        web.addJavascriptInterface(bridge(), "Fm")
+        // The bridge is for Firmament's own pages only. A Java bridge is visible to every frame,
+        // so under a random name a script hands it to our pages as "Fm" and removes it from any
+        // other frame (a local site in the Sandbox's preview, a page in a device preview, ads…).
+        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            val name = "Fm_" + java.util.UUID.randomUUID().toString().replace("-", "")
+            web.addJavascriptInterface(bridge(), name)
+            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(web,
+                "(function(){var n='$name',o=window[n];try{delete window[n]}catch(e){}" +
+                "if(window[n])try{Object.defineProperty(window,n,{value:undefined})}catch(e){}" +
+                "if(o&&location.origin==='https://appassets.androidplatform.net')window.Fm=o;})();", setOf("*"))
+        } else web.addJavascriptInterface(bridge(), "Fm")
         // Firmament's own text boxes get spell check too (code editors are left alone).
         if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT))
             runCatching { androidx.webkit.WebViewCompat.addDocumentStartJavaScript(web, assets.open("shared/spellcheck.js").bufferedReader().readText(), setOf("*")) }

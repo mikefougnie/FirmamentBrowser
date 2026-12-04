@@ -122,10 +122,19 @@ function show() {
   const mins = Math.max(1, Math.round((r.length || 0) / 1100));
   const by = document.createElement('div'); by.className = 'by';
   by.textContent = [r.byline, mins + ' min read'].filter(Boolean).join(' · '); art.appendChild(by);
-  const body = document.createElement('div'); body.innerHTML = r.content; art.appendChild(body);
-  // Links open in the browser; images and frames load lazily and never script.
+  // The article is someone else's HTML: clean it in an inert document first (no scripts, no
+  // event handlers, no javascript: links, no frames or forms), then show it.
+  const body = document.createElement('div');
+  const clean = new DOMParser().parseFromString('<body>' + (r.content || ''), 'text/html').body;
+  for (const s of clean.querySelectorAll('script, style, link, meta, base, iframe, frame, frameset, object, embed, applet, form, input, button, textarea, select, svg script, noscript, template')) s.remove();
+  for (const el of clean.querySelectorAll('*')) for (const at of [...el.attributes]) {
+    const n = at.name.toLowerCase(), v = at.value.trim().toLowerCase().replace(/\s+/g, '');
+    if (n.startsWith('on') || n === 'srcdoc' || n === 'formaction' || ((n === 'href' || n === 'src' || n === 'xlink:href' || n === 'action' || n === 'poster' || n === 'background') && (v.startsWith('javascript:') || v.startsWith('vbscript:') || (v.startsWith('data:') && !v.startsWith('data:image/') ) )))
+      el.removeAttribute(at.name);
+  }
+  body.append(...clean.childNodes); art.appendChild(body);
+  // Links open in the browser.
   for (const a of body.querySelectorAll('a[href]')) a.addEventListener('click', ev => { ev.preventDefault(); Fm.openPage(a.href); });
-  for (const s of body.querySelectorAll('script, style, link')) s.remove();
 }
 
 // Read aloud: paragraphs are queued in Android's text-to-speech; the one being read is highlighted.

@@ -881,11 +881,15 @@
 <section id="privacy" data-title="Privacy and security">
 <h2>Privacy and security</h2>
 <ul>
-  <li>Everything you build and every database stays on the phone unless you deploy or export it.</li>
-  <li>The local server only listens on the phone itself (<code>127.0.0.1</code>). Other devices on your Wi-Fi can't reach it.</li>
-  <li>Saved database and server passwords live in the app's private storage.</li>
-  <li>Precise mode turns on WebView debugging, which lets a computer connected with USB debugging inspect pages. Other apps can't use it.</li>
-  <li>The Claude connector only works while you've turned it on, and shows a notification with <b>Stop</b> the whole time.</li>
+  <li><b>On the phone only:</b> history, notes, sites, databases, mail and settings stay on this phone. Firmament has no account and sends nothing about you to its developer. Android backups and phone-to-phone transfer leave Firmament's data out.</li>
+  <li><b>Encrypted secrets:</b> saved passwords, AI keys, Git tokens and email passwords are encrypted with a key kept in Android's secure hardware store, which can't be copied off the phone.</li>
+  <li><b>Local server:</b> it only listens on the phone itself (<code>127.0.0.1</code>) and only answers to <code>127.0.0.1</code> and <code>*.localhost</code>, so a website can't trick its way in by renaming itself (DNS rebinding). Adminer, search &amp; replace and phpinfo only open from Firmament's menu, not from other apps or websites, and websites can't flip a site's settings.</li>
+  <li><b>Mail server:</b> mail leaving the phone, and anything from another device on your Wi-Fi, must sign in with Firmament's SMTP password, so nothing else can send mail as you.</li>
+  <li><b>Tools stay tools:</b> Firmament's own screens can't be turned into other sites, and their connection to the app is hidden from any site shown inside them (a local site in the Sandbox's preview, a page in a device preview). Reader view strips scripts and event handlers from articles; email pictures from the internet stay hidden until you ask.</li>
+  <li><b>Links from other apps</b> open only if they're web addresses (http or https).</li>
+  <li><b>Remote debugging</b> (chrome://inspect over USB) is off unless you turn it on (Developer › Inspect). Precise mode and the network panel switch it on while they run. Other apps can't use it.</li>
+  <li><b>AI:</b> each AI's key goes only to that company. The AI asks on the phone before acting on a new site, submitting forms, pressing Enter or running code, and treats text on web pages as information, not instructions. The connector works only while it's on, with a notification and Stop.</li>
+  <li><b>Good to know:</b> other apps on this phone can reach the local MariaDB server (127.0.0.1:3307, user root, no password) and your local sites while the server runs, as with XAMPP on a computer. Keep real customer data out of local copies, or give your site's database user a password. Firmament also trusts certificates you install yourself (for testing HTTPS), so only install ones you trust.</li>
 </ul>
 </section>
 </main>

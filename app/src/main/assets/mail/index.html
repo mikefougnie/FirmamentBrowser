@@ -302,7 +302,7 @@ function showServer(again) {
   const s = JSON.parse(Fm.info()), real = accounts.filter(a => !a.local);
   const opt = (k, title, text) => '<label class="opt"><input type="radio" name="dv" value="' + k + '"' + (s.delivery === k ? ' checked' : '') + '><div><b>' + title + '</b><span>' + text + '</span></div></label>';
   $('#main').innerHTML = '<div class="note">' + (s.running ? '<b style="color:var(--positive)">Running</b>' : '<b style="color:var(--negative)">Not running</b>') +
-    ' · Your sites can send mail with PHP’s <span class="mono">mail()</span> as is, or by SMTP to <span class="mono">127.0.0.1</span> port <span class="mono">' + s.port + '</span>, no encryption, any username and password (PHPMailer, WordPress SMTP plugins…).' +
+    ' · Your sites can send mail with PHP’s <span class="mono">mail()</span> as is, or by SMTP (PHPMailer, WordPress SMTP plugins…): host <span class="mono">127.0.0.1</span>, port <span class="mono">' + s.port + '</span>, no encryption, any username, password <span class="mono" style="user-select:all">' + esc(s.password) + '</span> <button id="cpPass" style="padding:2px 8px">Copy</button>. Without the password, SMTP mail to outside addresses is refused.' +
     (s.lan && s.ip ? ' Other devices on your Wi-Fi can use <span class="mono">' + esc(s.ip) + ':' + s.port + '</span>.' : '') + ' Everything they send is also kept in <b>Local mail</b>.</div>' +
     '<h3>Delivering mail to the outside world</h3>' +
     opt('keep', 'Keep it in Firmament (safest for testing)', 'Nothing leaves the phone. Every message lands in Local mail, so you can see exactly what your site sent, like Mailpit or MailHog.') +
@@ -317,6 +317,7 @@ function showServer(again) {
   const lg = JSON.parse(Fm.log());
   $('#log').innerHTML = lg.length ? lg.slice(0, 50).map(l => '<div class="log"><span class="' + (l.ok ? 'ok' : 'bad') + ' fa">' + (l.ok ? '&#xf00c;' : '&#xf071;') + '</span> ' + esc(new Date(l.t).toLocaleString()) + ' · to ' + esc(l.to) + '<br><b>' + esc(l.subject || '(no subject)') + '</b><br>' + esc(l.msg) + '</div>').join('') : '<div class="empty" style="padding:16px">Nothing sent to the outside world yet.</div>';
   const ar = $('#addRelay'); if (ar) ar.onclick = () => editAccount(null);
+  $('#cpPass').onclick = () => Fm.copyText(s.password, true);
   $('#sSave').onclick = () => {
     const d = (document.querySelector('input[name=dv]:checked') || {}).value || 'keep';
     if (d === 'relay' && !$('#relay')) return toast('Add an email account to send through first');
