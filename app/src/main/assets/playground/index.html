@@ -215,6 +215,9 @@
     item('f233', 'Server files', function () { Fm.openTool('sites'); }, '/www · databases');
     item('f1c0', 'SQL Editor', function () { Fm.openTool('sql'); });
     item('f6ff', 'Network Tools', function () { Fm.openTool('nettools'); });
+    head('CodePen');
+    item('f019', 'Import from CodePen…', importCodepen, 'paste a pen link');
+    item('f093', 'Export to CodePen', exportCodepen, 'opens it in CodePen');
     head('Utilities');
     item('f7d9', 'Toolbox', function () { Fm.openTool('toolbox'); }, 'encode · hash · data');
     item('f029', 'Barcode & QR scanner', function () { Fm.openTool('scanner'); });
@@ -634,6 +637,25 @@
     document.getElementById('pens').classList.add('on');
     function close() { document.getElementById('pens').classList.remove('on'); }
   }
+  // ---- CodePen: bring a pen in, or send this one out ----
+  function importCodepen() {
+    var link = prompt('CodePen pen link (codepen.io/name/pen/…):', ''); if (!link) return;
+    Fm.toastMsg('Getting the pen…');
+    call('codepenGet', [link.trim()]).then(function (p) {
+      if (typeof p === 'string') p = JSON.parse(p);
+      penName = p.title || '';
+      setAll({ mode: 'html', html: '<!-- ' + p.title + ' by ' + p.author + ' · ' + p.url + ' -->\n' + p.html, css: p.css, js: p.js });
+      Fm.toastMsg('Imported "' + p.title + '". Its external libraries (Settings › JS / CSS in CodePen) aren\'t included; add their <script>/<link> tags if it needs them.');
+    }).catch(function (e) { alert(e.message); });
+  }
+  function exportCodepen() {
+    if (mode === 'project') { Fm.toastMsg('Export works for pens (HTML, CSS, JS). Copy the code into a pen first.'); return; }
+    var data = { title: penName || 'From Firmament', html: eds.html.get(), css: eds.css.get(), js: eds.js.get(), editors: '111',
+                 description: 'Made in Firmament browser' };
+    if (mode === 'php') { data.html = data.html.replace(/<\?(php|=)[\s\S]*?\?>/g, ''); Fm.toastMsg('CodePen can\'t run PHP, so the PHP parts were left out.'); }
+    Fm.openUrlInTab('https://appassets.androidplatform.net/assets/codepen/post.html#' + encodeURIComponent(JSON.stringify(data)));
+  }
+
   // Paste a whole page: split it into HTML / CSS / JS panes.
   function importScratch() {
     var t = Fm.scratchGet(); if (!t) { Fm.toastMsg('Scratchpad is empty'); return; }

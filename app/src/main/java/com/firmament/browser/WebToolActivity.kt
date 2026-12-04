@@ -475,6 +475,33 @@ class PlaygroundActivity : WebToolActivity() {
         }
 
         @JavascriptInterface fun phpAvailable(): Boolean { DevServer.init(this@PlaygroundActivity); return DevServer.available }
+        /**
+         * A CodePen pen's code: {title, author, html, css, js, url}. Uses CodePen's raw views
+         * (<pen>.html / .css / .js) and its oEmbed info for the title.
+         */
+        @JavascriptInterface fun codepenGet(link: String, cb: String) = async(cb) {
+            val m = Regex("codepen\\.io/([^/?#]+)/(?:pen|full|details|embed|debug|live)/([A-Za-z0-9]+)").find(link)
+                ?: throw IllegalArgumentException("That doesn't look like a CodePen pen link (codepen.io/name/pen/…)")
+            val (user, id) = m.destructured
+            val base = "https://codepen.io/$user/pen/$id"
+            fun get(u: String): Pair<Int, String> {
+                val c = java.net.URL(u).openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 12000; c.readTimeout = 20000
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+                c.setRequestProperty("Accept", "text/plain,text/html,*/*")
+                val code = c.responseCode
+                return code to ((if (code >= 400) c.errorStream else c.inputStream)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: "")
+            }
+            val (hc, html) = get("$base.html")
+            if (hc == 403 || hc == 503) throw IllegalStateException("CodePen didn't let Firmament download this pen (it may be private, or CodePen asked for a robot check). Open it in a tab and try again later.")
+            if (hc == 404) throw IllegalStateException("Pen not found. Is it public?")
+            val css = get("$base.css").let { if (it.first < 400) it.second else "" }
+            val js = get("$base.js").let { if (it.first < 400) it.second else "" }
+            val meta = runCatching { org.json.JSONObject(get("https://codepen.io/api/oembed?format=json&url=" + android.net.Uri.encode(base)).second) }.getOrNull()
+            org.json.JSONObject().put("title", meta?.optString("title") ?: id).put("author", meta?.optString("author_name") ?: user)
+                .put("html", html).put("css", css).put("js", js).put("url", base)
+        }
+
         @JavascriptInterface fun openUrlInTab(url: String) = runOnUiThread {
             val m = MainActivity.instance ?: return@runOnUiThread toast("Open the browser first")
             m.newTab(url, newSession = false, engine = Engine.BLINK); finish()
