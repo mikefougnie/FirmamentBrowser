@@ -83,6 +83,11 @@ class MainActivity : AppCompatActivity(), TabHost {
         Breeze.applyNightMode(this)
         super.onCreate(savedInstanceState)
         Premium.init(application)
+        // Someone who picked an icon before Orbit existed keeps theirs: hide the new default entry.
+        getSharedPreferences("prefs", MODE_PRIVATE).getString("appIcon", null)?.takeIf { it != "orbit" }?.let {
+            runCatching { packageManager.setComponentEnabledSetting(android.content.ComponentName(this, "$packageName.IconOrbit"),
+                android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP) }
+        }
         instance = this
         TextStore.init(this)
         DevServer.init(this)
@@ -383,8 +388,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     // ---------------- App icon background colour ----------------
-    private val ICON_COLORS = listOf(Triple("white", "White", "#FFFFFF"),Triple("sky", "Sky", "#DCEEFF"),Triple("navy", "Navy", "#041239"),Triple("midnight", "Midnight", "#101418"),Triple("purple", "Purple", "#2B1055"),Triple("gold", "Gold", "#F6C945"),Triple("crimson", "Crimson", "#7F1D1D"),Triple("rich", "Full space logo (HTML · CSS · JS · PHP · SQL)", "#3DAEE9"))
-    private fun appIconColor() = getSharedPreferences("prefs", MODE_PRIVATE).getString("appIcon", "midnight") ?: "midnight"
+    private val ICON_COLORS = listOf(Triple("orbit", "Orbit (default)", "#050712"), Triple("white", "White", "#FFFFFF"),Triple("sky", "Sky", "#DCEEFF"),Triple("navy", "Navy", "#041239"),Triple("midnight", "Midnight", "#101418"),Triple("purple", "Purple", "#2B1055"),Triple("gold", "Gold", "#F6C945"),Triple("crimson", "Crimson", "#7F1D1D"),Triple("rich", "Full space logo (HTML · CSS · JS · PHP · SQL)", "#3DAEE9"))
+    private fun appIconColor() = getSharedPreferences("prefs", MODE_PRIVATE).getString("appIcon", "orbit") ?: "orbit"
     /** Switch the launcher icon by enabling one colour's launcher entry and disabling the rest. */
     private fun setAppIconColor(k: String) {
         if (k == appIconColor()) return
