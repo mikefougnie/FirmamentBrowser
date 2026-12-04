@@ -154,16 +154,16 @@
         <activity android:name=".GitActivity" android:label="Git"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize"
             android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".ShareActivity" android:label="Share nearby" android:exported="true" android:launchMode="singleTask"
+        <activity android:name=".ShareActivity" android:label="Send / Receive Files" android:exported="true" android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize"
             android:windowSoftInputMode="adjustResize">
             <!-- "Share" a file from any app → send it to a nearby device. -->
-            <intent-filter android:label="Firmament: share nearby">
+            <intent-filter android:label="Firmament: send files">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
             </intent-filter>
-            <intent-filter android:label="Firmament: share nearby">
+            <intent-filter android:label="Firmament: send files">
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />

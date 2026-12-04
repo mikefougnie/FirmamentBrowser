@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
-<title>Share nearby</title>
+<title>Send / Receive Files</title>
 <link rel="stylesheet" href="../shared/tool.css">
 <script src="../shared/theme.js"></script>
 <style>
@@ -49,7 +49,7 @@
 <body>
 <div class="bar">
   <button class="fa" onclick="Fm.close()" aria-label="Back">&#xf060;</button>
-  <h1>Share nearby</h1>
+  <h1>Send / Receive Files</h1>
   <button class="fa" id="scanBtn" aria-label="Look again">&#xf021;</button>
   <button class="fa" onclick="Fm.help('share')" aria-label="Help">&#xf059;</button>
 </div>
@@ -85,7 +85,7 @@ function status() {
 const ICON = { mobile: '&#xf3cd;', desktop: '&#xf108;', web: '&#xf0ac;', headless: '&#xf233;', server: '&#xf233;' };
 function devices() {
   const d = JSON.parse(Fm.devices()), el = $('#devs');
-  if (!d.length) { el.innerHTML = '<div class="empty"><div class="radar"></div>Looking for devices…<br><small>Open LocalSend (or Firmament’s Share nearby) on the other device, on the same Wi-Fi. Tap ↻ to look again.</small></div>'; return; }
+  if (!d.length) { el.innerHTML = '<div class="empty"><div class="radar"></div>Looking for devices…<br><small>Open LocalSend (or Firmament’s Send / Receive Files) on the other device, on the same Wi-Fi. Tap ↻ to look again.</small></div>'; return; }
   el.innerHTML = d.map((x, i) => '<div class="dev"><div class="ic fa">' + (ICON[x.type] || ICON.desktop) + '</div><div class="l"><b>' + esc(x.alias) + '</b><small>' + esc(x.model || '') + ' · ' + esc(x.ip) + '</small></div>' +
     '<button data-f="' + i + '"><span class="fa">&#xf15b;</span> Files</button><button data-t="' + i + '" class="fa" aria-label="Message">&#xf27a;</button></div>').join('');
   el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => sendFiles(d[+b.dataset.f]));

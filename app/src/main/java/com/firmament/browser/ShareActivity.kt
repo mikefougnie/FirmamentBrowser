@@ -6,7 +6,7 @@ import android.webkit.JavascriptInterface
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Messaging › Share nearby: send and receive files and messages with LocalSend-compatible devices on the same Wi-Fi. */
+/** Messaging › Send / Receive Files: send and receive files and messages with LocalSend-compatible devices on the same Wi-Fi. */
 class ShareActivity : WebToolActivity() {
     override val page = "share/index.html"
     override fun bridge(): Any = ShareBridge()
