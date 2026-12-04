@@ -46,12 +46,39 @@ object Dial {
         val p = prefs(c)
         val tiles = p.getString("tiles", null)?.let { runCatching { JSONArray(it) }.getOrNull() }
             ?: JSONArray(DEFAULT_TILES.map { (t, u) -> JSONObject().put("title", t).put("url", u) })
+        // Notes and Passwords joined the defaults later: add them once for people who customised before.
+        if (!p.getBoolean("addedNotesPasswords", false)) {
+            p.getString("features", null)?.let { saved -> runCatching { JSONArray(saved) }.getOrNull()?.let { a ->
+                val ids = (0 until a.length()).map { a.getString(it) }.toMutableList()
+                listOf("notes", "passwords").forEach { if (it !in ids) ids += it }
+                p.edit().putString("features", JSONArray(ids).toString()).apply()
+            } }
+            p.edit().putBoolean("addedNotesPasswords", true).apply()
+        }
         val shown = p.getString("features", null)?.let { runCatching { JSONArray(it) }.getOrNull() }
-            ?: JSONArray(listOf("sandbox", "server", "design", "colors", "nettools", "extensions"))
+            ?: JSONArray(listOf("sandbox", "server", "design", "colors", "nettools", "extensions", "notes", "passwords"))
         val feats = JSONArray(FEATURES.map { (id, f) -> JSONObject().put("id", id).put("title", f.first).put("glyph", f.second) })
         return JSONObject().put("tiles", tiles).put("features", feats).put("shown", shown)
             .put("showRecent", p.getBoolean("showRecent", true)).put("search", Settings.searchTemplate(c))
+            .put("wallpaper", wallpaper(c)).put("dim", p.getInt("dim", 35))
     }
+
+    /** The start screen's picture (a data: URL), or "" for none. */
+    fun wallpaperFile(c: Context) = java.io.File(c.filesDir, "dial-wallpaper.jpg")
+    fun wallpaper(c: Context): String = wallpaperFile(c).takeIf { it.isFile }?.let {
+        "data:image/jpeg;base64," + android.util.Base64.encodeToString(it.readBytes(), android.util.Base64.NO_WRAP) } ?: ""
+
+    /** Save a picked picture as the wallpaper (scaled to at most 1600 px, JPEG). */
+    fun setWallpaper(c: Context, uri: android.net.Uri): Boolean = runCatching {
+        val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        c.contentResolver.openInputStream(uri)!!.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) }
+        var sample = 1; while (maxOf(opts.outWidth, opts.outHeight) / (sample * 2) >= 1600) sample *= 2
+        val b = c.contentResolver.openInputStream(uri)!!.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) }!!
+        val sc = minOf(1f, 1600f / maxOf(b.width, b.height))
+        val out = if (sc < 1f) android.graphics.Bitmap.createScaledBitmap(b, (b.width * sc).toInt(), (b.height * sc).toInt(), true) else b
+        wallpaperFile(c).outputStream().use { out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
+        true
+    }.getOrDefault(false)
 
     class Bridge(private val tab: BlinkTab) {
         private val a get() = tab.activity
@@ -78,6 +105,9 @@ object Dial {
         }
         /** A bridge call must never take the app down (it runs on WebView's own thread). */
         private inline fun <T> safe(fallback: T, f: () -> T): T = try { f() } catch (e: Throwable) { fallback }
+        @JavascriptInterface fun pickWallpaper() { if (ok()) (a as? MainActivity)?.let { m -> m.runOnUiThread { m.pickDialWallpaper() } } }
+        @JavascriptInterface fun clearWallpaper() { if (ok()) { wallpaperFile(a).delete(); (a as? MainActivity)?.let { m -> m.runOnUiThread { m.refreshDials() } } } }
+        @JavascriptInterface fun setDim(n: Int) = safe(Unit) { if (ok()) prefs(a).edit().putInt("dim", n.coerceIn(0, 90)).apply() }
         @JavascriptInterface fun currentPage(): String = if (!ok()) "{}" else JSONObject().toString()
     }
 }

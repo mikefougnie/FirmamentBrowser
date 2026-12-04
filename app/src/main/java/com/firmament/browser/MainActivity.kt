@@ -548,6 +548,18 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     fun sessionInUse(session: String) = tabs.any { it.session == session }
 
+    // Speed Dial wallpaper: pick a picture from the phone.
+    private val dialWallpaper = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        kotlin.concurrent.thread {
+            val ok = Dial.setWallpaper(this, uri)
+            runOnUiThread { if (ok) refreshDials() else notice("Couldn't use that picture") }
+        }
+    }
+    fun pickDialWallpaper() = runCatching { dialWallpaper.launch("image/*") }.onFailure { notice("No picture picker on this phone") }
+    /** Redraw every open Speed Dial (after the wallpaper changes). */
+    fun refreshDials() = tabs.filter { Dial.isDial(it.url) }.forEach { it.evaluate("window.fmRefresh&&fmRefresh()") {} }
+
     // Android permissions a site needs (camera, microphone, location), asked when it first uses them.
     private var androidPermsDone: ((Boolean) -> Unit)? = null
     private val androidPerms = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { r ->

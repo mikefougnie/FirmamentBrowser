@@ -18,6 +18,13 @@
   .logo { flex: 1; min-width: 0; }
   .logo b { display: block; font-size: 22px; font-weight: 700; letter-spacing: .03em; color: var(--accent); line-height: 1.1; }
   .logo i { display: block; font-style: normal; font-size: 12.5px; color: var(--muted); letter-spacing: .02em; margin-top: 2px; }
+  /* Wallpaper: the picture, darkened by the Dim setting so text stays readable. */
+  body.wp { min-height: 100vh; background: linear-gradient(rgba(0,0,0,var(--dim, .35)), rgba(0,0,0,var(--dim, .35))), var(--wp) center / cover no-repeat fixed, var(--bg); }
+  body.wp .t, body.wp h2, body.wp .logo b, body.wp .logo i, body.wp .recent .tt, body.wp .recent .u { text-shadow: 0 1px 3px rgba(0,0,0,.75); }
+  body.wp .logo i, body.wp .recent .u, body.wp h2 { color: #e6e9ec; }
+  body.wp .t { color: #fff; }
+  .wpRow { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+  .wpRow input[type=range] { flex: 1; }
   .gear { background: none; border: 0; color: var(--muted); font-size: 18px; width: 40px; height: 40px; border-radius: 8px; }
   form { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 0 6px 0 14px; margin-bottom: 18px; }
   form .fa { color: var(--muted); }
@@ -136,6 +143,16 @@
       });
       var rc = el('input', { type: 'checkbox', checked: D.showRecent !== false });
       rc.onchange = function () { D.showRecent = rc.checked; if (B) B.setShowRecent(rc.checked); render(); };
+      s.appendChild(el('label', { textContent: 'Wallpaper' }));
+      s.appendChild(el('div', { className: 'btns', style: 'justify-content:flex-start;margin:4px 0 6px' }, [
+        el('button', { className: 'go', textContent: D.wallpaper ? 'Change picture' : 'Choose a picture', onclick: function () { close(); if (B) B.pickWallpaper(); } }),
+        D.wallpaper ? el('button', { textContent: 'Remove', onclick: function () { if (B) B.clearWallpaper(); D.wallpaper = ''; applyWallpaper(); close(); } }) : null]));
+      if (D.wallpaper) {
+        var dim = el('input', { type: 'range', min: '0', max: '80', value: String(D.dim == null ? 35 : D.dim) });
+        dim.oninput = function () { D.dim = +dim.value; applyWallpaper(); };
+        dim.onchange = function () { if (B) B.setDim(D.dim); };
+        s.appendChild(el('div', { className: 'wpRow' }, [el('span', { textContent: 'Darken' }), dim]));
+      }
       s.appendChild(el('label', { textContent: 'More' }));
       s.appendChild(el('label', { className: 'chk' }, [el('span', { className: 'fa', textContent: '' }), el('span', { textContent: 'Recently visited sites' }), rc]));
       s.appendChild(el('div', { className: 'btns' }, [el('button', { className: 'go', textContent: 'Done', onclick: close })]));
@@ -175,6 +192,14 @@
     });
   }
   $('gear').onclick = settings;
+  function applyWallpaper() {
+    document.body.classList.toggle('wp', !!D.wallpaper);
+    document.body.style.setProperty('--wp', D.wallpaper ? 'url("' + D.wallpaper + '")' : 'none');
+    document.body.style.setProperty('--dim', String((D.dim == null ? 35 : D.dim) / 100));
+  }
+  /** Called by the app after the wallpaper changes. */
+  window.fmRefresh = function () { try { var n = JSON.parse(B.data()); D.wallpaper = n.wallpaper; D.dim = n.dim; } catch (e) {} applyWallpaper(); };
+  applyWallpaper();
   $('f').onsubmit = function (e) {
     e.preventDefault(); var s = $('q').value.trim(); if (!s) return;
     var url = /^[a-z][a-z0-9+.-]*:\S*$/i.test(s) ? s : (/\.\S/.test(s) && !/\s/.test(s)) ? 'https://' + s : (D.search || 'https://www.startpage.com/do/search?q=%s').replace('%s', encodeURIComponent(s));
