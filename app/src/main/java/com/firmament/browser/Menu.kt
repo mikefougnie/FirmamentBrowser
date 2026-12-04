@@ -60,8 +60,8 @@ class MenuCategory(val icon: String, val title: String, val entries: List<MenuEn
                    val group: String? = null,
                    /** Set for a top-level item that does something directly instead of opening a level. */
                    val action: (() -> Unit)? = null) {
-    fun inGroup(g: String?) = MenuCategory(icon, title, entries, children, g)
-    fun withEntries(e: List<MenuEntry>) = MenuCategory(icon, title, e, children, group)
+    fun inGroup(g: String?) = MenuCategory(icon, title, entries, children, g, action)
+    fun withEntries(e: List<MenuEntry>) = MenuCategory(icon, title, e, children, group, action)
     fun withChildren(c: List<MenuCategory>) = MenuCategory(icon, title, entries, c, group)
 }
 
