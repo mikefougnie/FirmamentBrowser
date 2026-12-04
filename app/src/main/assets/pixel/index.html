@@ -1,0 +1,508 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=resizes-content">
+<title>Pixel editor</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<script src="../shared/theme.js"></script>
+<style>
+  @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
+  .fa { font-family: FA; font-style: normal; font-weight: 900; }
+  html, body { height: 100%; overflow: hidden; }
+  body { margin: 0; display: flex; flex-direction: column; user-select: none; -webkit-user-select: none; }
+  .bar { gap: 4px; }
+  .bar button.fa { min-width: 40px; min-height: 40px; padding: 0 8px; }
+  .bar h1 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+  #stage { flex: 1; position: relative; overflow: hidden; background: var(--view); touch-action: none; }
+  #view { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #info { position: absolute; left: 8px; bottom: 6px; font: 12px "Hack", ui-monospace, monospace; color: var(--muted); background: color-mix(in srgb, var(--window) 80%, transparent); padding: 2px 6px; border-radius: 4px; pointer-events: none; }
+  .tools { display: flex; gap: 4px; padding: 6px 8px 2px; overflow-x: auto; background: var(--window); border-top: 1px solid var(--line); }
+  .tools button { flex: none; width: 46px; height: 44px; font-size: 17px; border-radius: 10px; }
+  .tools button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .tools .sep { flex: none; width: 1px; background: var(--line); margin: 4px 2px; }
+  .colors { display: flex; gap: 6px; padding: 6px 8px 10px; align-items: center; overflow-x: auto; background: var(--window); }
+  .colors > button, .colors > span { flex: none; }
+  .sw { display: block; flex: none; width: 34px; height: 34px; border-radius: 8px; border: 2px solid var(--border); position: relative; overflow: hidden; }
+  .sw.big { width: 46px; height: 46px; border-radius: 12px; }
+  .sw.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  .sw i { position: absolute; inset: 0; }
+  .chk { background-image: linear-gradient(45deg,#bbb 25%,transparent 25%),linear-gradient(-45deg,#bbb 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#bbb 75%),linear-gradient(-45deg,transparent 75%,#bbb 75%); background-size: 10px 10px; background-position: 0 0,0 5px,5px -5px,-5px 0; background-color: #fff; }
+  .size { flex: none; display: flex; align-items: center; gap: 2px; margin-left: 4px; }
+  .size button { width: 32px; height: 34px; padding: 0; }
+  .size b { min-width: 22px; text-align: center; font-size: 14px; }
+  #sheet { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: flex-end; z-index: 5; }
+  #sheet .box { background: var(--window); color: var(--text); width: 100%; border-radius: 16px 16px 0 0; padding: 14px 16px 20px; max-height: 86vh; overflow: auto; }
+  #sheet h2 { margin: 2px 0 8px; font-size: 17px; }
+  h3 { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  h3::after { content: ''; flex: 1; height: 1px; background: repeating-linear-gradient(to right, var(--border) 0 3px, transparent 3px 6px); }
+  .row { display: flex; align-items: center; gap: 12px; padding: 11px 4px; border-bottom: 1px solid var(--line); }
+  .row .fa { color: var(--accent); width: 20px; text-align: center; }
+  .row .l { flex: 1; }
+  .row small { color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+  .grid2 button { min-height: 44px; }
+  .pal { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+  .pal .sw { width: auto; aspect-ratio: 1; height: auto; }
+  input.t { width: 100%; background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font: 16px system-ui, sans-serif; }
+  .two { display: flex; gap: 8px; align-items: center; }
+  .two > * { flex: 1; }
+  input[type=range] { width: 100%; }
+  input[type=color] { width: 54px; height: 44px; border: 0; padding: 0; background: none; flex: none; }
+  .btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+  .layer { display: flex; align-items: center; gap: 8px; padding: 6px; border: 1px solid var(--border); border-radius: 8px; margin: 6px 0; }
+  .layer.on { border-color: var(--accent); background: var(--selected); }
+  .layer canvas { width: 40px; height: 40px; image-rendering: pixelated; border-radius: 4px; flex: none; }
+  .layer .l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .layer button { padding: 4px 8px; min-height: 34px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button class="fa" id="back" aria-label="Back">&#xf060;</button>
+  <h1 id="title">Pixel editor</h1>
+  <button class="fa" id="undo" aria-label="Undo">&#xf0e2;</button>
+  <button class="fa" id="redo" aria-label="Redo">&#xf01e;</button>
+  <button class="fa" id="layersBtn" aria-label="Layers">&#xf5fd;</button>
+  <button class="fa" id="saveBtn" aria-label="Save">&#xf0c7;</button>
+  <button class="fa" id="more" aria-label="More">&#xf142;</button>
+</div>
+<div id="stage"><canvas id="view"></canvas><div id="info"></div></div>
+<div class="tools" id="tools"></div>
+<div class="colors" id="colors"></div>
+<div id="sheet"><div class="box" id="sheetBox"></div></div>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const toast = m => Fm.toastMsg(String(m), false);
+let cbs = {}, seq = 0;
+function call(fn, ...args) { return new Promise((ok, bad) => { const id = 'c' + (++seq); cbs[id] = [ok, bad]; Fm[fn].apply(Fm, args.concat([id])); }); }
+window.fmDone = (id, r) => { const c = cbs[id]; delete cbs[id]; if (!c) return; if (r.ok) c[0](typeof r.value === 'string' ? JSON.parse(r.value) : r.value); else c[1](r.error); };
+
+// ---------------- Document ----------------
+let W = 32, H = 32, layers = [], cur = 0, name = 'pixel-art.png', dirty = false, canSave = false;
+function mkLayer(n) { const c = document.createElement('canvas'); c.width = W; c.height = H; return { name: n, canvas: c, ctx: c.getContext('2d', { willReadFrequently: true }), visible: true, opacity: 1 }; }
+function newDoc(w, h, keepName) {
+  W = w; H = h; layers = [mkLayer('Layer 1')]; cur = 0; undoStack = []; redoStack = [];
+  if (!keepName) { name = 'pixel-art.png'; canSave = false; Fm.newDrawing(); }
+  dirty = false; fit(); title(); draw(); save();
+}
+function title() { $('#title').textContent = (dirty ? '• ' : '') + name.replace(/\.png$/i, '') + '  ' + W + '×' + H; }
+function layer() { return layers[cur]; }
+
+// ---------------- Undo ----------------
+let undoStack = [], redoStack = [];
+function snap() { return { W, H, cur, layers: layers.map(l => ({ name: l.name, visible: l.visible, opacity: l.opacity, data: l.ctx.getImageData(0, 0, W, H) })) }; }
+function restore(s) {
+  W = s.W; H = s.H; cur = s.cur;
+  layers = s.layers.map(x => { const l = mkLayer(x.name); l.visible = x.visible; l.opacity = x.opacity; l.ctx.putImageData(x.data, 0, 0); return l; });
+}
+function remember() { undoStack.push(snap()); if (undoStack.length > 60) undoStack.shift(); redoStack = []; dirty = true; title(); }
+$('#undo').onclick = () => { if (!undoStack.length) return; redoStack.push(snap()); const s = undoStack.pop(); const resized = s.W !== W || s.H !== H; restore(s); if (resized) fit(); dirty = true; title(); draw(); save(); };
+$('#redo').onclick = () => { if (!redoStack.length) return; undoStack.push(snap()); const s = redoStack.pop(); const resized = s.W !== W || s.H !== H; restore(s); if (resized) fit(); dirty = true; title(); draw(); save(); };
+
+// ---------------- Colour ----------------
+// Colours are [r,g,b,a] with a 0..255. a = 0 is transparent.
+let color = [33, 33, 33, 255];
+const PALETTE = ['#000000','#1d2b53','#7e2553','#008751','#ab5236','#5f574f','#c2c3c7','#fff1e8','#ff004d','#ffa300','#ffec27','#00e436','#29adff','#83769c','#ff77a8','#ffccaa',
+  '#ffffff','#9e9e9e','#3daee9','#e5534b','#27ae60','#f1c40f','#8e44ad','#e67e22'];
+let recent = [];
+try { recent = JSON.parse(localStorage.getItem('pxRecent') || '[]'); } catch (e) {}
+const hex2 = n => n.toString(16).padStart(2, '0');
+const toHex = c => '#' + hex2(c[0]) + hex2(c[1]) + hex2(c[2]);
+const toCss = c => 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + (c[3] / 255) + ')';
+function parseHex(h) { h = h.trim().replace('#', ''); if (h.length === 3) h = h.split('').map(x => x + x).join(''); if (!/^[0-9a-f]{6}([0-9a-f]{2})?$/i.test(h)) return null;
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16), h.length === 8 ? parseInt(h.slice(6, 8), 16) : 255]; }
+function setColor(c, keepRecent) {
+  color = c.slice();
+  if (!keepRecent && c[3] > 0) { const k = toHex(c) + hex2(c[3]); recent = [k].concat(recent.filter(x => x !== k)).slice(0, 12); try { localStorage.setItem('pxRecent', JSON.stringify(recent)); } catch (e) {} }
+  drawColors();
+}
+function sw(c, big, on) { return '<span class="sw chk' + (big ? ' big' : '') + (on ? ' on' : '') + '"><i style="background:' + toCss(c) + '"></i></span>'; }
+function drawColors() {
+  const el = $('#colors');
+  const list = [[0, 0, 0, 0]].concat(recent.map(parseHex).filter(Boolean)).concat(PALETTE.map(parseHex));
+  const seen = new Set(), uniq = [];
+  for (const c of list) { const k = c.join(','); if (!seen.has(k)) { seen.add(k); uniq.push(c); } }
+  el.innerHTML = '<button id="curColor" style="padding:0;border:0;background:none">' + sw(color, true, false) + '</button>' +
+    '<span class="size"><button id="szm">−</button><b id="sz">' + size + '</b><button id="szp">+</button></span>' +
+    uniq.slice(0, 40).map((c, i) => '<button data-c="' + i + '" style="padding:0;border:0;background:none" aria-label="' + (c[3] ? toHex(c) : 'Transparent') + '">' + sw(c, false, c.join(',') === color.join(',')) + '</button>').join('');
+  el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { setColor(uniq[+b.dataset.c], true); if (tool === 'eraser' || tool === 'picker') pickTool('pencil'); });
+  $('#curColor').onclick = colorSheet;
+  $('#szm').onclick = () => { size = Math.max(1, size - 1); $('#sz').textContent = size; };
+  $('#szp').onclick = () => { size = Math.min(16, size + 1); $('#sz').textContent = size; };
+}
+function colorSheet() {
+  const c = color.slice();
+  sheet('<h2>Colour</h2><div class="two"><span style="flex:none">' + sw(c, true, false).replace('class="sw', 'id="prev" class="sw') + '</span><input type="color" id="nat" value="' + toHex(c) + '"><input class="t" id="hx" value="' + toHex(c) + (c[3] < 255 ? hex2(c[3]) : '') + '" autocapitalize="off" spellcheck="false"></div>' +
+    '<h3>See-through</h3><input type="range" id="al" min="0" max="255" value="' + c[3] + '"><small id="alv" style="color:var(--muted)"></small>' +
+    '<h3>Palette</h3><div class="pal">' + PALETTE.map((p, i) => '<button data-p="' + i + '" style="padding:0;border:0;background:none">' + sw(parseHex(p), false, false) + '</button>').join('') + '</div>' +
+    '<div class="btns"><button id="cn">Cancel</button><button class="go" id="ok">Use colour</button></div>');
+  const upd = from => {
+    $('#prev').querySelector('i').style.background = toCss(c);
+    if (from !== 'nat') $('#nat').value = toHex(c);
+    if (from !== 'hx') $('#hx').value = toHex(c) + (c[3] < 255 ? hex2(c[3]) : '');
+    if (from !== 'al') $('#al').value = c[3];
+    $('#alv').textContent = c[3] === 255 ? 'Solid' : c[3] === 0 ? 'Fully transparent' : Math.round(c[3] / 2.55) + '% solid';
+  };
+  upd();
+  $('#nat').oninput = e => { const p = parseHex(e.target.value); c[0] = p[0]; c[1] = p[1]; c[2] = p[2]; if (c[3] === 0) c[3] = 255; upd('nat'); };
+  $('#hx').oninput = e => { const p = parseHex(e.target.value); if (p) { for (let i = 0; i < 4; i++) c[i] = p[i]; upd('hx'); } };
+  $('#al').oninput = e => { c[3] = +e.target.value; upd('al'); };
+  document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { const p = parseHex(PALETTE[+b.dataset.p]); c[0] = p[0]; c[1] = p[1]; c[2] = p[2]; c[3] = 255; upd(); });
+  $('#cn').onclick = closeSheet;
+  $('#ok').onclick = () => { setColor(c); closeSheet(); if (tool === 'eraser' || tool === 'picker') pickTool('pencil'); };
+}
+
+// ---------------- Tools ----------------
+const TOOLS = [['pencil', '&#xf303;', 'Pencil'], ['eraser', '&#xf12d;', 'Eraser'], ['fill', '&#xf575;', 'Fill'], ['line', '&#xf715;', 'Line'],
+  ['rect', '&#xf5cb;', 'Rectangle outline'], ['rectf', '&#xf0c8;', 'Filled rectangle'], ['ellipse', '&#xf192;', 'Ellipse outline'], ['ellipsef', '&#xf111;', 'Filled ellipse'],
+  ['picker', '&#xf1fb;', 'Colour picker'], ['hand', '&#xf256;', 'Move the view'], ['shift', '&#xf0b2;', 'Move the layer']];
+let tool = 'pencil', size = 1, mirrorX = false, mirrorY = false, showGrid = true;
+function drawTools() {
+  $('#tools').innerHTML = TOOLS.map(t => '<button class="fa' + (tool === t[0] ? ' on' : '') + '" data-t="' + t[0] + '" aria-label="' + t[2] + '" title="' + t[2] + '">' + t[1] + '</button>').join('') +
+    '<span class="sep"></span><button class="fa' + (mirrorX ? ' on' : '') + '" id="mx" aria-label="Mirror left and right">&#xf337;</button><button class="fa' + (mirrorY ? ' on' : '') + '" id="my" aria-label="Mirror top and bottom">&#xf338;</button>' +
+    '<button class="fa' + (showGrid ? ' on' : '') + '" id="gr" aria-label="Grid">&#xf00a;</button><button class="fa" id="zf" aria-label="Fit to screen">&#xf065;</button>';
+  document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => pickTool(b.dataset.t));
+  $('#mx').onclick = () => { mirrorX = !mirrorX; drawTools(); draw(); };
+  $('#my').onclick = () => { mirrorY = !mirrorY; drawTools(); draw(); };
+  $('#gr').onclick = () => { showGrid = !showGrid; drawTools(); draw(); };
+  $('#zf').onclick = () => { fit(); draw(); };
+}
+function pickTool(t) { tool = t; drawTools(); const l = TOOLS.find(x => x[0] === t); if (l) info(l[2]); }
+
+// ---------------- View (zoom and pan) ----------------
+const view = $('#view'), vctx = view.getContext('2d');
+let zoom = 10, panX = 0, panY = 0, dpr = window.devicePixelRatio || 1;
+function resize() { const r = $('#stage').getBoundingClientRect(); dpr = window.devicePixelRatio || 1; view.width = Math.round(r.width * dpr); view.height = Math.round(r.height * dpr); draw(); }
+function fit() {
+  const r = $('#stage').getBoundingClientRect();
+  zoom = Math.max(1, Math.min((r.width - 24) / W, (r.height - 24) / H));
+  if (zoom > 2) zoom = Math.floor(zoom);
+  panX = (r.width - W * zoom) / 2; panY = (r.height - H * zoom) / 2;
+}
+let checker = null;
+function checkerPattern() {
+  const c = document.createElement('canvas'); c.width = c.height = 2; const x = c.getContext('2d');
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, 2, 2); x.fillStyle = '#cfcfcf'; x.fillRect(0, 0, 1, 1); x.fillRect(1, 1, 1, 1); return c;
+}
+let preview = null;   // {canvas} drawn over the current layer while dragging a shape
+function draw() {
+  const ctx = vctx; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, view.width, view.height);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = false;
+  // Transparent areas show a checkerboard, a pixel-art size so it reads at any zoom.
+  if (!checker) checker = checkerPattern();
+  const cs = Math.max(1, Math.round(8 / zoom)); // checker squares about 8 screen px
+  ctx.save(); ctx.translate(panX, panY); ctx.scale(zoom, zoom);
+  ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+  const pat = ctx.createPattern(checker, 'repeat'); pat.setTransform(new DOMMatrix().scale(cs)); ctx.fillStyle = pat; ctx.fillRect(0, 0, W, H);
+  layers.forEach((l, i) => {
+    if (!l.visible) return;
+    ctx.globalAlpha = l.opacity; ctx.drawImage(l.canvas, 0, 0);
+    if (i === cur && preview) ctx.drawImage(preview, 0, 0);
+  });
+  ctx.globalAlpha = 1; ctx.restore();
+  // Grid and border.
+  ctx.save(); ctx.translate(panX, panY);
+  if (showGrid && zoom >= 6) {
+    ctx.strokeStyle = 'rgba(128,128,128,.35)'; ctx.lineWidth = 1 / dpr; ctx.beginPath();
+    for (let x = 1; x < W; x++) { ctx.moveTo(x * zoom, 0); ctx.lineTo(x * zoom, H * zoom); }
+    for (let y = 1; y < H; y++) { ctx.moveTo(0, y * zoom); ctx.lineTo(W * zoom, y * zoom); }
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(128,128,128,.8)'; ctx.lineWidth = 1; ctx.strokeRect(-0.5, -0.5, W * zoom + 1, H * zoom + 1);
+  if (mirrorX) { ctx.strokeStyle = 'rgba(61,174,233,.8)'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(W * zoom / 2, 0); ctx.lineTo(W * zoom / 2, H * zoom); ctx.stroke(); }
+  if (mirrorY) { ctx.strokeStyle = 'rgba(61,174,233,.8)'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(0, H * zoom / 2); ctx.lineTo(W * zoom, H * zoom / 2); ctx.stroke(); }
+  ctx.restore();
+}
+let infoTimer = 0;
+function info(t) { $('#info').textContent = t; clearTimeout(infoTimer); infoTimer = setTimeout(() => $('#info').textContent = W + '×' + H + ' · ' + Math.round(zoom * 100) / 100 + '×', 1500); }
+
+// ---------------- Pixel operations ----------------
+function plotInto(data, x, y, c, erase) {
+  const pts = [[x, y]];
+  if (mirrorX) pts.push([W - 1 - x, y]);
+  if (mirrorY) pts.push([x, H - 1 - y]);
+  if (mirrorX && mirrorY) pts.push([W - 1 - x, H - 1 - y]);
+  const r0 = Math.floor((size - 1) / 2), r1 = size - 1 - r0;
+  for (const [px, py] of pts) for (let yy = py - r0; yy <= py + r1; yy++) for (let xx = px - r0; xx <= px + r1; xx++) {
+    if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+    const i = (yy * W + xx) * 4;
+    if (erase) { data[i] = data[i + 1] = data[i + 2] = data[i + 3] = 0; }
+    else { data[i] = c[0]; data[i + 1] = c[1]; data[i + 2] = c[2]; data[i + 3] = c[3]; }
+  }
+}
+function lineInto(data, x0, y0, x1, y1, c, erase) {
+  let dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1, dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1, err = dx + dy;
+  for (;;) { plotInto(data, x0, y0, c, erase); if (x0 === x1 && y0 === y1) break; const e2 = 2 * err; if (e2 >= dy) { err += dy; x0 += sx; } if (e2 <= dx) { err += dx; y0 += sy; } }
+}
+function rectInto(data, x0, y0, x1, y1, c, filled) {
+  const a = Math.min(x0, x1), b = Math.max(x0, x1), t = Math.min(y0, y1), d = Math.max(y0, y1);
+  if (filled) { for (let y = t; y <= d; y++) for (let x = a; x <= b; x++) plotInto(data, x, y, c, false); return; }
+  lineInto(data, a, t, b, t, c); lineInto(data, b, t, b, d, c); lineInto(data, b, d, a, d, c); lineInto(data, a, d, a, t, c);
+}
+function ellipseInto(data, x0, y0, x1, y1, c, filled) {
+  const a = Math.min(x0, x1), b = Math.max(x0, x1), t = Math.min(y0, y1), d = Math.max(y0, y1);
+  const cx = (a + b) / 2, cy = (t + d) / 2, rx = (b - a) / 2 + 0.5, ry = (d - t) / 2 + 0.5;
+  const inside = (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
+  for (let y = t; y <= d; y++) for (let x = a; x <= b; x++) {
+    if (!inside(x, y)) continue;
+    if (filled || !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1)) plotInto(data, x, y, c, false);
+  }
+}
+function fillAt(x, y) {
+  const l = layer(), img = l.ctx.getImageData(0, 0, W, H), d = img.data;
+  const i0 = (y * W + x) * 4, t = [d[i0], d[i0 + 1], d[i0 + 2], d[i0 + 3]];
+  const same = i => d[i + 3] === 0 && t[3] === 0 || (d[i] === t[0] && d[i + 1] === t[1] && d[i + 2] === t[2] && d[i + 3] === t[3]);
+  if (t.join() === color.join()) return;
+  remember();
+  const seen = new Uint8Array(W * H), stack = [[x, y]];
+  while (stack.length) {
+    const [px, py] = stack.pop(); if (px < 0 || py < 0 || px >= W || py >= H) continue;
+    const k = py * W + px; if (seen[k]) continue; seen[k] = 1;
+    const i = k * 4; if (!same(i)) continue;
+    d[i] = color[0]; d[i + 1] = color[1]; d[i + 2] = color[2]; d[i + 3] = color[3];
+    stack.push([px + 1, py], [px - 1, py], [px, py + 1], [px, py - 1]);
+  }
+  l.ctx.putImageData(img, 0, 0);
+}
+
+// ---------------- Touch: one finger draws, two fingers zoom and pan ----------------
+const pts = new Map();
+let stroke = null, pinch = null;
+function cell(e) { const r = view.getBoundingClientRect(); return [Math.floor((e.clientX - r.left - panX) / zoom), Math.floor((e.clientY - r.top - panY) / zoom)]; }
+view.addEventListener('pointerdown', e => {
+  view.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pts.size === 2) {           // a second finger: stop drawing, start zooming
+    if (stroke) { if (stroke.before) { restoreLayer(stroke.before); undoStack.pop(); } stroke = null; preview = null; }
+    const [a, b] = [...pts.values()];
+    pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, zoom, panX, panY };
+    draw(); return;
+  }
+  if (pts.size > 2) return;
+  const [x, y] = cell(e);
+  if (tool === 'hand' || e.button === 1) { stroke = { hand: true, sx: e.clientX, sy: e.clientY, px: panX, py: panY }; return; }
+  if (x < 0 || y < 0 || x >= W || y >= H) { if (tool !== 'shift') return; }
+  if (tool === 'picker') { pickAt(x, y); return; }
+  if (tool === 'fill') { fillAt(x, y); draw(); save(); return; }
+  remember();
+  const l = layer();
+  stroke = { x0: x, y0: y, lx: x, ly: y, before: l.ctx.getImageData(0, 0, W, H) };
+  if (tool === 'pencil' || tool === 'eraser') {
+    stroke.img = l.ctx.getImageData(0, 0, W, H);
+    plotInto(stroke.img.data, x, y, color, tool === 'eraser'); l.ctx.putImageData(stroke.img, 0, 0); draw();
+  }
+});
+view.addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId)) { const [x, y] = cell(e); if (x >= 0 && y >= 0 && x < W && y < H) $('#info').textContent = x + ', ' + y; return; }
+  pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && pts.size >= 2) {
+    const [a, b] = [...pts.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    const r = view.getBoundingClientRect();
+    const nz = Math.max(0.5, Math.min(80, pinch.zoom * d / pinch.d));
+    // keep the point under the fingers in place
+    const wx = (pinch.mx - r.left - pinch.panX) / pinch.zoom, wy = (pinch.my - r.top - pinch.panY) / pinch.zoom;
+    zoom = nz; panX = mx - r.left - wx * nz; panY = my - r.top - wy * nz;
+    draw(); info(Math.round(zoom * 10) / 10 + '×'); return;
+  }
+  if (!stroke) return;
+  if (stroke.hand) { panX = stroke.px + e.clientX - stroke.sx; panY = stroke.py + e.clientY - stroke.sy; draw(); return; }
+  const [x, y] = cell(e);
+  if (x === stroke.lx && y === stroke.ly) return;
+  const l = layer();
+  if (tool === 'pencil' || tool === 'eraser') {
+    lineInto(stroke.img.data, stroke.lx, stroke.ly, x, y, color, tool === 'eraser'); l.ctx.putImageData(stroke.img, 0, 0);
+  } else if (tool === 'shift') {
+    const dx = x - stroke.x0, dy = y - stroke.y0;
+    l.ctx.clearRect(0, 0, W, H); l.ctx.putImageData(stroke.before, dx, dy);
+  } else {
+    const img = new ImageData(new Uint8ClampedArray(stroke.before.data), W, H);
+    if (tool === 'line') lineInto(img.data, stroke.x0, stroke.y0, x, y, color);
+    if (tool === 'rect' || tool === 'rectf') rectInto(img.data, stroke.x0, stroke.y0, x, y, color, tool === 'rectf');
+    if (tool === 'ellipse' || tool === 'ellipsef') ellipseInto(img.data, stroke.x0, stroke.y0, x, y, color, tool === 'ellipsef');
+    l.ctx.putImageData(img, 0, 0);
+    info(Math.abs(x - stroke.x0) + 1 + ' × ' + (Math.abs(y - stroke.y0) + 1));
+  }
+  stroke.lx = x; stroke.ly = y; draw();
+});
+function end(e) {
+  pts.delete(e.pointerId);
+  if (pinch) { if (pts.size < 2) pinch = null; return; }
+  if (stroke && !stroke.hand) save();
+  stroke = null;
+}
+view.addEventListener('pointerup', end); view.addEventListener('pointercancel', end);
+view.addEventListener('wheel', e => { e.preventDefault(); const r = view.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  const nz = Math.max(0.5, Math.min(80, zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); panX = mx - (mx - panX) * nz / zoom; panY = my - (my - panY) * nz / zoom; zoom = nz; draw(); }, { passive: false });
+function restoreLayer(img) { layer().ctx.putImageData(img, 0, 0); }
+function pickAt(x, y) {
+  if (x < 0 || y < 0 || x >= W || y >= H) return;
+  // The colour you see: the topmost visible layer with paint there.
+  for (let i = layers.length - 1; i >= 0; i--) { const l = layers[i]; if (!l.visible) continue; const d = l.ctx.getImageData(x, y, 1, 1).data; if (d[3] > 0) { setColor([d[0], d[1], d[2], d[3]]); pickTool('pencil'); return; } }
+  setColor([0, 0, 0, 0], true); pickTool('pencil');
+}
+
+// ---------------- Layers ----------------
+function layersSheet() {
+  const rows = layers.map((l, i) => ({ l, i })).reverse();
+  sheet('<h2>Layers</h2><small style="color:var(--muted)">Top of the list is drawn on top. Tap a layer to draw on it.</small>' +
+    rows.map(({ l, i }) => '<div class="layer' + (i === cur ? ' on' : '') + '" data-i="' + i + '"><canvas class="chk" width="' + W + '" height="' + H + '" data-th="' + i + '"></canvas><span class="l">' + esc(l.name) +
+      (l.opacity < 1 ? ' <small>' + Math.round(l.opacity * 100) + '%</small>' : '') + '</span><button class="fa" data-v="' + i + '" aria-label="Show or hide">' + (l.visible ? '&#xf06e;' : '&#xf070;') + '</button>' +
+      '<button class="fa" data-u="' + i + '" aria-label="Move up">&#xf062;</button><button class="fa" data-dn="' + i + '" aria-label="Move down">&#xf063;</button></div>').join('') +
+    '<h3>This layer</h3><label style="font-size:13px;color:var(--muted)">Opacity</label><input type="range" id="op" min="0" max="100" value="' + Math.round(layer().opacity * 100) + '">' +
+    '<div class="grid2" style="margin-top:8px"><button id="ln">New layer</button><button id="ld">Duplicate</button><button id="lr">Rename</button><button id="lm">Merge down</button><button id="lx" class="danger">Delete</button></div>' +
+    '<div class="btns"><button class="go" id="ok">Done</button></div>');
+  document.querySelectorAll('[data-th]').forEach(c => c.getContext('2d').drawImage(layers[+c.dataset.th].canvas, 0, 0));
+  document.querySelectorAll('.layer').forEach(r => r.onclick = e => { if (e.target.closest('button')) return; cur = +r.dataset.i; layersSheet(); draw(); });
+  document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { remember(); const l = layers[+b.dataset.v]; l.visible = !l.visible; layersSheet(); draw(); save(); });
+  document.querySelectorAll('[data-u]').forEach(b => b.onclick = () => { const i = +b.dataset.u; if (i >= layers.length - 1) return; remember(); [layers[i], layers[i + 1]] = [layers[i + 1], layers[i]]; if (cur === i) cur = i + 1; else if (cur === i + 1) cur = i; layersSheet(); draw(); save(); });
+  document.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { const i = +b.dataset.dn; if (i <= 0) return; remember(); [layers[i], layers[i - 1]] = [layers[i - 1], layers[i]]; if (cur === i) cur = i - 1; else if (cur === i - 1) cur = i; layersSheet(); draw(); save(); });
+  let opDone = false;
+  $('#op').oninput = e => { if (!opDone) { remember(); opDone = true; } layer().opacity = e.target.value / 100; draw(); };
+  $('#op').onchange = () => save();
+  $('#ln').onclick = () => { remember(); layers.splice(cur + 1, 0, mkLayer('Layer ' + (layers.length + 1))); cur++; layersSheet(); draw(); save(); };
+  $('#ld').onclick = () => { remember(); const s = layer(), l = mkLayer(s.name + ' copy'); l.ctx.drawImage(s.canvas, 0, 0); l.opacity = s.opacity; layers.splice(cur + 1, 0, l); cur++; layersSheet(); draw(); save(); };
+  $('#lr').onclick = () => {
+    sheet('<h2>Rename layer</h2><input class="t" id="lname" value="' + esc(layer().name) + '"><div class="btns"><button id="cn">Cancel</button><button class="go" id="sv">Rename</button></div>');
+    $('#lname').focus(); $('#cn').onclick = layersSheet;
+    $('#sv').onclick = () => { const n = $('#lname').value.trim(); if (n) { remember(); layer().name = n; save(); } layersSheet(); };
+  };
+  $('#lm').onclick = () => { if (cur === 0) return toast('Nothing below to merge into'); remember(); const top = layer(), below = layers[cur - 1];
+    below.ctx.globalAlpha = top.opacity; below.ctx.drawImage(top.canvas, 0, 0); below.ctx.globalAlpha = 1; layers.splice(cur, 1); cur--; layersSheet(); draw(); save(); };
+  $('#lx').onclick = () => { if (layers.length === 1) { remember(); layer().ctx.clearRect(0, 0, W, H); } else { remember(); layers.splice(cur, 1); cur = Math.max(0, cur - 1); } layersSheet(); draw(); save(); };
+  $('#ok').onclick = closeSheet;
+}
+$('#layersBtn').onclick = layersSheet;
+
+// ---------------- Flattening, opening and saving ----------------
+function flat(scale) {
+  scale = scale || 1;
+  const c = document.createElement('canvas'); c.width = W * scale; c.height = H * scale; const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+  layers.forEach(l => { if (!l.visible) return; x.globalAlpha = l.opacity; x.drawImage(l.canvas, 0, 0, W * scale, H * scale); });
+  return c;
+}
+async function saveFile(as) {
+  try {
+    const png = flat(1).toDataURL('image/png');
+    const r = await call(as ? 'saveAs' : 'save', png, name);
+    name = r.name || name; canSave = true; dirty = false; title(); toast('Saved ' + name);
+  } catch (e) { if (e !== 'Cancelled') toast('Not saved: ' + e); }
+}
+$('#saveBtn').onclick = () => saveFile(false);
+async function openFile() {
+  try {
+    const r = await call('openImage');
+    const img = new Image();
+    img.onload = () => {
+      let w = img.naturalWidth, h = img.naturalHeight;
+      const big = w > 512 || h > 512;
+      const go = s => {
+        newDoc(Math.max(1, Math.round(w / s)), Math.max(1, Math.round(h / s)), true);
+        const l = layer(); l.ctx.imageSmoothingEnabled = false; l.ctx.drawImage(img, 0, 0, W, H);
+        name = r.name.replace(/\.[^.]+$/, '') + '.png'; canSave = r.canSave; dirty = !r.canSave && !/\.png$/i.test(r.name); undoStack = []; title(); draw(); save();
+      };
+      if (!big) return go(1);
+      const s = Math.ceil(Math.max(w, h) / 256);
+      sheet('<h2>That’s a big picture</h2><p>It’s ' + w + '×' + h + '. Pixel art works best small. Shrink it to about ' + Math.round(w / s) + '×' + Math.round(h / s) + '?</p><div class="btns"><button id="full">Keep ' + (w > 1024 || h > 1024 ? '(shrinks to 1024)' : 'full size') + '</button><button class="go" id="shrink">Shrink</button></div>');
+      $('#full').onclick = () => { closeSheet(); go(Math.max(1, Math.ceil(Math.max(w, h) / 1024))); };
+      $('#shrink').onclick = () => { closeSheet(); go(s); };
+    };
+    img.onerror = () => toast('Couldn’t read that image');
+    img.src = r.data;
+  } catch (e) { if (e !== 'Cancelled') toast(e); }
+}
+
+// ---------------- Canvas operations ----------------
+function transformAll(fn, nw, nh) {
+  remember();
+  const old = layers; W = nw; H = nh;
+  layers = old.map(o => { const l = mkLayer(o.name); l.visible = o.visible; l.opacity = o.opacity; l.ctx.imageSmoothingEnabled = false; fn(l.ctx, o.canvas); return l; });
+  fit(); title(); draw(); save();
+}
+function resizeSheet() {
+  sheet('<h2>Canvas size</h2><div class="two"><input class="t" id="nw" type="number" min="1" max="1024" value="' + W + '"><span style="flex:none">×</span><input class="t" id="nh" type="number" min="1" max="1024" value="' + H + '"></div>' +
+    '<h3>Keep the picture</h3><div class="grid2"><button id="crop">Anchored in the middle</button><button id="tl">Anchored top left</button><button id="scale">Stretched (nearest pixel)</button></div>' +
+    '<div class="btns"><button id="cn">Cancel</button></div>');
+  const nw = () => Math.max(1, Math.min(1024, +$('#nw').value || W)), nh = () => Math.max(1, Math.min(1024, +$('#nh').value || H));
+  $('#crop').onclick = () => { const w = nw(), h = nh(), ow = W, oh = H; closeSheet(); transformAll((x, c) => x.drawImage(c, Math.floor((w - ow) / 2), Math.floor((h - oh) / 2)), w, h); };
+  $('#tl').onclick = () => { const w = nw(), h = nh(); closeSheet(); transformAll((x, c) => x.drawImage(c, 0, 0), w, h); };
+  $('#scale').onclick = () => { const w = nw(), h = nh(); closeSheet(); transformAll((x, c) => x.drawImage(c, 0, 0, w, h), w, h); };
+  $('#cn').onclick = closeSheet;
+}
+function newSheet() {
+  const sizes = [[8, 8], [16, 16], [24, 24], [32, 32], [48, 48], [64, 64], [128, 128], [256, 256], [32, 16], [64, 32], [160, 144], [320, 180]];
+  sheet('<h2>New drawing</h2><div class="grid2">' + sizes.map(([w, h]) => '<button data-w="' + w + '" data-h="' + h + '">' + w + '×' + h + '</button>').join('') + '</div>' +
+    '<h3>Custom</h3><div class="two"><input class="t" id="nw" type="number" min="1" max="1024" value="' + W + '"><span style="flex:none">×</span><input class="t" id="nh" type="number" min="1" max="1024" value="' + H + '"><button class="go" id="mk" style="flex:none">Create</button></div>' +
+    (dirty ? '<p style="color:var(--muted);font-size:13px">Your current drawing isn’t saved. Undo can’t bring it back after this.</p>' : '') +
+    '<div class="btns"><button id="cn">Cancel</button></div>');
+  document.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { closeSheet(); newDoc(+b.dataset.w, +b.dataset.h); });
+  $('#mk').onclick = () => { closeSheet(); newDoc(Math.max(1, Math.min(1024, +$('#nw').value || 32)), Math.max(1, Math.min(1024, +$('#nh').value || 32))); };
+  $('#cn').onclick = closeSheet;
+}
+function exportSheet() {
+  sheet('<h2>Export a bigger copy</h2><p style="color:var(--muted);font-size:14px">Every pixel becomes a sharp square block, ready for icons and sharing. Transparency is kept.</p><div class="grid2">' +
+    [2, 4, 8, 16, 32].map(s => '<button data-s="' + s + '">' + s + '× · ' + W * s + '×' + H * s + '</button>').join('') + '</div>' +
+    '<h3>Share</h3><div class="grid2"><button id="sh1">Share 1×</button><button id="sh8">Share 8×</button></div><div class="btns"><button id="cn">Close</button></div>');
+  document.querySelectorAll('[data-s]').forEach(b => b.onclick = async () => {
+    const s = +b.dataset.s;
+    try { const r = await call('saveAs', flat(s).toDataURL('image/png'), name.replace(/\.png$/i, '') + '@' + s + 'x.png'); toast('Saved ' + r.name); } catch (e) { if (e !== 'Cancelled') toast(e); }
+  });
+  $('#sh1').onclick = () => Fm.sharePng(flat(1).toDataURL('image/png'), name);
+  $('#sh8').onclick = () => Fm.sharePng(flat(8).toDataURL('image/png'), name.replace(/\.png$/i, '') + '@8x.png');
+  $('#cn').onclick = closeSheet;
+}
+function moreSheet() {
+  const item = (id, ic, t, s) => '<div class="row" id="' + id + '"><span class="fa">' + ic + '</span><span class="l">' + t + (s ? '<br><small>' + s + '</small>' : '') + '</span></div>';
+  sheet('<h3>File</h3>' + item('mNew', '&#xf15b;', 'New drawing') + item('mOpen', '&#xf07c;', 'Open image…', 'PNG, GIF, JPEG, WebP, BMP, ICO') +
+    item('mSave', '&#xf0c7;', 'Save', canSave ? 'over ' + esc(name) : 'as a PNG on your phone') + item('mSaveAs', '&#xf56f;', 'Save as…') + item('mExp', '&#xf065;', 'Export bigger copy / share') +
+    '<h3>Picture</h3>' + item('mSize', '&#xf424;', 'Canvas size…', W + '×' + H) + item('mFlipH', '&#xf337;', 'Flip left–right') + item('mFlipV', '&#xf338;', 'Flip top–bottom') +
+    item('mRot', '&#xf2f9;', 'Rotate 90° clockwise') + item('mClear', '&#xf12d;', 'Clear this layer') + item('mHelp', '&#xf059;', 'How to use'));
+  $('#mNew').onclick = () => newSheet();
+  $('#mOpen').onclick = () => { closeSheet(); openFile(); };
+  $('#mSave').onclick = () => { closeSheet(); saveFile(false); };
+  $('#mSaveAs').onclick = () => { closeSheet(); saveFile(true); };
+  $('#mExp').onclick = () => exportSheet();
+  $('#mSize').onclick = () => resizeSheet();
+  $('#mFlipH').onclick = () => { closeSheet(); transformAll((x, c) => { x.translate(W, 0); x.scale(-1, 1); x.drawImage(c, 0, 0); }, W, H); };
+  $('#mFlipV').onclick = () => { closeSheet(); transformAll((x, c) => { x.translate(0, H); x.scale(1, -1); x.drawImage(c, 0, 0); }, W, H); };
+  $('#mRot').onclick = () => { closeSheet(); const ow = W, oh = H; transformAll((x, c) => { x.translate(oh, 0); x.rotate(Math.PI / 2); x.drawImage(c, 0, 0); }, oh, ow); };
+  $('#mClear').onclick = () => { closeSheet(); remember(); layer().ctx.clearRect(0, 0, W, H); draw(); save(); };
+  $('#mHelp').onclick = () => Fm.help('pixel');
+}
+$('#more').onclick = moreSheet;
+
+// ---------------- Sheets ----------------
+function sheet(html) { $('#sheetBox').innerHTML = html; $('#sheet').style.display = 'flex'; }
+function closeSheet() { $('#sheet').style.display = 'none'; }
+$('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
+window.onAppBack = () => { if ($('#sheet').style.display === 'flex') { closeSheet(); return 'stay'; } return 'close'; };
+$('#back').onclick = () => Fm.close();
+
+// ---------------- Autosave (this drawing comes back if you leave) ----------------
+let saveTimer = 0;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { try {
+    localStorage.setItem('pxDoc', JSON.stringify({ W, H, cur, name, canSave: false, dirty, layers: layers.map(l => ({ name: l.name, visible: l.visible, opacity: l.opacity, png: l.canvas.toDataURL('image/png') })) }));
+  } catch (e) {} }, 400);
+}
+function load() {
+  let d = null; try { d = JSON.parse(localStorage.getItem('pxDoc') || 'null'); } catch (e) {}
+  if (!d || !d.layers || !d.layers.length) return false;
+  W = d.W; H = d.H; name = d.name || name; dirty = !!d.dirty; layers = d.layers.map(x => { const l = mkLayer(x.name); l.visible = x.visible; l.opacity = x.opacity; return l; }); cur = Math.min(d.cur || 0, layers.length - 1);
+  let left = d.layers.length;
+  d.layers.forEach((x, i) => { const im = new Image(); im.onload = () => { layers[i].ctx.drawImage(im, 0, 0); if (--left === 0) draw(); }; im.src = x.png; });
+  return true;
+}
+
+window.addEventListener('resize', () => { resize(); });
+drawTools(); drawColors();
+resize();
+if (!load()) newDoc(32, 32); else { fit(); title(); draw(); }
+new ResizeObserver(() => resize()).observe($('#stage'));
+}
+</script>
+</body>
+</html>

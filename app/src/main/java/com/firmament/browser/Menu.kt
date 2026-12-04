@@ -352,6 +352,7 @@ object FeatureSearch {
         "share" to "send receive files", "transfer" to "send receive files", "localsend" to "send receive files", "airdrop" to "send receive files",
         "upload" to "send receive files deploy", "sync" to "send receive files",
         "backup" to "export my settings import settings", "export" to "export my settings", "import" to "import settings", "restore" to "import settings",
+        "pixel" to "pixel editor", "sprite" to "pixel editor", "draw" to "pixel editor", "paint" to "pixel editor", "png" to "pixel editor", "icon" to "pixel editor app icon", "favicon" to "pixel editor design tools",
         "mail" to "email mail server smtp", "smtp" to "mail server smtp", "imap" to "email", "gmail" to "email", "inbox" to "email",
         "sendmail" to "mail server smtp", "messaging" to "email", "messages" to "email",
         "php" to "legacy php local server sites", "mysql" to "local server sites database", "database" to "local server sql", "server" to "local server",
