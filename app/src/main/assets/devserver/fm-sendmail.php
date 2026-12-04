@@ -22,9 +22,15 @@ foreach (explode("\r\n", $head) as $h) {
     if (preg_match('/^(To|Cc|Bcc):\s*(.*)$/i', $h, $m)) $rcpt = array_merge($rcpt, $addrs($m[2]));
     if ($from === '' && preg_match('/^From:\s*(.*)$/i', $h, $m)) { $f = $addrs($m[1]); $from = $f[0] ?? ''; }
 }
-// Bcc must not travel in the message itself.
-$msg = preg_replace("/(^|\r\n)Bcc:[^\r\n]*(\r\n[ \t][^\r\n]*)*/i", '$1', $msg);
-$msg = preg_replace("/^\r\n/", '', $msg);
+// Bcc must not travel in the message itself: drop it (and its folded lines) from the header.
+[$rawHead, $rawBody] = explode("\r\n\r\n", $msg, 2) + ['', ''];
+$keep = []; $skip = false;
+foreach (explode("\r\n", $rawHead) as $l) {
+    if ($l !== '' && ($l[0] === ' ' || $l[0] === "\t")) { if (!$skip) $keep[] = $l; continue; }
+    $skip = (bool)preg_match('/^Bcc:/i', $l);
+    if (!$skip) $keep[] = $l;
+}
+$msg = implode("\r\n", $keep) . "\r\n\r\n" . $rawBody;
 $rcpt = array_values(array_unique($rcpt));
 if (!$rcpt) { fwrite(STDERR, "fm-sendmail: no recipients\n"); exit(1); }
 if ($from === '') $from = 'www@localhost';
