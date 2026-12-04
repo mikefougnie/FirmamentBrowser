@@ -178,7 +178,7 @@ object DropdownMenu {
                     e.stepper != null && note == null -> { e.action?.invoke(); render() }     // tapping the label: reset
                     e.choices != null -> open(Level("${c.title} › ${e.label}", e.icon ?: c.icon) { choiceRows("${c.title} › ${e.label}", e.choices!!()) })
                     e.toggle != null -> { e.action?.invoke(); render() }
-                    e.stepper != null -> open(Level(c.title, c.icon) { entryRows(c) })
+                    e.stepper != null -> open(Level(c.title, c.icon) { grouped(c.entries, { it.group }) { x -> entryRow(c, x) } })
                     else -> { popup.dismiss(); e.action?.invoke() }
                 }
             }
@@ -255,13 +255,13 @@ object DropdownMenu {
                 if (rows.isEmpty()) list.addView(TextView(a).apply { text = "No features match \u201c$query\u201d"; setTextColor(pal.muted); setPadding(dp(18), dp(12), dp(18), dp(12)) })
                 else { list.addView(sectionView(Row(null, "Results", section = true) {})); rows.forEach { list.addView(rowView(it)) } }
                 scroll.scrollTo(0, 0)
-                return@render
-            }
+            } else {
             if (lvl.title != null) list.addView(rowView(Row(Fa.BACK, lvl.title) { stack.removeLast(); render() }, header = true))
             val rows = lvl.rows()
             if (rows.isEmpty()) list.addView(TextView(a).apply { text = "Nothing here right now"; setTextColor(pal.muted); setPadding(dp(18), dp(12), dp(18), dp(12)) })
             rows.forEach { list.addView(rowView(it)) }
             scroll.scrollTo(0, 0)
+            }
         }
 
         stack.addLast(Level(null, null) { grouped(cats, { it.group }) { catRow(it, null) } })
