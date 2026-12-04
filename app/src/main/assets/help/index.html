@@ -122,8 +122,18 @@
       <li>You can paste code, or load it from a page or file address.</li>
     </ul>
   </li>
+  <li><b>Page audit</b>: open a page in a Blink tab, then go to F › Developer › Inspect › <b>Audit this page</b>. It checks the page for accessibility problems with axe-core, the standard WCAG checker, and gives a score. Each problem shows the elements involved and how to fix them. It also reports speed: load times, page weight, large files, images bigger than they're shown, and images that could load later.</li>
+  <li><b>Measure &amp; pick colours</b> (F › Developer › Inspect): opens a picture of the page. Tap anywhere to read the colour in HEX, RGB, HSL or CMYK, using the magnifier. Drag to measure distances in CSS pixels, and use two fingers to zoom. You can also use any image.</li>
+  <li><b>Device screenshots</b>: loads a page at phone, tablet, laptop and desktop sizes, each with the matching browser, and combines them into one mockup picture. You can also save each screenshot on its own.</li>
+  <li><b>Fonts, icons &amp; SVG</b>:
+    <ul>
+      <li><b>Fonts</b>: browse Google Fonts with your own sample text, choose the weights you need, and copy the embed code. Or put the font files straight into a site so pages don't need Google.</li>
+      <li><b>Icons</b>: search about 2,800 free Font Awesome icons. Copy or save one as an SVG in any colour and size.</li>
+      <li><b>SVG optimiser</b>: shrinks SVG files with SVGO, showing a before-and-after preview.</li>
+    </ul>
+  </li>
 </ul>
-<p class="muted">Beautify uses js-beautify (MIT) and JavaScript minify uses Terser (BSD). Validation is done by the W3C's free online services, so the code you check is sent to them.</p>
+<p class="muted">Page audit uses axe-core (MPL 2.0). Icons are Font Awesome Free (icons CC BY 4.0). SVG optimiser uses SVGO (MIT). Beautify uses js-beautify (MIT) and JavaScript minify uses Terser (BSD). Validation is done by the W3C's free online services, so the code you check is sent to them.</p>
 </section>
 
 <section id="split" data-title="Split screen, tab overview, Feeds, site settings">

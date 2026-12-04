@@ -678,6 +678,40 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
     }
 
+    // ---------------- Page audit & measure (Design Tools) ----------------
+    /** Run axe-core accessibility checks and timing in the current (Blink) tab, then show the results. */
+    fun auditPage() {
+        val t = tab() as? BlinkTab ?: return notice("Page audits run in Blink tabs. Switch this tab to the Blink engine first.")
+        if (!t.url.startsWith("http")) return notice("Open a web page first")
+        notice("Auditing this page…")
+        val script = "(function(){if(window.__fmAudit==='running')return;window.__fmAudit='running';\n" + asset(this, "design/lib/axe.min.js") + "\n" + asset(this, "design/audit-run.js") + "})();"
+        t.evaluate(script) {}
+        val started = System.currentTimeMillis()
+        fun poll() {
+            t.evaluate("(typeof window.__fmAudit==='string'&&window.__fmAudit!=='running')?window.__fmAudit:null") { r ->
+                val json = if (r == null || r == "null") null else runCatching { JSONArray("[$r]").getString(0) }.getOrNull()
+                when {
+                    json != null -> { t.evaluate("delete window.__fmAudit") {}; DesignActivity.pendingAudit = json; start(DesignActivity::class.java, "audit") }
+                    System.currentTimeMillis() - started > 60000 -> notice("The audit took too long on this page")
+                    else -> frame.postDelayed({ poll() }, 500)
+                }
+            }
+        }
+        frame.postDelayed({ poll() }, 800)
+    }
+
+    /** Screenshot the page and open Measure (ruler and colour picker) on it. */
+    fun measurePage() {
+        val t = tab() ?: return
+        t.screenshot { b ->
+            if (b == null) return@screenshot notice("Couldn't capture this page")
+            DesignActivity.pendingShot = b
+            DesignActivity.pendingShotScale = if (t is BlinkTab) (t.view as android.webkit.WebView).let { w -> runCatching { @Suppress("DEPRECATION") w.scale }.getOrDefault(density) } else density
+            DesignActivity.pendingShotUrl = t.url
+            start(DesignActivity::class.java, "measure")
+        }
+    }
+
     // ---------------- Split screen ----------------
     private fun layoutSplit() {
         if (!::splitBox.isInitialized) return
@@ -1640,6 +1674,8 @@ class MainActivity : AppCompatActivity(), TabHost {
             )),
             MenuCategory("\uf002", "Inspect", listOf(
                 MenuEntry("View source", icon = "\uf121", hint = "</>") { t?.let { showSources(it) } },
+                MenuEntry("Audit this page", icon = "\uf46c", hint = "accessibility & speed") { auditPage() },
+                MenuEntry("Measure & pick colours", icon = "\uf545", hint = "ruler · eyedropper") { measurePage() },
                 MenuEntry("Inspector (Eruda)", icon = "\uf188", hint = "F12") { t?.toggleInspector((frame.width / density).roundToInt()) },
                 MenuEntry("Pick element → Sandbox", icon = "\uf25a") { t?.startPicker() },
                 MenuEntry("Network panel", icon = "\uf0ec", hint = "requests · headers · bodies") { netTool("traffic-tabs") },

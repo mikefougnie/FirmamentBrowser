@@ -59,9 +59,8 @@ function makeIco(images) {
 function saveFileMenu(name, bytes, folderHint) {
   var sites = []; try { sites = JSON.parse(Fm.sites()); } catch (e) {}
   var box = el('div', { className: 'row' });
-  box.appendChild(el('button', { onclick: function () { call('saveBytes', [name, b64(bytes)], function (m) { Fm.toastMsg(m); }); } }, G('f019') + '  Save to phone'));
-  if (sites.length) box.appendChild(el('button', { onclick: function () { saveToSiteAsk([{ name: name, bytes: bytes }], folderHint); } }, G('f233') + '  Save to a site'));
-  box.querySelectorAll('button').forEach(function (b) { b.style.fontFamily = 'FA, system-ui, sans-serif'; });
+  box.appendChild(el('button', { onclick: function () { call('saveBytes', [name, b64(bytes)], function (m) { Fm.toastMsg(m); }); } }, [el('span', { className: 'fa' }, G('f019')), '  Save to phone']));
+  if (sites.length) box.appendChild(el('button', { onclick: function () { saveToSiteAsk([{ name: name, bytes: bytes }], folderHint); } }, [el('span', { className: 'fa' }, G('f233')), '  Save to a site']));
   return box;
 }
 
