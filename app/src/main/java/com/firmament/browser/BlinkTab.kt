@@ -224,6 +224,8 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         }
         web.setFindListener { active, total, done -> if (done) host.onFindResult(if (total == 0) 0 else active + 1, total) }
         web.setOnLongClickListener {
+            // The start page has its own long-press menu for its tiles (move, edit, remove).
+            if (Dial.isDial(url)) return@setOnLongClickListener false
             val h = web.hitTestResult
             when (h.type) {
                 WebView.HitTestResult.SRC_ANCHOR_TYPE -> { host.showLinkMenu(this, h.extra, null); true }
