@@ -1930,7 +1930,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val devGroups = linkedMapOf(
             "Design" to listOf("Display", "Build Website"),
             "Inspect" to listOf("Inspect", "Network Tools"),
-            "Server" to listOf("Local Server", "Database", "Deploy"),
+            "Server" to listOf("Local Server", "Database", "Mail Server", "Deploy"),
             "Utilities" to listOf("Toolbox"))
         val dev = devGroups.values.flatten()
         val devCats = devGroups.flatMap { (g, names) -> names.mapNotNull { n -> all.firstOrNull { it.title == n } }.map { c ->
@@ -1964,7 +1964,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             "Display" -> linkedMapOf("Engine" to listOf("Rendering engine", "Browser identity"),
                 "Screen" to listOf("Fake screen", "View mode", "Frame", "Precise mode"), "Page" to listOf("Text size", "Force dark pages")) to null
             "Build Website" -> linkedMapOf("Build" to listOf("Full Stack Sandbox", "Site Builder", "Design tools"), "Blank pages" to listOf("Blank page · code editor", "Scratchpad")) to null
-            "Local Server" -> linkedMapOf("Sites" to listOf("Sites", "App installer", "New site from template", "Legacy PHP", "Show PHP warnings in pages"), "Mail" to listOf("Mail server (SMTP)"), "Server" to listOf("Server", "Server logs")) to "Server"
+            "Local Server" -> linkedMapOf("Sites" to listOf("Sites", "App installer", "New site from template", "Legacy PHP", "Show PHP warnings in pages"), "Server" to listOf("Server", "Server logs")) to "Server"
             "Network Tools" -> linkedMapOf("This network" to listOf("Identify network", "Speed test"),
                 "Reach a host" to listOf("Ping", "Traceroute", "DNS lookup", "Port check"),
                 "HTTP" to listOf("HTTP timing", "HTTP client"), "Watch" to listOf("Traffic capture")) to null
@@ -2087,8 +2087,6 @@ class MainActivity : AppCompatActivity(), TabHost {
             )),
             MenuCategory("\uf086", "Messaging", listOf(
                 MenuEntry("Email", icon = "\uf0e0", hint = "your accounts and Local mail") { start(MailActivity::class.java) },
-                MenuEntry("Write an email", icon = "\uf304") { start(MailActivity::class.java, "to=") },
-                MenuEntry("Mail server (SMTP)", icon = "\uf233", hint = "for your local sites", value = { if (MailServer.running) "\u25cf on" else null }) { start(MailActivity::class.java, "server") },
             )),
             MenuCategory("\uf390", "Display", listOf(
                 MenuEntry("Rendering engine", icon = "\uf085", value = { if (t?.engine == Engine.GECKO) "Gecko" else "Blink" }, choices = {
@@ -2171,7 +2169,6 @@ class MainActivity : AppCompatActivity(), TabHost {
                         }
                     }.ifEmpty { listOf(MenuChoice("No sites yet", icon = "\uf05a") {}) }
                 }),
-                MenuEntry("Mail server (SMTP)", icon = "\uf0e0", hint = "mail() and SMTP on port 2525", value = { if (MailServer.running) "\u25cf on" else null }) { start(MailActivity::class.java, "server") },
                 MenuEntry("App installer", icon = "\uf1b3", hint = "WordPress · Drupal · Joomla · Textpattern…") { start(AppsActivity::class.java) },
                 MenuEntry("New site from template", icon = "\uf5fd", choices = {
                     DevServer.TEMPLATES.map { (id, label) -> MenuChoice(label, icon = if (id == "forum") "\uf086" else "\uf044") { newFromTemplate(id) } }
@@ -2188,6 +2185,10 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("SQL Editor", icon = "\uf0ce", hint = "MariaDB·SQLite·remote") { start(SqlEditorActivity::class.java) },
                 MenuEntry("Adminer", icon = "\uf7d9") { withServer { newTab(DevServer.toolUrl("adminer"), false, Engine.BLINK) } },
                 MenuEntry("Search & replace URLs", icon = "\uf0ec") { withServer { newTab(DevServer.toolUrl("replace"), false, Engine.BLINK) } },
+            )),
+            MenuCategory("\uf674", "Mail Server", listOf(
+                MenuEntry("Mail server settings", icon = "\uf013", hint = "SMTP on port 2525 · delivery", value = { if (MailServer.running) "\u25cf on" else null }) { start(MailActivity::class.java, "server") },
+                MenuEntry("Local mail", icon = "\uf01c", hint = "what your sites sent") { start(MailActivity::class.java, "local") },
             )),
             MenuCategory("\uf0ee", "Deploy", listOf(
                 MenuEntry("Deploy a site or files…", icon = "\uf135", hint = "SFTP·FTPS·FTP") { start(ProjectsActivity::class.java, "deploy") },

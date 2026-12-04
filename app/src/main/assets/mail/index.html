@@ -332,7 +332,7 @@ loadAccounts();
 if (!accounts.find(a => a.id === acc)) { acc = 'local'; folder = 'INBOX'; folderLabel = 'Inbox'; }
 const start = Fm.startWith();
 view = 'list';
-if (start === 'server') { stack = ['list']; showServer(true); } else if (start.startsWith('to=')) { showList(true); compose({ to: decodeURIComponent(start.slice(3)) }); } else showList(true);
+if (start === 'local') { acc = 'local'; folder = 'INBOX'; folderLabel = 'Inbox'; remember(); showList(true); } else if (start === 'server') { stack = ['list']; showServer(true); } else if (start.startsWith('to=')) { showList(true); compose({ to: decodeURIComponent(start.slice(3)) }); } else showList(true);
 }
 </script>
 </body>
