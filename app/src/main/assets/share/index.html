@@ -1,0 +1,165 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Share nearby</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<script src="../shared/theme.js"></script>
+<style>
+  @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
+  .fa { font-family: FA; font-style: normal; font-weight: 900; }
+  body { margin: 0; }
+  main { padding: 6px 12px 40px; }
+  .me { display: flex; gap: 12px; align-items: center; padding: 14px 4px 10px; }
+  .me .av { width: 46px; height: 46px; border-radius: 14px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-size: 20px; flex: none; }
+  .me b { font-size: 17px; display: block; }
+  .me small { color: var(--muted); }
+  .me button { margin-left: auto; }
+  h3 { display: flex; align-items: center; gap: 8px; margin: 18px 2px 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  h3::after { content: ''; flex: 1; height: 1px; background: repeating-linear-gradient(to right, var(--border) 0 3px, transparent 3px 6px); }
+  .dev { display: flex; align-items: center; gap: 12px; padding: 12px 8px; border: 1px solid var(--border); border-radius: 10px; margin: 8px 0; background: var(--panel); }
+  .dev .ic { width: 40px; height: 40px; border-radius: 50%; background: var(--panel2); display: grid; place-items: center; color: var(--accent); flex: none; }
+  .dev .l { flex: 1; min-width: 0; }
+  .dev .l b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dev .l small { color: var(--muted); }
+  .dev button { min-height: 40px; }
+  .empty { text-align: center; color: var(--muted); padding: 26px 12px; line-height: 1.55; }
+  .radar { width: 70px; height: 70px; margin: 0 auto 10px; border-radius: 50%; border: 2px solid var(--accent); position: relative; opacity: .8; }
+  .radar::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid var(--accent); animation: ping 1.6s ease-out infinite; }
+  @keyframes ping { from { transform: scale(1); opacity: .8 } to { transform: scale(1.8); opacity: 0 } }
+  @media (prefers-reduced-motion: reduce) { .radar::after { animation: none; } }
+  .note { background: var(--info-bg); border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.5; margin: 10px 0; }
+  .warn { background: var(--warn-bg); }
+  .hist { display: flex; gap: 10px; align-items: center; padding: 9px 4px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .hist .fa { color: var(--accent); width: 18px; text-align: center; }
+  .hist .l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hist small { color: var(--muted); }
+  #sheet { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: flex-end; z-index: 5; }
+  #sheet .box { background: var(--window); color: var(--text); width: 100%; border-radius: 16px 16px 0 0; padding: 18px 16px 22px; max-height: 80vh; overflow: auto; }
+  #sheet h2 { margin: 0 0 6px; font-size: 18px; }
+  #sheet ul { margin: 8px 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
+  #sheet .msg { white-space: pre-wrap; word-break: break-word; background: var(--panel2); border-radius: 8px; padding: 10px; margin: 8px 0; font-size: 15px; }
+  #sheet .btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; flex-wrap: wrap; }
+  textarea.t { width: 100%; min-height: 120px; background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font: 15px system-ui, sans-serif; }
+  .bar2 { height: 6px; border-radius: 3px; background: var(--panel2); overflow: hidden; margin: 8px 0; }
+  .bar2 i { display: block; height: 100%; background: var(--accent); width: 0; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button class="fa" onclick="Fm.close()" aria-label="Back">&#xf060;</button>
+  <h1>Share nearby</h1>
+  <button class="fa" id="scanBtn" aria-label="Look again">&#xf021;</button>
+  <button class="fa" onclick="Fm.help('share')" aria-label="Help">&#xf059;</button>
+</div>
+<main>
+  <div class="me"><div class="av fa">&#xf3cd;</div><div><b id="alias"></b><small id="where"></small></div><button id="rename">Rename</button></div>
+  <div id="err"></div>
+  <div id="pend"></div>
+  <h3>Nearby</h3>
+  <div id="devs"></div>
+  <div class="note">Works with <b>LocalSend</b> (free for Windows, Linux, Mac, Android and iPhone) and other phones running Firmament, on the same Wi-Fi. No account, no cloud and no server: files go straight between the devices, encrypted. Received files go to <b>Downloads › Firmament</b>. This phone is visible only while this screen is open.</div>
+  <h3>History</h3>
+  <div id="hist"></div>
+</main>
+<div id="sheet"><div class="box" id="sheetBox"></div></div>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const size = n => n > 1073741824 ? (n / 1073741824).toFixed(2) + ' GB' : n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n > 1024 ? Math.round(n / 1024) + ' KB' : (n || 0) + ' B';
+let cbs = {}, seq = 0;
+function call(fn, ...args) { return new Promise((ok, bad) => { const id = 'c' + (++seq); cbs[id] = [ok, bad]; Fm[fn].apply(Fm, args.concat([id])); }); }
+window.fmDone = (id, r) => { const c = cbs[id]; delete cbs[id]; if (!c) return; if (r.ok) c[0](typeof r.value === 'string' ? JSON.parse(r.value) : r.value); else c[1](r.error); };
+const toast = m => Fm.toastMsg(String(m), true);
+window.onAppBack = () => { if ($('#sheet').style.display === 'flex') { closeSheet(); return 'stay'; } return 'close'; };
+
+function status() {
+  const s = JSON.parse(Fm.status());
+  $('#alias').textContent = s.alias;
+  $('#where').textContent = s.running ? 'Visible as this name' + (s.ip ? ' · ' + s.ip : '') : (s.error ? 'Not visible' : 'Starting…');
+  $('#err').innerHTML = s.error ? '<div class="note warn">' + esc(s.error) + '</div>' : (!s.ip ? '<div class="note warn">Connect to Wi-Fi (or turn on your hotspot) to find devices nearby.</div>' : '');
+  $('#pend').innerHTML = s.pending ? '<div class="note"><b>' + s.pending + ' file' + (s.pending === 1 ? '' : 's') + '</b> ready to send: tap <b>Files</b> on a device.</div>' : '';
+}
+const ICON = { mobile: '&#xf3cd;', desktop: '&#xf108;', web: '&#xf0ac;', headless: '&#xf233;', server: '&#xf233;' };
+function devices() {
+  const d = JSON.parse(Fm.devices()), el = $('#devs');
+  if (!d.length) { el.innerHTML = '<div class="empty"><div class="radar"></div>Looking for devices…<br><small>Open LocalSend (or Firmament’s Share nearby) on the other device, on the same Wi-Fi. Tap ↻ to look again.</small></div>'; return; }
+  el.innerHTML = d.map((x, i) => '<div class="dev"><div class="ic fa">' + (ICON[x.type] || ICON.desktop) + '</div><div class="l"><b>' + esc(x.alias) + '</b><small>' + esc(x.model || '') + ' · ' + esc(x.ip) + '</small></div>' +
+    '<button data-f="' + i + '"><span class="fa">&#xf15b;</span> Files</button><button data-t="' + i + '" class="fa" aria-label="Message">&#xf27a;</button></div>').join('');
+  el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => sendFiles(d[+b.dataset.f]));
+  el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => writeText(d[+b.dataset.t]));
+}
+function history() {
+  const h = JSON.parse(Fm.history()), el = $('#hist');
+  if (!h.length) { el.innerHTML = '<div class="empty" style="padding:12px">Nothing sent or received yet.</div>'; return; }
+  el.innerHTML = h.slice(0, 40).map((x, i) => '<div class="hist" data-i="' + i + '"><span class="fa">' + (x.dir === 'in' ? '&#xf019;' : '&#xf093;') + '</span><span class="l">' +
+    esc(x.name || ('“' + (x.text || '').slice(0, 60) + '”')) + '<br><small>' + (x.dir === 'in' ? 'from ' : 'to ') + esc(x.who) + ' · ' + new Date(x.t).toLocaleString() + (x.size ? ' · ' + size(x.size) : '') + '</small></span></div>').join('') +
+    '<div style="text-align:center;margin-top:10px"><button id="clr">Clear history</button></div>';
+  el.querySelectorAll('[data-i]').forEach(r => r.onclick = () => { const x = h[+r.dataset.i]; if (x.uri) Fm.openUri(x.uri); else if (x.text) showText(x.who, x.text); });
+  $('#clr').onclick = () => { Fm.clearHistory(); history(); };
+}
+
+function sheet(html) { $('#sheetBox').innerHTML = html; $('#sheet').style.display = 'flex'; }
+function closeSheet() { $('#sheet').style.display = 'none'; }
+$('#sheet').onclick = e => { if (e.target.id === 'sheet' && !$('#sheetBox').dataset.lock) closeSheet(); };
+
+let sending = false;
+async function sendFiles(d) {
+  if (sending) return;
+  sending = true;
+  sheet('<h2>Sending to ' + esc(d.alias) + '</h2><div id="sname" style="color:var(--muted)">Waiting for ' + esc(d.alias) + ' to accept…</div><div class="bar2"><i id="sbar"></i></div><div class="btns"><button onclick="this.closest(\'#sheet\').style.display=\'none\'">Hide</button></div>');
+  try { toast(await call('sendFiles', d.fp)); closeSheet(); }
+  catch (e) { if (e !== 'Cancelled') sheet('<h2>Not sent</h2><p>' + esc(e) + '</p><div class="btns"><button class="go" id="ok">OK</button></div>'), $('#ok').onclick = closeSheet; else closeSheet(); }
+  sending = false; history(); status();
+}
+function writeText(d) {
+  sheet('<h2>Message to ' + esc(d.alias) + '</h2><textarea class="t" id="txt" placeholder="A note, a link, a password…"></textarea><div class="btns"><button id="cn">Cancel</button><button class="go" id="snd"><span class="fa">&#xf1d8;</span> Send</button></div>');
+  $('#txt').focus(); $('#cn').onclick = closeSheet;
+  $('#snd').onclick = async () => { const t = $('#txt').value; if (!t.trim()) return; $('#snd').disabled = true;
+    try { toast(await call('sendText', d.fp, t)); closeSheet(); history(); } catch (e) { toast(e); $('#snd').disabled = false; } };
+}
+function showText(who, text) {
+  const url = /^https?:\/\/\S+$/.test(text.trim()) ? text.trim() : null;
+  sheet('<h2>Message from ' + esc(who) + '</h2><div class="msg">' + esc(text) + '</div><div class="btns">' + (url ? '<button id="op">Open link</button>' : '') + '<button id="cp">Copy</button><button class="go" id="ok">Done</button></div>');
+  $('#cp').onclick = () => Fm.copyText(text, false); $('#ok').onclick = closeSheet;
+  if (url) $('#op').onclick = () => Fm.openUrlInTab(url);
+}
+function ask(ev) {
+  $('#sheetBox').dataset.lock = '1';
+  const total = ev.files.reduce((a, f) => a + (f.size || 0), 0);
+  sheet('<h2>' + esc(ev.from) + '</h2><div style="color:var(--muted)">' + (ev.text != null ? 'wants to send you a message' : 'wants to send you ' + ev.files.length + ' file' + (ev.files.length === 1 ? '' : 's') + ' · ' + size(total)) + '</div>' +
+    (ev.text != null ? '<div class="msg">' + esc(ev.text) + '</div>' : '<ul>' + ev.files.slice(0, 12).map(f => '<li>' + esc(f.name) + ' <small>' + size(f.size) + '</small></li>').join('') + (ev.files.length > 12 ? '<li>and ' + (ev.files.length - 12) + ' more</li>' : '') + '</ul>') +
+    '<div class="btns"><button id="no">Decline</button><button class="go" id="yes">' + (ev.text != null ? 'Accept' : 'Accept and save') + '</button></div>');
+  const done = ok => { delete $('#sheetBox').dataset.lock; Fm.answer(ev.id, ok); if (ok && ev.text == null) sheet('<h2>Receiving from ' + esc(ev.from) + '</h2><div id="sname" style="color:var(--muted)">Starting…</div><div class="bar2"><i id="sbar"></i></div><div class="btns"><button onclick="this.closest(\'#sheet\').style.display=\'none\'">Hide</button></div>'); else if (!ok || ev.text == null) closeSheet(); };
+  $('#yes').onclick = () => { done(true); if (ev.text != null) showText(ev.from, ev.text); };
+  $('#no').onclick = () => done(false);
+}
+window.shareEvent = ev => {
+  switch (ev.type) {
+    case 'started': case 'pending': status(); devices(); break;
+    case 'devices': devices(); break;
+    case 'ask': ask(ev); break;
+    case 'progress': case 'sending': {
+      const n = $('#sname'), b = $('#sbar');
+      if (n) n.textContent = ev.name + ' · ' + size(ev.done) + (ev.size ? ' of ' + size(ev.size) : '');
+      if (b && ev.size) b.style.width = Math.min(100, ev.done / ev.size * 100) + '%';
+      break;
+    }
+    case 'received': toast('Received ' + ev.name); history(); { const n = $('#sname'); if (n && $('#sheet').style.display === 'flex') n.textContent = 'Saved ' + ev.name; } break;
+    case 'message': history(); break;
+    case 'cancelled': closeSheet(); toast('The other device cancelled'); break;
+  }
+};
+$('#scanBtn').onclick = async () => { $('#devs').innerHTML = '<div class="empty"><div class="radar"></div>Asking every device on this Wi-Fi…</div>'; try { await call('scan'); } catch (e) {} devices(); };
+$('#rename').onclick = () => {
+  sheet('<h2>This phone’s name</h2><p style="color:var(--muted);font-size:14px">Other devices see this name.</p><input class="t" id="nm" style="width:100%;padding:10px;font-size:16px;background:var(--input);color:var(--text);border:1px solid var(--border);border-radius:8px" value="' + esc($('#alias').textContent) + '"><div class="btns"><button id="cn">Cancel</button><button class="go" id="sv">Save</button></div>');
+  $('#cn').onclick = closeSheet; $('#sv').onclick = () => { Fm.setAlias($('#nm').value); closeSheet(); status(); };
+};
+status(); devices(); history();
+setInterval(devices, 4000);
+}
+</script>
+</body>
+</html>

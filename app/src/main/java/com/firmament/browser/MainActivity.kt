@@ -2170,6 +2170,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             )),
             MenuCategory("\uf086", "Messaging", listOf(
                 MenuEntry("Email", icon = "\uf0e0", hint = "your accounts and Local mail") { start(MailActivity::class.java) },
+                MenuEntry("Share nearby", icon = "\uf1e0", hint = "files and messages over Wi-Fi, no server") { start(ShareActivity::class.java) },
             )),
             MenuCategory("\uf390", "Display", listOf(
                 MenuEntry("Rendering engine", icon = "\uf085", value = { if (t?.engine == Engine.GECKO) "Gecko" else "Blink" }, choices = {
