@@ -17,9 +17,10 @@ import java.security.spec.X509EncodedKeySpec
 
 /**
  * Free and Premium. Free has everything except: at most [FREE_SITES] local sites, and no AI
- * assistant (panels or connector). Premium is unlocked with a licence key signed by the developer's
- * private key (kept off GitHub; tools/premium-key.py makes keys), checked here offline with the
- * public key, so it works for APKs from anywhere, with no account or server.
+ * assistant (panels or connector). Copies installed from Google Play unlock Premium with Play
+ * Billing (see [PlayBilling]). Copies from anywhere else use a licence key signed by the
+ * developer's private key (kept off GitHub; tools/premium-key.py makes keys), checked here
+ * offline with the public key, with no account or server.
  */
 object Premium {
     const val FREE_SITES = 3
@@ -32,8 +33,9 @@ object Premium {
     fun init(a: Application) {
         if (app != null) return
         app = a
+        PlayBilling.start(a)
         a.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityResumed(x: Activity) { top = x }
+            override fun onActivityResumed(x: Activity) { top = x; if (x is MainActivity) PlayBilling.refresh() }
             override fun onActivityPaused(x: Activity) { if (top === x) top = null }
             override fun onActivityCreated(x: Activity, b: Bundle?) {}
             override fun onActivityStarted(x: Activity) {}
@@ -45,7 +47,12 @@ object Premium {
 
     private fun prefs(c: Context) = c.getSharedPreferences("premium", Context.MODE_PRIVATE)
 
-    val isPremium: Boolean get() = cached ?: (app?.let { verify(prefs(it).getString("key", "") ?: "") != null } ?: false).also { cached = it }
+    val isPremium: Boolean get() = cached ?: (app?.let { c ->
+        (!PlayBilling.fromPlay(c) && verify(prefs(c).getString("key", "") ?: "") != null) || PlayBilling.entitled(c)
+    } ?: false).also { cached = it }
+
+    /** Premium status changed (a purchase, a lapsed subscription): recheck and redraw the start page. */
+    fun changed() { cached = null; MainActivity.instance?.runOnUiThread { MainActivity.instance?.refreshDials() } }
 
     /** Who the key was made for, if Premium. */
     fun owner(): String? = app?.let { verify(prefs(it).getString("key", "") ?: "")?.optString("n") }
@@ -93,12 +100,17 @@ object Premium {
         val a = top ?: MainActivity.instance ?: return
         a.runOnUiThread {
             if (a.isFinishing) return@runOnUiThread
+            val play = PlayBilling.fromPlay(a)
             if (isPremium) {
-                AlertDialog.Builder(a).setTitle("Firmament Premium")
-                    .setMessage("Premium is unlocked" + (owner()?.takeIf { it.isNotBlank() }?.let { " for $it" } ?: "") + ". Thank you for supporting Firmament!")
-                    .setPositiveButton("OK", null).show()
+                val d = AlertDialog.Builder(a).setTitle("Firmament Premium").setPositiveButton("OK", null)
+                if (play) {
+                    d.setMessage(if (PlayBilling.ownsLifetime(a)) "Premium is unlocked for life. Thank you for supporting Firmament!" else "Premium is active through Google Play. Thank you for supporting Firmament!")
+                    d.setNeutralButton("Manage in Google Play") { _, _ -> openUrl(a, PlayBilling.manageUrl(a)) }
+                } else d.setMessage("Premium is unlocked" + (owner()?.takeIf { it.isNotBlank() }?.let { " for $it" } ?: "") + ". Thank you for supporting Firmament!")
+                d.show()
                 return@runOnUiThread
             }
+            if (play) { playOffer(a, reason); return@runOnUiThread }
             val msg = (reason?.let { "$it\n\n" } ?: "") +
                 "Firmament is free for hobby use, with nearly every feature. Firmament Premium adds:\n\n" +
                 "•  Unlimited local sites (free: $FREE_SITES)\n" +
@@ -109,6 +121,50 @@ object Premium {
                 .setNeutralButton("Enter licence key") { _, _ -> askKey(a) }
                 .setNegativeButton("Not now", null).show()
         }
+    }
+
+    private val FEATURES get() = "•  Unlimited local sites (free: $FREE_SITES)\n" +
+        "•  The AI assistant: Claude, ChatGPT, Gemini and Grok panels that see and use your tabs, and the connector for claude.ai, chatgpt.com and grok.com"
+
+    /** Google Play copies: the plans with Play's prices, then Play's own payment sheet. */
+    private fun playOffer(a: Activity, reason: String?) {
+        val plans = PlayBilling.plans
+        val head = (reason?.let { "$it\n\n" } ?: "") + "Firmament is free for hobby use. Premium adds:\n\n$FEATURES"
+        if (plans.isEmpty()) {
+            AlertDialog.Builder(a).setTitle("Get Firmament Premium")
+                .setMessage("$head\n\nGoogle Play's prices haven't loaded yet. Check your connection and try again in a moment.")
+                .setPositiveButton("OK", null)
+                .setNeutralButton("Restore purchases") { _, _ -> restore(a) }.show()
+            PlayBilling.start(a)
+            return
+        }
+        val pad = (20 * a.resources.displayMetrics.density).toInt()
+        val box = android.widget.LinearLayout(a).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
+        box.addView(android.widget.TextView(a).apply { text = head; textSize = 14.5f; setPadding(0, 0, 0, pad / 2) })
+        var dlg: AlertDialog? = null
+        plans.forEach { pl ->
+            box.addView(android.widget.Button(a).apply {
+                isAllCaps = false; text = "${pl.title}  ·  ${pl.price}"
+                setOnClickListener { dlg?.dismiss(); PlayBilling.buy(a, pl) }
+            })
+        }
+        box.addView(android.widget.TextView(a).apply {
+            text = "Subscriptions renew until you cancel in Google Play. Cancel any time; Premium stays on until the end of the period you paid for."
+            textSize = 12f; alpha = 0.7f; setPadding(0, pad / 2, 0, 0)
+        })
+        dlg = AlertDialog.Builder(a).setTitle("Get Firmament Premium").setView(android.widget.ScrollView(a).apply { addView(box) })
+            .setNegativeButton("Not now", null)
+            .setNeutralButton("Restore purchases") { _, _ -> restore(a) }.show()
+    }
+
+    private fun restore(a: Activity) = PlayBilling.refresh { owned ->
+        a.runOnUiThread { a.notice(if (owned) "Premium restored. Thank you!" else "No Premium purchase found for this Google account.", true) }
+    }
+
+    private fun openUrl(a: Activity, url: String) {
+        val m = MainActivity.instance
+        if (m != null && a === m) m.newTab(url, false)
+        else runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
 
     private fun buy(a: Activity) {

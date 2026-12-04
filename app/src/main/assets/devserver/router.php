@@ -220,11 +220,24 @@ register_shutdown_function(function () {
     $old = !$GLOBALS['__fm_legacy'] && preg_match('/undefined function (mysql_|ereg|eregi|split|each|create_function|get_magic_quotes|set_magic_quotes|session_register|call_user_method|money_format)|curly brace|has been removed|__autoload|count\(\): Argument|implode\(\)|array_key_exists\(\): Argument|cast has been removed/i', $e['message']);
     $back = urlencode($GLOBALS['__fm_uri'] ?? '/');
     $file = str_replace($GLOBALS['__fm_root'] . '/', '', $e['file']);
+    // A database that's missing or empty (a site zip imported without its .sql) is the usual cause.
+    $dbMsg = preg_match("/Table '[^']+' doesn't exist|Unknown database|SQLSTATE\\[42S02\\]|\\[1049\\]|Access denied for user|\\[1045\\]|\\[2002\\]|Connection refused|No such file or directory/i", $e['message']);
+    $why = $dbMsg ? "This site's database is missing or empty. Import the site's .sql dump: Firmament › Sites › this site's ⋮ › Import database (.sql)." : '';
+    // Stylesheets (Textpattern's css.php and the like): a box can't show there, so the page gets a banner instead.
+    $script = (string)($_SERVER['SCRIPT_NAME'] ?? '');
+    if (stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'text/css') === 0 || preg_match('/css\.php$/i', $script)) {
+        if (!headers_sent()) { while (ob_get_level()) ob_end_clean(); header('Content-Type: text/css; charset=utf-8'); }
+        $t = ($why ?: 'A stylesheet (' . basename($script) . ') failed: ' . $e['message']) . ' The page is unstyled until this is fixed.';
+        echo "\n/* Firmament: $script failed: ", str_replace('*/', '* /', $e['message']), " */\n",
+            'html::before{content:', json_encode($t, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), ';display:block;position:relative;z-index:2147483647;font:15px/1.4 system-ui,sans-serif;padding:12px 14px;margin:8px;border-radius:10px;background:#fff8e1;color:#222;border:1px solid #f0c36d;white-space:pre-wrap}';
+        return;
+    }
     $h = function ($x) { return htmlspecialchars((string)$x, ENT_QUOTES, 'UTF-8'); };
     echo '<div style="all:initial;display:block;font:15px system-ui,sans-serif;margin:16px;padding:14px;border-radius:10px;background:#fff8e1;color:#222;border:1px solid #f0c36d;position:relative;z-index:2147483647">';
     if ($old) echo '<b>This site was written for an older PHP.</b><br>Firmament can run it with <b>Legacy PHP</b>, which brings back removed functions (mysql_*, ereg, each…) and old syntax.',
         '<br><a href="/__firmament/legacy/on?back=', $back, '" style="display:inline-block;margin:10px 0;padding:8px 14px;background:#3daee9;color:#fff;border-radius:6px;text-decoration:none">Turn on Legacy PHP for this site</a><br>';
-    if (!$GLOBALS['__fm_show']) echo '<b>PHP error</b> in ', $h($file), ' line ', (int)$e['line'], ':<br><code style="white-space:pre-wrap;word-break:break-word">', $h($e['message']), '</code>';
+    if ($why) echo '<b>', $h($why), '</b><br><br>';
+    if (!$GLOBALS['__fm_show']) echo '<b>PHP error</b> in ', $h($file), ' line ', (int)$e['line'], ':<br><code style="white-space:pre-wrap;word-break:break-word">', $h(strtok($e['message'], "\n")), '</code>';
     echo '</div>';
 });
 // Leave the app a clean global scope, as Apache would.

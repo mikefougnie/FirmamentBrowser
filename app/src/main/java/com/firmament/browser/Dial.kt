@@ -67,13 +67,24 @@ object Dial {
         val feats = JSONArray(FEATURES.map { (id, f) -> JSONObject().put("id", id).put("title", f.first).put("glyph", f.second) })
         return JSONObject().put("tiles", tiles).put("features", feats).put("shown", shown)
             .put("showRecent", p.getBoolean("showRecent", true)).put("search", Settings.searchTemplate(c))
-            .put("wallpaper", wallpaper(c)).put("dim", p.getInt("dim", 35))
+            .put("wallpaper", wallpaper(c)).put("wallpaperKind", wallpaperKind(c)).put("dim", p.getInt("dim", 35))
     }
 
     /** The start screen's picture (a data: URL), or "" for none. */
     fun wallpaperFile(c: Context) = java.io.File(c.filesDir, "dial-wallpaper.jpg")
-    fun wallpaper(c: Context): String = wallpaperFile(c).takeIf { it.isFile }?.let {
-        "data:image/jpeg;base64," + android.util.Base64.encodeToString(it.readBytes(), android.util.Base64.NO_WRAP) } ?: ""
+    /** "custom" (a picked picture), "default" (Firmament's space picture) or "none". */
+    fun wallpaperKind(c: Context) = when {
+        wallpaperFile(c).isFile -> "custom"
+        c.getSharedPreferences("dial", Context.MODE_PRIVATE).getBoolean("wallpaperOff", false) -> "none"
+        else -> "default"
+    }
+    @Volatile private var defaultWp: String? = null
+    fun wallpaper(c: Context): String = when (wallpaperKind(c)) {
+        "custom" -> "data:image/jpeg;base64," + android.util.Base64.encodeToString(wallpaperFile(c).readBytes(), android.util.Base64.NO_WRAP)
+        "default" -> defaultWp ?: runCatching { "data:image/jpeg;base64," + android.util.Base64.encodeToString(
+            c.assets.open("speeddial/wallpaper-default.jpg").use { it.readBytes() }, android.util.Base64.NO_WRAP) }.getOrDefault("").also { defaultWp = it }
+        else -> ""
+    }
 
     /** Save a picked picture as the wallpaper (scaled to at most 1600 px, JPEG). */
     fun setWallpaper(c: Context, uri: android.net.Uri): Boolean = runCatching {
@@ -115,7 +126,8 @@ object Dial {
         @JavascriptInterface fun premium(): Boolean = Premium.isPremium
         @JavascriptInterface fun getPremium() { if (ok()) Premium.offer() }
         @JavascriptInterface fun pickWallpaper() { if (ok()) (a as? MainActivity)?.let { m -> m.runOnUiThread { m.pickDialWallpaper() } } }
-        @JavascriptInterface fun clearWallpaper() { if (ok()) { wallpaperFile(a).delete(); (a as? MainActivity)?.let { m -> m.runOnUiThread { m.refreshDials() } } } }
+        @JavascriptInterface fun clearWallpaper() { if (ok()) { wallpaperFile(a).delete(); a.getSharedPreferences("dial", Context.MODE_PRIVATE).edit().putBoolean("wallpaperOff", true).apply(); (a as? MainActivity)?.let { m -> m.runOnUiThread { m.refreshDials() } } } }
+        @JavascriptInterface fun defaultWallpaper() { if (ok()) { wallpaperFile(a).delete(); a.getSharedPreferences("dial", Context.MODE_PRIVATE).edit().putBoolean("wallpaperOff", false).apply(); (a as? MainActivity)?.let { m -> m.runOnUiThread { m.refreshDials() } } } }
         @JavascriptInterface fun setDim(n: Int) = safe(Unit) { if (ok()) prefs(a).edit().putInt("dim", n.coerceIn(0, 90)).apply() }
         @JavascriptInterface fun currentPage(): String = if (!ok()) "{}" else JSONObject().toString()
     }

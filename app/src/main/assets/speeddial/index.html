@@ -159,7 +159,8 @@
       s.appendChild(el('label', { textContent: 'Wallpaper' }));
       s.appendChild(el('div', { className: 'btns', style: 'justify-content:flex-start;margin:4px 0 6px' }, [
         el('button', { className: 'go', textContent: D.wallpaper ? 'Change picture' : 'Choose a picture', onclick: function () { close(); if (B) B.pickWallpaper(); } }),
-        D.wallpaper ? el('button', { textContent: 'Remove', onclick: function () { if (B) B.clearWallpaper(); D.wallpaper = ''; applyWallpaper(); close(); } }) : null]));
+        D.wallpaperKind !== 'default' ? el('button', { textContent: 'Space picture', onclick: function () { if (B) B.defaultWallpaper(); close(); } }) : null,
+        D.wallpaper ? el('button', { textContent: 'None', onclick: function () { if (B) B.clearWallpaper(); D.wallpaper = ''; D.wallpaperKind = 'none'; applyWallpaper(); close(); } }) : null]));
       if (D.wallpaper) {
         var dim = el('input', { type: 'range', min: '0', max: '80', value: String(D.dim == null ? 35 : D.dim) });
         dim.oninput = function () { D.dim = +dim.value; applyWallpaper(); };
@@ -211,7 +212,7 @@
     document.body.style.setProperty('--dim', String((D.dim == null ? 35 : D.dim) / 100));
   }
   /** Called by the app after the wallpaper changes. */
-  window.fmRefresh = function () { showTier(); try { var n = JSON.parse(B.data()); D.wallpaper = n.wallpaper; D.dim = n.dim; } catch (e) {} applyWallpaper(); };
+  window.fmRefresh = function () { showTier(); try { var n = JSON.parse(B.data()); D.wallpaper = n.wallpaper; D.wallpaperKind = n.wallpaperKind; D.dim = n.dim; } catch (e) {} applyWallpaper(); };
   applyWallpaper();
   $('f').onsubmit = function (e) {
     e.preventDefault(); var s = $('q').value.trim(); if (!s) return;

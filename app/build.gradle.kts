@@ -10,13 +10,15 @@ android {
     defaultConfig {
         applicationId = "com.firmament.browser"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 90
-        versionName = "0.38.0"
+        targetSdk = 36   // Google Play requires 36 for new apps and updates from Aug 31, 2026
+        versionCode = 91
+        versionName = "0.39.0"
         // Modern phones are arm64. Dropping other CPU types cuts GeckoView's size by ~3/4.
         ndk { abiFilters += listOf("arm64-v8a") }
         // "Buy me a coffee" links (gradle.properties); blank both to hide the feature.
         buildConfigField("String", "SUPPORT_PAYPAL", "\"${project.findProperty("SUPPORT_PAYPAL") ?: ""}\"")
+        // Where Premium is sold: "auto" (Play Billing if installed from Google Play, else licence keys), "play" or "github".
+        buildConfigField("String", "STORE", "\"${project.findProperty("STORE") ?: "auto"}\"")
         buildConfigField("String", "PREMIUM_URL", "\"${project.findProperty("PREMIUM_URL") ?: ""}\"")
         buildConfigField("String", "SUPPORT_VENMO", "\"${project.findProperty("SUPPORT_VENMO") ?: ""}\"")
     }
@@ -61,6 +63,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0") // Claude connector relay WebSocket
     implementation("commons-net:commons-net:3.11.1")      // FTP / FTPS deploy
     implementation("com.github.mwiede:jsch:0.2.20")        // SFTP deploy
+    implementation("com.android.billingclient:billing:9.1.0") // Google Play Billing: Premium subscriptions
     implementation("androidx.media:media:1.7.0")          // media-style notification for background playback
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")   // read PDF text (Claude connector read_document)
     implementation("com.google.zxing:core:3.5.3")         // QR codes for "Share page"
