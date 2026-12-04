@@ -344,6 +344,8 @@ object ListPopup {
 object FeatureSearch {
     private val SYNONYMS = mapOf(
         "ai" to "claude chatgpt gemini grok assistant connector", "gpt" to "chatgpt", "openai" to "chatgpt", "xai" to "grok", "anthropic" to "claude", "google" to "gemini",
+        "mail" to "email mail server smtp", "smtp" to "mail server smtp", "imap" to "email", "gmail" to "email", "inbox" to "email",
+        "sendmail" to "mail server smtp", "messaging" to "email", "messages" to "email",
         "php" to "legacy php local server sites", "mysql" to "local server sites database", "database" to "local server sql", "server" to "local server",
         "xampp" to "local server", "wordpress" to "app installer", "drupal" to "app installer", "cms" to "app installer",
         "adblock" to "block ads trackers", "ads" to "block ads", "privacy" to "private tab block trackers", "incognito" to "private tab",

@@ -1,0 +1,338 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Email</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<script src="../shared/theme.js"></script>
+<style>
+  @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
+  .fa { font-family: FA; font-style: normal; font-weight: 900; }
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; margin: 0; }
+  body > .bar { min-height: 52px; gap: 8px; }
+  .bar button.fa { min-width: 40px; min-height: 40px; }
+  .title { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 4px; text-align: left; }
+  .title .fa { color: var(--accent); }
+  .title span.t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .title small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+  #busy { position: fixed; left: 0; right: 0; top: 0; height: 3px; background: var(--accent); display: none; z-index: 9; animation: pulse 1s infinite alternate; }
+  @keyframes pulse { from { opacity: .4 } to { opacity: 1 } }
+  main { flex: 1; overflow-y: auto; padding: 4px 10px 80px; }
+  .item { display: flex; gap: 10px; padding: 11px 4px; border-bottom: 1px solid var(--line); }
+  .item:active { background: var(--panel2); }
+  .item .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-top: 7px; }
+  .item.seen .dot { background: transparent; }
+  .item .body { flex: 1; min-width: 0; }
+  .item .top { display: flex; gap: 8px; }
+  .item .who { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item.seen .who { font-weight: 400; }
+  .item .when { color: var(--muted); font-size: 12px; flex: none; }
+  .item .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+  .item.seen .sub { color: var(--muted); }
+  .empty { text-align: center; color: var(--muted); padding: 50px 20px; line-height: 1.5; }
+  h3 { display: flex; align-items: center; gap: 8px; margin: 16px 2px 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  h3::after { content: ''; flex: 1; height: 1px; background: repeating-linear-gradient(to right, var(--border) 0 3px, transparent 3px 6px); }
+  .row { display: flex; align-items: center; gap: 10px; padding: 11px 6px; border-bottom: 1px solid var(--line); }
+  .row:active { background: var(--panel2); }
+  .row .fa { color: var(--accent); width: 20px; text-align: center; }
+  .row .l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row.on { background: var(--selected); }
+  .n { background: var(--accent); color: var(--on-accent); border-radius: 999px; padding: 0 7px; font-size: 11.5px; min-width: 20px; text-align: center; }
+  .fab { position: fixed; right: 16px; bottom: 18px; width: 58px; height: 58px; border-radius: 18px; background: var(--accent); color: var(--on-accent); border: 0; font-size: 20px; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+  .head { padding: 12px 4px 8px; border-bottom: 1px solid var(--line); }
+  .head h2 { font-size: 18px; margin: 0 0 8px; line-height: 1.3; }
+  .head .m { color: var(--muted); font-size: 13px; line-height: 1.5; word-break: break-word; }
+  .head .m b { color: var(--text); font-weight: 600; }
+  .acts { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 0; }
+  .acts button { display: inline-flex; gap: 6px; align-items: center; min-height: 38px; }
+  iframe.msg { width: 100%; border: 0; background: #fff; border-radius: 6px; min-height: 200px; display: block; }
+  pre.msg { white-space: pre-wrap; word-break: break-word; font: 14.5px/1.55 "Noto Sans", system-ui, sans-serif; margin: 10px 2px; }
+  .imgs { background: var(--info-bg); border-radius: 6px; padding: 8px 10px; margin: 8px 0; font-size: 13px; display: flex; gap: 8px; align-items: center; }
+  .imgs span { flex: 1; }
+  .att { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; margin: 6px 0; }
+  .att .l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  label.f { display: block; font-size: 12.5px; color: var(--muted); margin: 12px 0 4px; }
+  input.t, textarea.t, select.t { width: 100%; background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 10px; font: 15px "Noto Sans", system-ui, sans-serif; }
+  textarea.t { min-height: 240px; resize: vertical; line-height: 1.5; }
+  .two { display: grid; grid-template-columns: 1fr 90px 120px; gap: 6px; }
+  .note { background: var(--info-bg); border-radius: 6px; padding: 10px; font-size: 13px; line-height: 1.5; margin: 10px 0; }
+  .warn { background: var(--warn-bg); }
+  .opt { display: flex; gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; margin: 8px 0; align-items: flex-start; }
+  .opt input { margin-top: 3px; }
+  .opt b { display: block; margin-bottom: 2px; }
+  .opt span { color: var(--muted); font-size: 13px; line-height: 1.45; }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; }
+  .presets button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
+  .log { font-size: 12.5px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+  .log .ok { color: var(--positive); } .log .bad { color: var(--negative); }
+  .mono { font-family: "Hack", ui-monospace, monospace; font-size: 13px; }
+  .chipx { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; margin: 4px 4px 0 0; font-size: 13px; }
+</style>
+</head>
+<body>
+<div id="busy"></div>
+<div class="bar">
+  <button class="fa" id="back" aria-label="Back">&#xf060;</button>
+  <button class="title" id="where"><span class="fa">&#xf0e0;</span><span class="t"><span id="heading">Email</span><small id="sub"></small></span></button>
+  <button class="fa" id="refresh" aria-label="Refresh">&#xf021;</button>
+  <button class="fa" id="gear" aria-label="Mail server and accounts">&#xf013;</button>
+</div>
+<main id="main"></main>
+<button class="fab fa" id="compose" aria-label="Write">&#xf304;</button>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let cbs = {}, seq = 0;
+function call(fn, ...args) {
+  return new Promise((ok, bad) => { const id = 'c' + (++seq); cbs[id] = [ok, bad]; $('#busy').style.display = 'block'; Fm[fn].apply(Fm, args.concat([id])); });
+}
+window.fmDone = (id, r) => {
+  const c = cbs[id]; delete cbs[id]; if (!Object.keys(cbs).length) $('#busy').style.display = 'none';
+  if (!c) return; if (r.ok) c[0](typeof r.value === 'string' ? JSON.parse(r.value) : r.value); else c[1](r.error);
+};
+const toast = m => Fm.toastMsg(String(m), true);
+const ago = t => { if (!t) return ''; const d = new Date(t), now = new Date();
+  return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }); };
+const size = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n > 1024 ? Math.round(n / 1024) + ' KB' : (n || 0) + ' B';
+
+let accounts = [], acc = 'local', folder = 'INBOX', folderLabel = 'Inbox', page = 0, msgs = [], total = 0, view = 'list', cur = null, stack = [];
+function loadAccounts() { accounts = JSON.parse(Fm.accounts()); }
+function accName(id) { const a = accounts.find(x => x.id === id); return a ? (a.local ? 'Local mail' : a.email) : ''; }
+try { const s = JSON.parse(localStorage.getItem('mailPlace') || '{}'); if (s.acc) { acc = s.acc; folder = s.folder || 'INBOX'; folderLabel = s.label || 'Inbox'; } } catch (e) {}
+function remember() { try { localStorage.setItem('mailPlace', JSON.stringify({ acc, folder, label: folderLabel })); } catch (e) {} }
+
+function go(v, keep) { if (!keep) stack.push(view); view = v; $('#compose').style.display = v === 'list' ? '' : 'none'; $('#main').scrollTop = 0; }
+const VIEWS = { list: () => showList(true), folders: () => showFolders(true), server: () => showServer(true), read: () => showRead(cur) };
+function back() { if (!stack.length) { Fm.close(); return; } const v = stack.pop(); view = v; (VIEWS[v] || VIEWS.list)(); }
+window.onAppBack = () => { back(); return 'stay'; };
+$('#back').onclick = back;
+
+// ---------------- Message list ----------------
+async function showList(again) {
+  if (!again && view !== 'list') go('list');
+  view = 'list'; $('#compose').style.display = '';
+  $('#heading').textContent = folderLabel; $('#sub').textContent = accName(acc);
+  const m = $('#main');
+  if (!again || !msgs.length) m.innerHTML = '<div class="empty">Loading…</div>';
+  try {
+    const r = await call('list', acc, folder, 0); msgs = r.items; total = r.total; page = 0; drawList();
+  } catch (e) { m.innerHTML = '<div class="empty">Couldn’t load this folder.<br><small>' + esc(e) + '</small><br><br><button id="fix">Check account settings</button></div>'; const b = $('#fix'); if (b) b.onclick = () => editAccount(accounts.find(a => a.id === acc)); }
+}
+function drawList() {
+  const m = $('#main');
+  if (!msgs.length) {
+    m.innerHTML = acc === 'local' && folder === 'INBOX'
+      ? '<div class="empty"><span class="fa" style="font-size:34px;color:var(--accent)">&#xf01c;</span><br><br>No mail yet.<br>Mail your local sites send (PHP <span class="mono">mail()</span>, or SMTP at <span class="mono">127.0.0.1:2525</span>) lands here.<br><br><button id="addAcc">Add an email account</button></div>'
+      : '<div class="empty">Nothing in ' + esc(folderLabel) + '.</div>';
+    const b = $('#addAcc'); if (b) b.onclick = () => editAccount(null);
+    return;
+  }
+  m.innerHTML = msgs.map((x, i) => '<div class="item' + (x.seen ? ' seen' : '') + '" data-i="' + i + '"><div class="dot"></div><div class="body"><div class="top"><div class="who">' +
+    esc(folder === 'Sent' ? 'To: ' + (x.to || '') : x.from || x.fromFull || '(unknown)') + '</div><div class="when">' + esc(ago(x.date)) + '</div></div><div class="sub">' + esc(x.subject) + '</div></div></div>').join('') +
+    (msgs.length < total ? '<div class="btns" style="justify-content:center"><button id="more">Show older</button></div>' : '');
+  m.querySelectorAll('.item').forEach(el => el.onclick = () => open(msgs[+el.dataset.i]));
+  const more = $('#more'); if (more) more.onclick = async () => { const r = await call('list', acc, folder, ++page); msgs = msgs.concat(r.items); drawList(); };
+}
+
+// ---------------- Reading ----------------
+async function open(x) {
+  try { const r = await call('read', acc, folder, x.uid); x.seen = true; cur = r; go('read'); showRead(r); }
+  catch (e) { toast(e); }
+}
+let allowImages = false;
+function showRead(r, again) {
+  if (!r) return showList(true);
+  view = 'read'; $('#compose').style.display = 'none';
+  $('#heading').textContent = r.subject; $('#sub').textContent = accName(acc);
+  const m = $('#main');
+  const remote = r.html && /<img[^>]+src=["']?https?:/i.test(r.html);
+  m.innerHTML = '<div class="head"><h2>' + esc(r.subject) + '</h2><div class="m"><b>' + esc(r.from) + '</b><br>To ' + esc(r.to) +
+    (r.cc ? '<br>Cc ' + esc(r.cc) : '') + '<br>' + esc(r.date ? new Date(r.date).toLocaleString() : '') + '</div>' +
+    '<div class="acts"><button id="rp"><span class="fa">&#xf3e5;</span>Reply</button><button id="ra"><span class="fa">&#xf122;</span>Reply all</button>' +
+    '<button id="fw"><span class="fa">&#xf064;</span>Forward</button><button id="ur" aria-label="Mark unread" class="fa">&#xf2b6;</button><button id="dl" aria-label="Delete" class="fa">&#xf1f8;</button></div></div>' +
+    (remote && !allowImages ? '<div class="imgs"><span>Pictures from the internet are hidden, so senders can’t tell you opened this.</span><button id="showImg">Show</button></div>' : '') +
+    (r.attachments.length ? r.attachments.map((a, i) => '<div class="att"><span class="fa" style="color:var(--accent)">&#xf0c6;</span><span class="l">' + esc(a.name) + '</span><small>' + esc(size(a.size)) + '</small><button data-a="' + i + '">Save</button></div>').join('') : '') +
+    (r.html ? '<iframe class="msg" id="frame" sandbox="allow-same-origin"></iframe>' : '<pre class="msg">' + linkify(esc(r.text)) + '</pre>');
+  if (r.html) {
+    const f = $('#frame');
+    const csp = "default-src 'none'; style-src 'unsafe-inline' " + (allowImages ? 'https: http:' : '') + "; img-src data: " + (allowImages ? 'https: http:' : '') + "; font-src data: https:";
+    const html = r.html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+    f.srcdoc = '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + csp + '"><meta name="viewport" content="width=device-width"><style>body{margin:12px;font:15px/1.5 system-ui,sans-serif;color:#222;word-break:break-word}img{max-width:100%;height:auto}table{max-width:100%}</style>' + html;
+    f.onload = () => {
+      const d = f.contentDocument; if (!d) return;
+      d.querySelectorAll('a[href]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); const h = a.getAttribute('href'); if (/^https?:/i.test(h)) Fm.openUrl(h); else if (/^mailto:/i.test(h)) compose({ to: decodeURIComponent(h.slice(7).split('?')[0]) }); }));
+      const fit = () => { f.style.height = Math.max(200, d.documentElement.scrollHeight + 20) + 'px'; };
+      fit(); setTimeout(fit, 400); d.querySelectorAll('img').forEach(i => i.addEventListener('load', fit));
+    };
+  } else m.querySelectorAll('pre.msg a').forEach(a => a.onclick = e => { e.preventDefault(); Fm.openUrl(a.href); });
+  const si = $('#showImg'); if (si) si.onclick = () => { allowImages = true; showRead(r); allowImages = false; };
+  m.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
+    try { const p = await call('attachment', acc, folder, r.uid, r.attachments[+b.dataset.a].path); toast('Saved to ' + p); Fm.openFile(p); } catch (e) { toast(e); }
+  });
+  const quote = () => '\n\n— On ' + new Date(r.date).toLocaleString() + ', ' + r.from + ' wrote:\n' + (r.text || htmlText(r.html)).split('\n').map(l => '> ' + l).join('\n');
+  const re = s => /^re:/i.test(s) ? s : 'Re: ' + s;
+  $('#rp').onclick = () => compose({ to: r.replyTo || r.from, subject: re(r.subject), text: quote(), inReplyTo: r.messageId });
+  $('#ra').onclick = () => {
+    const mine = (accounts.find(a => a.id === acc) || {}).email || '';
+    const others = [r.to, r.cc].join(', ').split(',').map(s => s.trim()).filter(s => s && s.indexOf(mine) < 0).join(', ');
+    compose({ to: r.replyTo || r.from, cc: others, subject: re(r.subject), text: quote(), inReplyTo: r.messageId });
+  };
+  $('#fw').onclick = () => compose({ subject: /^fwd?:/i.test(r.subject) ? r.subject : 'Fwd: ' + r.subject, text: '\n\n— Forwarded message —\nFrom: ' + r.from + '\nDate: ' + new Date(r.date).toLocaleString() + '\nSubject: ' + r.subject + '\nTo: ' + r.to + '\n\n' + (r.text || htmlText(r.html)) });
+  $('#ur').onclick = async () => { await call('unread', acc, folder, r.uid); const x = msgs.find(y => y.uid === r.uid); if (x) x.seen = false; back(); };
+  $('#dl').onclick = async () => { try { await call('del', acc, folder, r.uid); msgs = msgs.filter(y => y.uid !== r.uid); toast(folder === 'Trash' ? 'Deleted' : 'Moved to Trash'); stack.pop(); view = 'list'; drawList(); $('#heading').textContent = folderLabel; $('#compose').style.display = ''; } catch (e) { toast(e); } };
+}
+function linkify(s) { return s.replace(/https?:\/\/[^\s<]+/g, u => '<a href="' + u + '">' + u + '</a>'); }
+function htmlText(h) { const d = document.createElement('div'); d.innerHTML = (h || '').replace(/<(script|style)[\s\S]*?<\/\1>/gi, ''); return d.innerText || ''; }
+
+// ---------------- Writing ----------------
+let attach = [];
+function compose(pre) {
+  pre = pre || {}; attach = []; go('compose');
+  $('#heading').textContent = 'New message'; $('#sub').textContent = '';
+  const m = $('#main');
+  const from = accounts.map(a => '<option value="' + esc(a.id) + '"' + (a.id === acc ? ' selected' : '') + '>' + esc(a.local ? 'Local mail (' + a.email + ')' : a.email) + '</option>').join('');
+  m.innerHTML = '<label class="f">From</label><select class="t" id="cFrom">' + from + '</select>' +
+    '<label class="f">To</label><input class="t" id="cTo" type="email" multiple autocomplete="email" value="' + esc(pre.to || '') + '">' +
+    '<div id="ccRow" style="display:' + (pre.cc ? 'block' : 'none') + '"><label class="f">Cc</label><input class="t" id="cCc" value="' + esc(pre.cc || '') + '"><label class="f">Bcc</label><input class="t" id="cBcc"></div>' +
+    (pre.cc ? '' : '<button id="showCc" style="margin-top:8px">Cc / Bcc</button>') +
+    '<label class="f">Subject</label><input class="t" id="cSub" value="' + esc(pre.subject || '') + '">' +
+    '<label class="f">Message</label><textarea class="t" id="cText">' + esc(pre.text || '') + '</textarea>' +
+    '<div id="atts"></div>' +
+    '<div class="btns"><button class="go" id="cSend"><span class="fa">&#xf1d8;</span> Send</button><button id="cAtt"><span class="fa">&#xf0c6;</span> Attach</button></div>' +
+    '<div class="note" id="cHint"></div>';
+  const hint = () => {
+    const local = $('#cFrom').value === 'local', s = JSON.parse(Fm.info());
+    $('#cHint').style.display = local ? '' : 'none';
+    $('#cHint').innerHTML = s.delivery === 'keep' ? 'Local mail keeps messages in Firmament: mail to other people is caught in your Local Inbox, not sent. To really send, pick one of your accounts in <b>From</b>, or change delivery in <a href="#" id="toServer">Mail server</a>.'
+      : s.delivery === 'relay' ? 'Local mail sends through ' + esc(accName(s.relay) || 'your chosen account') + '.' : 'Local mail delivers straight to the recipients’ mail servers. Many networks block this, and big providers often treat it as spam.';
+    const t = $('#toServer'); if (t) t.onclick = e => { e.preventDefault(); showServer(); };
+  };
+  $('#cFrom').onchange = hint; hint();
+  const sc = $('#showCc'); if (sc) sc.onclick = () => { $('#ccRow').style.display = 'block'; sc.remove(); };
+  const drawAtt = () => { $('#atts').innerHTML = attach.map((a, i) => '<span class="chipx"><span class="fa">&#xf0c6;</span>' + esc(a.name) + ' <small>' + size(a.size) + '</small><button class="fa" data-x="' + i + '" style="padding:2px 6px">&#xf00d;</button></span>').join('');
+    $('#atts').querySelectorAll('[data-x]').forEach(b => b.onclick = () => { attach.splice(+b.dataset.x, 1); drawAtt(); }); };
+  $('#cAtt').onclick = async () => { try { attach = attach.concat(await call('pickAttachments')); drawAtt(); } catch (e) { if (e !== 'Cancelled') toast(e); } };
+  $('#cSend').onclick = async () => {
+    const j = { account: $('#cFrom').value, to: $('#cTo').value, cc: ($('#cCc') || {}).value || '', bcc: ($('#cBcc') || {}).value || '', subject: $('#cSub').value, text: $('#cText').value, inReplyTo: pre.inReplyTo || '', attachments: attach.map(a => a.path) };
+    if (!j.to.trim() && !j.cc.trim() && !j.bcc.trim()) { $('#cTo').focus(); return toast('Add someone to send it to'); }
+    $('#cSend').disabled = true;
+    try { const r = await call('send', JSON.stringify(j)); toast(r || 'Sent'); back(); } catch (e) { toast(e); $('#cSend').disabled = false; }
+  };
+  if (!pre.to) $('#cTo').focus(); else { const t = $('#cText'); t.focus(); t.setSelectionRange(0, 0); }
+}
+$('#compose').onclick = () => compose();
+
+// ---------------- Accounts and folders ----------------
+async function showFolders(again) {
+  if (!again) go('folders'); view = 'folders'; $('#compose').style.display = 'none';
+  $('#heading').textContent = 'Mailboxes'; $('#sub').textContent = '';
+  loadAccounts();
+  const m = $('#main'); m.innerHTML = '';
+  for (const a of accounts) {
+    const sec = document.createElement('div');
+    sec.innerHTML = '<h3>' + esc(a.local ? 'Local mail' : a.name || a.email) + '</h3><div class="empty" style="padding:10px">Loading…</div>';
+    m.appendChild(sec);
+    call('folders', a.id).then(fs => {
+      sec.innerHTML = '<h3>' + esc(a.local ? 'Local mail' : a.name || a.email) + '</h3>' + fs.map(f => '<div class="row' + (a.id === acc && f.name === folder ? ' on' : '') + '" data-f="' + esc(f.name) + '" data-l="' + esc(f.label) + '"><span class="fa">' +
+        ({ INBOX: '&#xf01c;', Sent: '&#xf1d8;', Trash: '&#xf1f8;' }[f.label === 'Inbox' ? 'INBOX' : f.label] || (/sent/i.test(f.name) ? '&#xf1d8;' : /trash|bin|deleted/i.test(f.name) ? '&#xf1f8;' : /spam|junk/i.test(f.name) ? '&#xf05e;' : /draft/i.test(f.name) ? '&#xf15c;' : '&#xf07b;')) +
+        '</span><span class="l">' + esc(f.label) + '</span>' + (f.unread ? '<span class="n">' + f.unread + '</span>' : '') + '</div>').join('') +
+        (a.local ? '' : '<div class="row" data-edit="1"><span class="fa">&#xf013;</span><span class="l">Account settings</span></div>');
+      sec.querySelectorAll('[data-f]').forEach(r => r.onclick = () => { acc = a.id; folder = r.dataset.f; folderLabel = r.dataset.l; remember(); stack = []; msgs = []; showList(true); view = 'list'; });
+      const ed = sec.querySelector('[data-edit]'); if (ed) ed.onclick = () => editAccount(a);
+    }).catch(e => { sec.innerHTML = '<h3>' + esc(a.name || a.email) + '</h3><div class="row" style="color:var(--negative)">' + esc(e) + '</div><div class="row" data-edit="1"><span class="fa">&#xf013;</span><span class="l">Fix account settings</span></div>'; sec.querySelector('[data-edit]').onclick = () => editAccount(a); });
+  }
+  const add = document.createElement('div');
+  add.innerHTML = '<h3>More</h3><div class="row" id="addA"><span class="fa">&#xf067;</span><span class="l">Add an email account</span></div><div class="row" id="srv"><span class="fa">&#xf233;</span><span class="l">Mail server (SMTP) and delivery</span></div>';
+  m.appendChild(add); $('#addA').onclick = () => editAccount(null); $('#srv').onclick = () => showServer();
+}
+$('#where').onclick = () => { if (view !== 'folders') showFolders(); };
+
+const PRESETS = {
+  Gmail: { imapHost: 'imap.gmail.com', imapPort: 993, imapSecurity: 'ssl', smtpHost: 'smtp.gmail.com', smtpPort: 587, smtpSecurity: 'starttls', tip: 'Gmail needs an <b>app password</b>: Google Account › Security › 2-Step Verification › App passwords. Your normal password won’t work.', link: 'https://myaccount.google.com/apppasswords' },
+  Yahoo: { imapHost: 'imap.mail.yahoo.com', imapPort: 993, imapSecurity: 'ssl', smtpHost: 'smtp.mail.yahoo.com', smtpPort: 465, smtpSecurity: 'ssl', tip: 'Yahoo needs an <b>app password</b>: Account Info › Account Security › Generate app password.', link: 'https://login.yahoo.com/account/security' },
+  iCloud: { imapHost: 'imap.mail.me.com', imapPort: 993, imapSecurity: 'ssl', smtpHost: 'smtp.mail.me.com', smtpPort: 587, smtpSecurity: 'starttls', tip: 'iCloud needs an <b>app-specific password</b> from account.apple.com › Sign-In and Security. The username is your iCloud email.', link: 'https://account.apple.com' },
+  Outlook: { imapHost: 'outlook.office365.com', imapPort: 993, imapSecurity: 'ssl', smtpHost: 'smtp-mail.outlook.com', smtpPort: 587, smtpSecurity: 'starttls', tip: 'Microsoft has been turning off password sign-in for Outlook.com and Hotmail in other mail apps. If it’s refused, Microsoft only allows its own sign-in for your account.' },
+  'My website': { imapHost: 'mail.example.com', imapPort: 993, imapSecurity: 'ssl', smtpHost: 'mail.example.com', smtpPort: 465, smtpSecurity: 'ssl', tip: 'Email at your own domain (cPanel and most hosts): the servers are usually <span class="mono">mail.yourdomain.com</span>, and the username is the full address. Your host’s Email Accounts page shows the exact settings.' },
+  Other: { tip: 'Your provider’s help pages list its IMAP (incoming) and SMTP (outgoing) servers.' },
+};
+function editAccount(a) {
+  go('account'); $('#compose').style.display = 'none';
+  const x = Object.assign({ imapPort: 993, imapSecurity: 'ssl', smtpPort: 587, smtpSecurity: 'starttls' }, a || {});
+  $('#heading').textContent = a ? 'Account settings' : 'Add an account'; $('#sub').textContent = a ? a.email : '';
+  const sec = (id, v) => '<select class="t" id="' + id + '">' + [['ssl', 'SSL/TLS'], ['starttls', 'STARTTLS'], ['none', 'None']].map(([k, l]) => '<option value="' + k + '"' + (v === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>';
+  $('#main').innerHTML = '<label class="f">Provider</label><div class="presets">' + Object.keys(PRESETS).map(k => '<button data-p="' + esc(k) + '">' + esc(k) + '</button>').join('') + '</div><div class="note" id="tip">Pick your provider to fill in the servers.</div>' +
+    '<label class="f">Your name</label><input class="t" id="aName" value="' + esc(x.name || '') + '">' +
+    '<label class="f">Email address</label><input class="t" id="aEmail" type="email" value="' + esc(x.email || '') + '">' +
+    '<label class="f">Username (blank = the email address)</label><input class="t" id="aUser" value="' + esc(x.user || '') + '" autocapitalize="off">' +
+    '<label class="f">Password or app password</label><input class="t" id="aPass" type="password" placeholder="' + (x.hasPassword ? 'Saved — type to replace' : '') + '">' +
+    '<h3>Incoming (IMAP)</h3><div class="two"><input class="t" id="iHost" placeholder="imap.example.com" value="' + esc(x.imapHost || '') + '" autocapitalize="off"><input class="t" id="iPort" type="number" value="' + esc(x.imapPort) + '">' + sec('iSec', x.imapSecurity) + '</div>' +
+    '<h3>Outgoing (SMTP)</h3><div class="two"><input class="t" id="sHost" placeholder="smtp.example.com" value="' + esc(x.smtpHost || '') + '" autocapitalize="off"><input class="t" id="sPort" type="number" value="' + esc(x.smtpPort) + '">' + sec('sSec', x.smtpSecurity) + '</div>' +
+    '<div class="btns"><button class="go" id="aSave">Save</button><button id="aTest">Test sign-in</button>' + (a ? '<button class="danger" id="aDel">Remove account</button>' : '') + '</div>' +
+    '<div class="note">Your password is stored encrypted on this phone and sent only to these servers.</div>';
+  const val = () => ({ id: x.id || '', name: $('#aName').value.trim(), email: $('#aEmail').value.trim(), user: $('#aUser').value.trim(), password: $('#aPass').value,
+    imapHost: $('#iHost').value.trim(), imapPort: +$('#iPort').value, imapSecurity: $('#iSec').value, smtpHost: $('#sHost').value.trim(), smtpPort: +$('#sPort').value, smtpSecurity: $('#sSec').value });
+  document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
+    const p = PRESETS[b.dataset.p]; document.querySelectorAll('[data-p]').forEach(y => y.classList.toggle('on', y === b));
+    if (p.imapHost) { const dom = ($('#aEmail').value.split('@')[1] || 'example.com'); const h = s => s.replace('example.com', dom);
+      $('#iHost').value = h(p.imapHost); $('#iPort').value = p.imapPort; $('#iSec').value = p.imapSecurity; $('#sHost').value = h(p.smtpHost); $('#sPort').value = p.smtpPort; $('#sSec').value = p.smtpSecurity; }
+    $('#tip').innerHTML = p.tip + (p.link ? ' <a href="#" id="tipLink">Open</a>' : ''); const l = $('#tipLink'); if (l) l.onclick = e => { e.preventDefault(); Fm.openUrl(p.link); };
+  });
+  $('#aSave').onclick = async () => {
+    const v = val(); if (!v.email || !v.imapHost || !v.smtpHost) return toast('Fill in the email address and both servers');
+    if (!v.password && !x.hasPassword) return toast('Add the password');
+    $('#aSave').disabled = true;
+    try { await call('test', JSON.stringify(v)); } catch (e) { $('#aSave').disabled = false; if (!confirmSave(e)) return; }
+    const id = Fm.saveAccount(JSON.stringify(v)); loadAccounts(); acc = id; folder = 'INBOX'; folderLabel = 'Inbox'; remember(); stack = []; msgs = []; toast('Account saved'); showList(true); view = 'list';
+  };
+  $('#aTest').onclick = async () => { try { toast(await call('test', JSON.stringify(val()))); } catch (e) { toast('Sign-in failed: ' + e); } };
+  const d = $('#aDel'); if (d) d.onclick = () => { if (d.dataset.sure) { Fm.deleteAccount(x.id); loadAccounts(); if (acc === x.id) { acc = 'local'; folder = 'INBOX'; folderLabel = 'Inbox'; remember(); } stack = []; showFolders(true); } else { d.dataset.sure = 1; d.textContent = 'Tap again to remove'; } };
+}
+let saveAnyway = false;
+function confirmSave(e) { if (saveAnyway) { saveAnyway = false; return true; } toast('Sign-in failed: ' + e + '. Tap Save again to keep these settings anyway.'); saveAnyway = true; return false; }
+
+// ---------------- Mail server ----------------
+function showServer(again) {
+  if (!again) go('server'); view = 'server'; $('#compose').style.display = 'none';
+  $('#heading').textContent = 'Mail server'; $('#sub').textContent = 'SMTP for your local sites';
+  loadAccounts();
+  const s = JSON.parse(Fm.info()), real = accounts.filter(a => !a.local);
+  const opt = (k, title, text) => '<label class="opt"><input type="radio" name="dv" value="' + k + '"' + (s.delivery === k ? ' checked' : '') + '><div><b>' + title + '</b><span>' + text + '</span></div></label>';
+  $('#main').innerHTML = '<div class="note">' + (s.running ? '<b style="color:var(--positive)">Running</b>' : '<b style="color:var(--negative)">Not running</b>') +
+    ' · Your sites can send mail with PHP’s <span class="mono">mail()</span> as is, or by SMTP to <span class="mono">127.0.0.1</span> port <span class="mono">' + s.port + '</span>, no encryption, any username and password (PHPMailer, WordPress SMTP plugins…).' +
+    (s.lan && s.ip ? ' Other devices on your Wi-Fi can use <span class="mono">' + esc(s.ip) + ':' + s.port + '</span>.' : '') + ' Everything they send is also kept in <b>Local mail</b>.</div>' +
+    '<h3>Delivering mail to the outside world</h3>' +
+    opt('keep', 'Keep it in Firmament (safest for testing)', 'Nothing leaves the phone. Every message lands in Local mail, so you can see exactly what your site sent, like Mailpit or MailHog.') +
+    opt('relay', 'Send through one of my email accounts', 'Real delivery that reaches inboxes: Firmament signs in to your account’s SMTP server (Gmail, your web host…) and sends from there. Some providers replace the From address with yours.') +
+    '<div id="relayRow" style="margin:0 0 8px 30px">' + (real.length ? '<select class="t" id="relay">' + real.map(a => '<option value="' + esc(a.id) + '"' + (a.id === s.relay ? ' selected' : '') + '>' + esc(a.email) + '</option>').join('') + '</select>' : '<button id="addRelay">Add an account first</button>') + '</div>' +
+    opt('direct', 'Send directly from this phone (experimental)', 'Firmament looks up each recipient’s mail server and delivers straight to it on port 25, using your phone’s internet address as its name. Most mobile networks and many home internet providers block port 25, and Gmail, Outlook and Yahoo usually reject or spam mail from addresses like a phone’s that have no domain, SPF or DKIM records. Good for learning how mail travels; use an account for mail that matters.') +
+    '<label class="f">Local mail address (From, when you write from Local mail)</label><input class="t" id="lAddr" placeholder="me@firmament.local" value="' + esc(s.address) + '" autocapitalize="off">' +
+    '<label class="opt"><input type="checkbox" id="lan"' + (s.lan ? ' checked' : '') + '><div><b>Accept mail from other devices on my Wi-Fi</b><span>Lets a computer or another phone on the same network use this phone as its SMTP server' + (s.ip ? ' (' + esc(s.ip) + ':' + s.port + ')' : '') + '.</span></div></label>' +
+    '<div class="btns"><button class="go" id="sSave">Save</button></div>' +
+    '<div class="note warn">Receiving mail from the internet isn’t possible on a phone: mail servers need a fixed address and port 25 open to them, which phone networks don’t give. Use an email account for incoming mail.</div>' +
+    '<h3>Delivery log</h3><div id="log"></div>';
+  const lg = JSON.parse(Fm.log());
+  $('#log').innerHTML = lg.length ? lg.slice(0, 50).map(l => '<div class="log"><span class="' + (l.ok ? 'ok' : 'bad') + ' fa">' + (l.ok ? '&#xf00c;' : '&#xf071;') + '</span> ' + esc(new Date(l.t).toLocaleString()) + ' · to ' + esc(l.to) + '<br><b>' + esc(l.subject || '(no subject)') + '</b><br>' + esc(l.msg) + '</div>').join('') : '<div class="empty" style="padding:16px">Nothing sent to the outside world yet.</div>';
+  const ar = $('#addRelay'); if (ar) ar.onclick = () => editAccount(null);
+  $('#sSave').onclick = () => {
+    const d = (document.querySelector('input[name=dv]:checked') || {}).value || 'keep';
+    if (d === 'relay' && !$('#relay')) return toast('Add an email account to send through first');
+    Fm.saveSettings(JSON.stringify({ delivery: d, relay: ($('#relay') || {}).value || '', address: $('#lAddr').value, lan: $('#lan').checked }));
+    toast('Saved'); showServer(true);
+  };
+}
+$('#gear').onclick = () => { if (view !== 'server') showServer(); };
+$('#refresh').onclick = () => { if (view === 'list') showList(true); else if (view === 'folders') showFolders(true); else if (view === 'server') showServer(true); };
+
+loadAccounts();
+if (!accounts.find(a => a.id === acc)) { acc = 'local'; folder = 'INBOX'; folderLabel = 'Inbox'; }
+const start = Fm.startWith();
+view = 'list';
+if (start === 'server') { stack = ['list']; showServer(true); } else if (start.startsWith('to=')) { showList(true); compose({ to: decodeURIComponent(start.slice(3)) }); } else showList(true);
+}
+</script>
+</body>
+</html>

@@ -136,6 +136,10 @@ object DevServer {
             output_buffering=4096
             log_errors=On
             error_log=${File(logDir, "php-errors.log").absolutePath}
+            ; mail() goes to Firmament's own SMTP server (Local mail, then onward by its delivery setting).
+            sendmail_path="${exe("libphp_exe.so").absolutePath} -n ${File(toolsDir, "fm-sendmail.php").absolutePath}"
+            SMTP=127.0.0.1
+            smtp_port=${Mail.SMTP_PORT}
             date.timezone=${TimeZone.getDefault().id}
             sys_temp_dir=${tmpDir.absolutePath}
             upload_tmp_dir=${tmpDir.absolutePath}
@@ -193,6 +197,7 @@ object DevServer {
             if (web?.isAlive != true) throw IllegalStateException("PHP server didn't start:\n" + File(logDir, "php-server.log").readText().takeLast(1500))
         }
         if (project != null) use(project)
+        MailServer.start(app)      // PHP's mail() and SMTP on 127.0.0.1:2525 (see Mail.kt)
         lastError = ""
     }
 

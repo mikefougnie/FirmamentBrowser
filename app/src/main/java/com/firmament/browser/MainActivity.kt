@@ -1949,6 +1949,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             "Browse" -> linkedMapOf("Tabs" to listOf("New tab", "New tab in group", "New tab · separate login", "New private tab", "Tab overview", "Split screen", "Login session", "History"),
                 "This page" to listOf("Desktop site", "Text size", "Full screen", "Pop out video", "Reader view", "Translate page", "Find in page", "Screenshot", "Share page", "Hard reload (keep login)", "Print", "Save page"),
                 "Library" to listOf("Reading list", "Notes", "Feeds", "Saved sessions"),
+                "Messaging" to listOf("Email"),
                 "Protection" to listOf("Block ads & trackers") + listOfNotNull(pageHost()?.let { "Allow ads on $it" }) + "Site settings",
                 "Elsewhere" to listOf("Downloads", "Open in installed browser")) to null
             "Bookmarks" -> linkedMapOf("This page" to listOf("Edit this bookmark", "Bookmark this page"), "Manage" to listOf("Manage bookmarks")) to "Your bookmarks"
@@ -1958,7 +1959,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             "Display" -> linkedMapOf("Engine" to listOf("Rendering engine", "Browser identity"),
                 "Screen" to listOf("Fake screen", "View mode", "Frame", "Precise mode"), "Page" to listOf("Text size", "Force dark pages")) to null
             "Build Website" -> linkedMapOf("Build" to listOf("Full Stack Sandbox", "Site Builder", "Design tools"), "Blank pages" to listOf("Blank page · code editor", "Scratchpad")) to null
-            "Local Server" -> linkedMapOf("Sites" to listOf("Sites", "App installer", "New site from template", "Legacy PHP", "Show PHP warnings in pages"), "Server" to listOf("Server", "Server logs")) to "Server"
+            "Local Server" -> linkedMapOf("Sites" to listOf("Sites", "App installer", "New site from template", "Legacy PHP", "Show PHP warnings in pages"), "Mail" to listOf("Mail server (SMTP)"), "Server" to listOf("Server", "Server logs")) to "Server"
             "Network Tools" -> linkedMapOf("This network" to listOf("Identify network", "Speed test"),
                 "Reach a host" to listOf("Ping", "Traceroute", "DNS lookup", "Port check"),
                 "HTTP" to listOf("HTTP timing", "HTTP client"), "Watch" to listOf("Traffic capture")) to null
@@ -1988,6 +1989,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("New tab · separate login", icon = "\uf21b", hint = "⇧Ctrl+T") { newTab(home, true) },
                 MenuEntry("New tab in group", icon = "\uf247", choices = { groupTabChoices() }),
                 MenuEntry("New private tab", icon = "\uf070", hint = "no history · wiped on close") { newPrivateTab() },
+                MenuEntry("Email", icon = "\uf0e0", hint = "your accounts and Local mail") { start(MailActivity::class.java) },
                 MenuEntry("Tab overview", icon = "\uf009", hint = "all tabs as pictures") { showOverview() },
                 MenuEntry("Split screen", icon = "\uf0db", value = { if (splitOther != null) "On" else null }, choices = { splitChoices() }),
                 MenuEntry("Login session", icon = "\uf2bd", value = {
@@ -2154,6 +2156,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                         }
                     }.ifEmpty { listOf(MenuChoice("No sites yet", icon = "\uf05a") {}) }
                 }),
+                MenuEntry("Mail server (SMTP)", icon = "\uf0e0", hint = "mail() and SMTP on port 2525", value = { if (MailServer.running) "\u25cf on" else null }) { start(MailActivity::class.java, "server") },
                 MenuEntry("App installer", icon = "\uf1b3", hint = "WordPress · Drupal · Joomla · Textpattern…") { start(AppsActivity::class.java) },
                 MenuEntry("New site from template", icon = "\uf5fd", choices = {
                     DevServer.TEMPLATES.map { (id, label) -> MenuChoice(label, icon = if (id == "forum") "\uf086" else "\uf044") { newFromTemplate(id) } }

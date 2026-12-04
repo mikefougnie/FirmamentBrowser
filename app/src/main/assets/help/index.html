@@ -176,6 +176,23 @@
 <p>Firmament asks you on the phone before Claude acts on a new site, submits forms, presses Enter or runs code. Claude drives Blink tabs.</p>
 </section>
 
+<section id="email" data-title="Email and the mail server (SMTP)">
+<h2>Email and the mail server</h2>
+<p><b>F › Browse › Messaging › Email</b> is a mail app for your own accounts (Gmail, Yahoo, iCloud, your website's email and other IMAP/SMTP accounts) plus <b>Local mail</b>, which catches everything your local sites send.</p>
+<ul>
+  <li><b>Add an account:</b> tap the mailbox name at the top › Add an email account, pick your provider, and enter your address and password. Gmail, Yahoo and iCloud need an <b>app password</b> made in your account's security settings. Passwords are stored encrypted on the phone.</li>
+  <li><b>Read and write:</b> folders, unread dots, reply, reply all, forward, attachments (saved to Downloads), mark unread and delete (to Trash). Pictures from the internet stay hidden until you tap Show, so senders can't tell you opened a message.</li>
+</ul>
+<h3>The mail server</h3>
+<p>Firmament runs an SMTP server for your local sites, so PHP's <code>mail()</code>, PHPMailer, WordPress and contact forms work unchanged. Apps that ask for SMTP settings can use host <code>127.0.0.1</code>, port <code>2525</code>, no encryption, any username and password. Everything sent is kept in Local mail. In <b>Local Server › Mail server (SMTP)</b>, choose what happens to mail for real addresses:</p>
+<ul>
+  <li><b>Keep it in Firmament</b> (default): nothing leaves the phone. Ideal for testing a site's emails.</li>
+  <li><b>Send through one of my email accounts:</b> real delivery that reaches inboxes, through your account's SMTP server.</li>
+  <li><b>Send directly from this phone</b> (experimental): Firmament delivers straight to each recipient's mail server on port 25. Most mobile networks block port 25, and big providers usually reject or spam mail from a phone's address, which has no domain, SPF or DKIM.</li>
+</ul>
+<p>The delivery log shows what went out and why anything failed. <b>Accept mail from other devices on my Wi-Fi</b> lets a computer use the phone as its SMTP server. Receiving mail from the internet isn't possible on a phone, so incoming mail comes through your accounts.</p>
+</section>
+
 <section id="premium" data-title="Free and Premium">
 <h2>Free and Premium</h2>
 <p>Firmament is free for hobby use, with nearly every feature. <b>Firmament Premium</b> adds:</p>
