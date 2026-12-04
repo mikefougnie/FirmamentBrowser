@@ -577,6 +577,56 @@ class MainActivity : AppCompatActivity(), TabHost {
     fun onPlaybackChanged() { if (::tabRow.isInitialized) renderTabs() }
 
     // Speed Dial wallpaper: pick a picture from the phone.
+    // ---------------- Firmament User Settings file ----------------
+    private var exportWithContent = true
+    private val settingsExport = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri == null) return@registerForActivityResult
+        kotlin.concurrent.thread {
+            val r = runCatching { UserSettings.export(this, uri, exportWithContent) }
+            runOnUiThread { notice(r.getOrElse { "Couldn't save: ${it.message}" }, true) }
+        }
+    }
+    private val settingsImport = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val m = runCatching { UserSettings.peek(this, uri) }.getOrElse { notice(it.message ?: "Couldn't read that file", true); return@registerForActivityResult }
+        val parts = m.optJSONArray("parts")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+        val made = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(m.optLong("created")))
+        android.app.AlertDialog.Builder(this).setTitle("Load these settings?")
+            .setMessage("Made $made" + (m.optString("app").takeIf { it.isNotBlank() }?.let { " with Firmament $it" } ?: "") + ".\n\n" +
+                "Your Speed Dial, look, toolbar, app icon and settings will be replaced" +
+                (if (parts.isNotEmpty()) ", along with your " + parts.joinToString(", ") else "") +
+                ". Passwords, keys, accounts, history, tabs and logins stay as they are.\n\nFirmament restarts to finish.")
+            .setPositiveButton("Load and restart") { _, _ ->
+                kotlin.concurrent.thread {
+                    val r = runCatching { UserSettings.import(this, uri) }
+                    runOnUiThread {
+                        r.onFailure { notice("Couldn't load: ${it.message}", true) }.onSuccess { restartAfterImport() }
+                    }
+                }
+            }.setNegativeButton("Cancel", null).show()
+    }
+    private fun restartAfterImport() {
+        // The app icon is a launcher setting, so apply the imported choice now.
+        val k = appIconColor()
+        ICON_COLORS.forEach { (key, _, _) ->
+            runCatching { packageManager.setComponentEnabledSetting(android.content.ComponentName(this, "$packageName.Icon${key.replaceFirstChar { it.uppercase() }}"),
+                if (key == k) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                android.content.pm.PackageManager.DONT_KILL_APP) }
+        }
+        saveTabs()
+        val i = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        val pi = android.app.PendingIntent.getActivity(this, 7, i, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_CANCEL_CURRENT)
+        runCatching { (getSystemService(ALARM_SERVICE) as android.app.AlarmManager).set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 400, pi) }
+        finishAffinity(); Runtime.getRuntime().exit(0)
+    }
+    private fun exportSettings() {
+        android.app.AlertDialog.Builder(this).setTitle("Export Firmament settings")
+            .setMessage("Saves a Firmament User Settings file with your Speed Dial, wallpaper, theme and colours, app icon, toolbar buttons, personas and settings. Load it on another phone (or this one later) to feel at home.\n\nPasswords, keys and accounts are never included.")
+            .setPositiveButton("Include bookmarks, notes & feeds") { _, _ -> exportWithContent = true; settingsExport.launch("Firmament Settings ${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())}.firmament") }
+            .setNeutralButton("Settings only") { _, _ -> exportWithContent = false; settingsExport.launch("Firmament Settings ${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())}.firmament") }
+            .setNegativeButton("Cancel", null).show()
+    }
+
     private val dialWallpaper = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@registerForActivityResult
         kotlin.concurrent.thread {
@@ -2043,6 +2093,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 "Connector" to listOf("Connector", "Copy connector URL", "Stop connector now")) to null
             "Settings & Help" -> linkedMapOf("Look" to listOf("Theme", "App icon", "Menu button icon", "Tab bar colour", "Toolbar buttons…"),
                 "Browsing" to listOf("Home page", "Search engine", "Desktop sites by default", "Pop out videos when leaving", "Spell check in pages", "Android spell checker"),
+                "Your settings" to listOf("Export my settings…", "Import settings…"),
                 "About" to listOf("Firmament Premium", "Help & guide", "About Firmament", "Buy me a coffee")) to null
             else -> return c.entries
         }
@@ -2326,6 +2377,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Firmament Premium", icon = "\uf521", value = { if (Premium.isPremium) "\u2713 unlocked" else "Get it" }) { Premium.offer() },
             ) + (if (Support.links().isNotEmpty()) listOf(MenuEntry("Buy me a coffee", icon = "\uf7b6") { Support.show(this, fromMenu = true) }) else emptyList()) + listOf(
                 MenuEntry("Toolbar buttons…", icon = "\uf0ca", hint = "or long-press the toolbar") { customizeToolbar() },
+                MenuEntry("Export my settings…", icon = "\uf56e", hint = "a Firmament User Settings file") { exportSettings() },
+                MenuEntry("Import settings…", icon = "\uf56f", hint = "load a .firmament file") { settingsImport.launch(arrayOf("*/*")) },
                 MenuEntry("Menu button icon", icon = "\uf111", value = { if (getSharedPreferences("prefs", MODE_PRIVATE).getString("menuIcon", "rich") == "rich") "Full logo" else "Simple" }, choices = {
                     val cur = getSharedPreferences("prefs", MODE_PRIVATE).getString("menuIcon", "rich")
                     listOf("rich" to "Full logo (default)", "simple" to "Simple F").map { (k, l) -> MenuChoice(l, cur == k) { getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("menuIcon", k).apply(); applyTheme() } }
