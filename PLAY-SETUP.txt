@@ -1,0 +1,196 @@
+FIRMAMENT ON GOOGLE PLAY: SETUP GUIDE
+=====================================
+
+Everything in the app is ready for Google Play. When Firmament is installed from
+Google Play, "Get Premium" uses Google Play Billing automatically. Copies from GitHub
+keep using licence keys. You only need to do the steps below in Google's websites.
+
+The app sells three products. Their IDs must be typed EXACTLY like this:
+
+    premium_monthly    subscription        suggested $2.99 / month
+    premium_yearly     subscription        suggested $19.99 / year
+    premium_lifetime   one-time product    suggested $24.99
+
+Google's fees (US, as of late 2026): 10% service fee on subscriptions and on your first
+$1M a year, plus a 5% billing fee. From $2.99 you keep about $2.54 before tax.
+
+Plan on about 3 weeks from start to finish, mostly the 14-day test that Google requires.
+
+
+STEP 1: MAKE YOUR OWN SIGNING KEY (one time, about 10 minutes)
+---------------------------------------------------------------
+Right now builds are signed with a public test key. Google Play needs your own key.
+
+On a computer with Java installed (or in GitHub Codespaces), run:
+
+    keytool -genkeypair -v -keystore firmament-upload.jks -alias firmament \
+            -keyalg RSA -keysize 4096 -validity 10000
+
+It asks for a password and your name. Write the password down.
+
+KEEP firmament-upload.jks AND ITS PASSWORD SAFE (password manager + a USB stick).
+Never put it in the repo.
+
+Then add it to GitHub so the build can sign with it:
+
+  1. Make the file into text:   base64 -w0 firmament-upload.jks > upload.txt
+  2. GitHub › your FirmamentBrowser repo › Settings › Secrets and variables ›
+     Actions › New repository secret. Add four secrets:
+        FIRMAMENT_KEYSTORE_B64      the contents of upload.txt
+        FIRMAMENT_KEYSTORE_PASSWORD the password you chose
+        FIRMAMENT_KEY_ALIAS         firmament
+        FIRMAMENT_KEY_PASSWORD      the same password
+
+Note: once this key is in place, the GitHub APKs are signed with it too. Anyone who
+installed a test build signed with the old test key has to uninstall once and
+reinstall. Do this before you share Firmament widely.
+
+
+STEP 2: CREATE YOUR GOOGLE PLAY DEVELOPER ACCOUNT ($25, one time)
+-----------------------------------------------------------------
+  1. Go to https://play.google.com/console/signup
+  2. Choose "Yourself" (a personal account) unless you have a registered business.
+     (A business account needs a D-U-N-S number but skips the 12-tester rule in step 6.)
+  3. Pay the $25, then verify your identity (photo ID) and phone number.
+     Verification can take a few days.
+  4. Settings › Payments profile: add your bank account so Google can pay you.
+     You can't sell anything until this is set up.
+
+
+STEP 3: CREATE THE APP IN PLAY CONSOLE
+--------------------------------------
+  1. Play Console › Create app.
+       App name:  Firmament
+       Default language: English (United States)
+       App or game: App
+       Free or paid: FREE   (Premium is an in-app purchase; the app itself is free)
+  2. Accept the declarations and Create.
+
+
+STEP 4: BUILD THE PLAY BUNDLE AND UPLOAD IT
+--------------------------------------------
+Google Play takes an .aab "bundle", not the .apk.
+
+  1. GitHub › Actions › "Build Play bundle" › Run workflow.
+  2. When it finishes (about 15 minutes), open the run and download the
+     "firmament-play-aab" artifact. Unzip it: inside is app-release.aab.
+  3. Play Console › your app › Test and release › Testing › Closed testing ›
+     Create track (or use "Alpha") › Create new release.
+  4. When asked about app signing, choose "Use Google-generated key"
+     (Play App Signing). Your key from step 1 becomes the "upload key".
+  5. Upload app-release.aab, write short release notes, Save.
+
+Google needs one uploaded build before it lets you create products, which is why
+this comes before step 5.
+
+
+STEP 5: CREATE THE PREMIUM PRODUCTS
+-----------------------------------
+Play Console › your app › Monetize with Play › Products.
+
+  Subscriptions:
+    1. Create subscription
+         Product ID: premium_monthly
+         Name: Firmament Premium (monthly)
+    2. Add a base plan: ID "monthly", Auto-renewing, Billing period 1 month,
+       price $2.99 (Play fills in other countries' prices; adjust if you like).
+       Activate the base plan.
+    3. Create subscription
+         Product ID: premium_yearly
+         Name: Firmament Premium (yearly)
+       Base plan: ID "yearly", Auto-renewing, 1 year, $19.99. Activate.
+    Optional: add a free trial offer (for example 7 days) to either plan. The app
+    shows whatever Google Play sends it.
+
+  One-time product:
+    4. One-time products › Create one-time product
+         Product ID: premium_lifetime
+         Name: Firmament Premium (lifetime)
+         Price: $24.99
+       Activate it.
+
+  The IDs are permanent and must match exactly: premium_monthly, premium_yearly,
+  premium_lifetime. (If you ever want different IDs, they're at the top of
+  PlayBilling.kt.)
+
+
+STEP 6: CLOSED TEST WITH 12 TESTERS FOR 14 DAYS
+-----------------------------------------------
+New personal accounts must run a closed test with at least 12 testers who stay
+opted in for 14 days in a row before Google allows a public release.
+
+  1. Closed testing track › Testers › create an email list with 12-20 Gmail
+     addresses (friends, family, church members with Android phones). More than
+     12 is safer: if one drops out, the 14 days can restart.
+  2. Copy the "Join on the web" link and send it to them. Each must tap it,
+     accept, then install Firmament from the Play Store link.
+  3. Ask them to open it now and then over the two weeks. Google looks at whether
+     testers actually used the app.
+  4. Don't upload new builds during the 14 days unless something is broken.
+
+Test purchases without being charged:
+  Play Console › Settings (the main one, not the app's) › License testing ›
+  add your own Gmail and any testers. Those accounts see "Test card, always
+  approves" and are never charged. Test subscriptions renew every few minutes so
+  you can watch a cancel / expire happen quickly.
+
+  Check on your phone:
+    • Start screen shows "Firmament (free)" and the gold Get Premium button.
+    • Get Premium lists Monthly, Yearly and Lifetime with prices.
+    • Buy Monthly with the test card: the start screen changes to "Firmament Premium",
+      AI menus open, and a 4th site can be made.
+    • Settings & Help › Firmament Premium › Manage in Google Play opens the
+      subscription. Cancel it; after the test period ends, reopen Firmament: it goes
+      back to free.
+    • Uninstall, reinstall, Get Premium › Restore purchases brings Premium back.
+
+
+STEP 7: STORE LISTING AND POLICY FORMS
+--------------------------------------
+Play Console › Grow users › Store presence › Main store listing:
+  • Short description (80 characters), for example:
+      A desktop-class developer browser with a local PHP server, AI and dev tools.
+  • Full description: the website I made (firmament-site) has all the text you need.
+  • App icon 512×512, feature graphic 1024×500, and at least 2 phone screenshots.
+
+Play Console › Policy and programs › App content. Fill in every item:
+  • Privacy policy: needs a web address. Put a short page on golgothabridge.com
+    saying: Firmament keeps your data on your phone; API keys are stored encrypted
+    on the phone and sent only to the AI company you choose; the optional connector
+    goes through your own Cloudflare relay; Google Play handles payments.
+  • Ads: No.   • App access: all features available without login.
+  • Content rating questionnaire: it's a web browser (unrestricted internet access).
+  • Target audience: 18+ is simplest for a developer tool.
+  • Data safety: no data collected by the developer; data sent to AI providers only
+    when the user chooses; encrypted in transit.
+  • Permissions: if asked about notification or other sensitive permissions,
+    explain they're for website notifications, downloads and background media.
+
+Things a reviewer may ask about, and what to say:
+  • Local PHP/MySQL server: a development server for the user's own websites,
+    reachable only from the phone (localhost).
+  • Extensions: installs browser extensions (JavaScript) into the browser engines,
+    like desktop browsers do. No native code is downloaded.
+  • AI tab control: only acts when the user asks, and asks permission on the phone
+    before submitting forms or acting on new sites.
+
+
+STEP 8: GO LIVE
+---------------
+After 14 days with 12+ testers: Play Console › Dashboard › Apply for production.
+Answer the questions about your test honestly (what testers did, what you fixed).
+Review usually takes a few days. Then: Production › Create new release › promote
+the tested build › Start rollout.
+
+
+AFTER LAUNCH
+------------
+  • Every update: bump versionCode/versionName (I do this with each release),
+    run "Build Play bundle", upload the .aab to Production.
+  • Google requires apps to target a recent Android version every year (each
+    August). Firmament now targets Android 16 (API 36).
+  • Payouts arrive monthly once you pass the minimum. Earnings reports are in
+    Play Console › Download reports › Financial.
+  • Licence keys (tools/premium-key.py + firmament-premium-private.pem) still work for
+    copies installed from GitHub, if you keep offering those. On Google Play
+    installs, the key screen is hidden, as Google's payment rules require.
