@@ -541,7 +541,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             if (crossed) foreground = SlashDrawable(onStrip(false), stripColor(), dp(2).toFloat())
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         setOnClickListener { onClick() }
-        setOnLongClickListener { toast(label); true }
+        setOnLongClickListener { v -> if (crossed) toast(label) else personaPopup(v) { s -> newTab(home, false, session = s) }; true }
         layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginStart = dp(2) }
     }
 
@@ -644,6 +644,63 @@ class MainActivity : AppCompatActivity(), TabHost {
         return android.graphics.drawable.LayerDrawable(arrayOf(edge, fill)).apply { setLayerInset(0, 0, 0, 0, dp(1)); setLayerInset(1, dp(1), dp(1), dp(1), dp(1)) }
     }
 
+    // ---------------- Personas ----------------
+    /** Choices for "open as": Default, each persona (with its colour), and New persona. [go] gets the session. */
+    private fun personaChoices(go: (String) -> Unit): List<MenuChoice> {
+        val cur = tab()?.session
+        val def = tabs.firstOrNull { !it.isPrivate && !it.session.startsWith("u") }?.session ?: "${nextSession++}"
+        return listOf(MenuChoice("Default (your usual logins)", cur != null && !cur.startsWith("u") && !cur.startsWith("p"), icon = "\uf2bd") { go(def) }) +
+            Personas.all(this).map { p -> MenuChoice(p.name, p.session == cur, icon = "\uf111", iconColor = p.color) { go(p.session) } } +
+            MenuChoice("New persona\u2026", icon = "\uf234") { newPersonaDialog { p -> go(p.session) } }
+    }
+    private fun personaPopup(anchor: View, go: (String) -> Unit) {
+        val cur = tab()?.session
+        val def = tabs.firstOrNull { !it.isPrivate && !it.session.startsWith("u") }?.session ?: "${nextSession++}"
+        ListPopup.show(this, anchor, listOf(ListPopup.header("New tab as")) +
+            ListPopup.Item("Default", "\uf2bd", sub = "your usual logins", selected = cur == def) { go(def) } +
+            Personas.all(this).map { p -> ListPopup.Item(p.name, "\uf111", glyphColor = p.color, selected = p.session == cur) { go(p.session) } } +
+            ListPopup.Item("New persona\u2026", "\uf234") { newPersonaDialog { p -> go(p.session) } })
+    }
+    /** Name + colour, then [done] with the new persona. [edit] changes an existing one instead. */
+    private fun newPersonaDialog(edit: Personas.Persona? = null, done: (Personas.Persona) -> Unit = {}) {
+        val pad = dp(20)
+        var color = edit?.color ?: Personas.nextColor(this)
+        val name = android.widget.EditText(this).apply { hint = "Work, Personal, Church…"; setSingleLine(); setText(edit?.name ?: ""); setSelection(text.length) }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(14), 0, 0) }
+        val swatches = Personas.COLORS.map { c ->
+            View(this).apply {
+                contentDescription = Personas.COLOR_NAMES[Personas.COLORS.indexOf(c)]
+                setOnClickListener { color = c; row.children().forEach { (it.background as GradientDrawable).setStroke(dp(3), if (it.tag == color) pal.text else 0) } }
+                tag = c
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(c); setStroke(dp(3), if (c == color) pal.text else 0) }
+            }
+        }
+        swatches.forEach { row.addView(it, LinearLayout.LayoutParams(0, dp(30), 1f).apply { marginEnd = dp(5) }) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, dp(8), pad, 0); addView(name); addView(row) }
+        android.app.AlertDialog.Builder(this).setTitle(if (edit == null) "New persona" else "Edit persona")
+            .setMessage(if (edit == null) "A separate identity with its own logins and cookies. Its tabs show a dot in this colour." +
+                (if (!BlinkTab.profilesSupported) "\n\nYour Android System WebView is too old to keep logins apart in Chrome-engine tabs: update it in the Play Store, or use Firefox-engine tabs." else "") else null)
+            .setView(box)
+            .setPositiveButton(if (edit == null) "Create" else "Save") { _, _ ->
+                if (edit == null) done(Personas.create(this, name.text.toString(), color))
+                else { edit.name = name.text.toString().trim().ifBlank { edit.name }; edit.color = color; Personas.update(this, edit); renderTabs(); done(edit) }
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+    private fun android.view.ViewGroup.children() = (0 until childCount).map { getChildAt(it) }
+    /** Sign a persona out everywhere: close its tabs and delete its cookies and site data. */
+    private fun forgetPersona(p: Personas.Persona, delete: Boolean) {
+        tabs.filter { it.session == p.session }.toList().forEach { closeTab(it) }
+        val prof = BlinkTab.profileName(p.session)
+        window.decorView.postDelayed({
+            runCatching { if (BlinkTab.profilesSupported) androidx.webkit.ProfileStore.getInstance().deleteProfile(prof) }
+            runCatching { GeckoTab.runtime(this).storageController.clearDataForSessionContext(prof) }
+        }, 600)
+        if (delete) Personas.remove(this, p.id)
+        renderTabs()
+        notice(if (delete) "Deleted ${p.name}" else "${p.name} is signed out everywhere")
+    }
+
     private fun renderTabs() {
         tabRow.removeAllViews()
         val shown = HashSet<String>(); var curChip: View? = null
@@ -669,6 +726,13 @@ class MainActivity : AppCompatActivity(), TabHost {
             if (g != null) chip.addView(View(this).apply {
                 background = GradientDrawable().apply { setColor(groups[g]!!.color); cornerRadius = dp(2).toFloat() }
             }, LinearLayout.LayoutParams(dp(4), dp(18)).apply { marginEnd = dp(7) })
+            // A persona's colour dot: which identity this tab is signed in as.
+            Personas.of(this, face.session)?.let { pr ->
+                chip.addView(View(this).apply {
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(pr.color); setStroke(dp(1), pal.window) }
+                    contentDescription = pr.name
+                }, LinearLayout.LayoutParams(dp(9), dp(9)).apply { marginEnd = dp(6) })
+            }
             val ic = face.icon
             if (ic != null) chip.addView(android.widget.ImageView(this).apply {
                 setImageBitmap(ic); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
@@ -1952,7 +2016,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** Headings inside each submenu. Items not listed keep their place under [fallback]. */
     private fun groupEntries(c: MenuCategory): List<MenuEntry> {
         val (groups, fallback) = when (c.title) {
-            "Browse" -> linkedMapOf("Tabs" to listOf("New tab", "New tab in group", "New tab · separate login", "New private tab", "Tab overview", "Split screen", "Login session", "History"),
+            "Browse" -> linkedMapOf("Tabs" to listOf("New tab", "New tab in group", "New tab · separate login", "New private tab", "Tab overview", "Split screen", "History"),
+                "Personas" to listOf("New tab as\u2026", "Open this page as\u2026", "Manage personas", "Login session"),
                 "This page" to listOf("Desktop site", "Text size", "Full screen", "Pop out video", "Reader view", "Translate page", "Find in page", "Screenshot", "Share page", "Hard reload (keep login)", "Print", "Save page"),
                 "Library" to listOf("Reading list", "Notes", "Feeds", "Saved sessions"),
                 "Protection" to listOf("Block ads & trackers") + listOfNotNull(pageHost()?.let { "Allow ads on $it" }) + "Site settings",
@@ -1996,13 +2061,30 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("New private tab", icon = "\uf070", hint = "no history · wiped on close") { newPrivateTab() },
                 MenuEntry("Tab overview", icon = "\uf009", hint = "all tabs as pictures") { showOverview() },
                 MenuEntry("Split screen", icon = "\uf0db", value = { if (splitOther != null) "On" else null }, choices = { splitChoices() }),
+                MenuEntry("New tab as\u2026", icon = "\uf234", hint = "a persona: its own logins", choices = { personaChoices { s -> newTab(home, false, session = s) } }),
+                MenuEntry("Open this page as\u2026", icon = "\uf2f5", hint = "same page, another identity", choices = { personaChoices { s -> newTab(t?.url ?: home, false, session = s) } }),
+                MenuEntry("Manage personas", icon = "\uf0c0", value = { t?.let { Personas.of(this, it.session)?.name } }, choices = {
+                    Personas.all(this).map { p ->
+                        val n = tabs.count { it.session == p.session }
+                        MenuChoice(p.name + if (n > 0) " \u00b7 $n tab" + (if (n == 1) "" else "s") else "", t?.session == p.session, icon = "\uf111", iconColor = p.color, children = {
+                            listOf(
+                                MenuChoice("New tab as ${p.name}", icon = "\uf067") { newTab(home, false, session = p.session) },
+                                MenuChoice("Rename or recolour", icon = "\uf304") { newPersonaDialog(p) },
+                                MenuChoice("Sign out everywhere", icon = "\uf2f5") { forgetPersona(p, delete = false) },
+                                MenuChoice("Delete persona", icon = "\uf1f8") { forgetPersona(p, delete = true) },
+                            )
+                        })
+                    } + MenuChoice("New persona\u2026", icon = "\uf234") { newPersonaDialog { p -> newTab(home, false, session = p.session) } }
+                }),
                 MenuEntry("Login session", icon = "\uf2bd", value = {
-                    t?.let { cur -> "#${cur.session} · ${tabs.count { it.session == cur.session }} tab" + (if (tabs.count { it.session == cur.session } == 1) "" else "s") }
+                    t?.let { cur -> (Personas.of(this, cur.session)?.name ?: "#${cur.session}") + " · ${tabs.count { it.session == cur.session }} tab" + (if (tabs.count { it.session == cur.session } == 1) "" else "s") }
                 }, choices = {
                     // Every session with its tabs; pick a tab to switch to it.
                     tabs.map { it.session }.distinct().map { sess ->
                         val members = tabs.filter { it.session == sess }
-                        MenuChoice("Session #$sess · ${members.size} tab" + (if (members.size == 1) "" else "s"), sess == t?.session, icon = "\uf2bd",
+                        val pr = Personas.of(this, sess)
+                        MenuChoice((pr?.name ?: if (sess.startsWith("p")) "Private #${sess.drop(1)}" else "Session #$sess") + " · ${members.size} tab" + (if (members.size == 1) "" else "s"), sess == t?.session,
+                            icon = if (pr != null) "\uf111" else "\uf2bd", iconColor = pr?.color,
                             children = { members.map { m -> MenuChoice(m.title.ifBlank { m.url }, m === tab(), icon = "\uf0ac") { switchTo(tabs.indexOf(m)) } } +
                                 MenuChoice("New tab in this session", icon = "\uf067") { newTab(home, false, session = sess) } })
                     }
