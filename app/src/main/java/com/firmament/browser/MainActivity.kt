@@ -100,7 +100,12 @@ class MainActivity : AppCompatActivity(), TabHost {
                 fullscreen -> setFullscreen(false)
                 findBar.visibility == View.VISIBLE -> hideFind()
                 tab()?.goBack() == true -> {}
-                else -> finish()
+                // Like Vivaldi and Chrome: a tab a page opened goes back to the page that opened it;
+                // otherwise the app steps aside (its tabs stay as they are) instead of quitting.
+                tab()?.openerId?.let { o -> tabs.indexOfFirst { it.id == o } }?.takeIf { it >= 0 } != null -> {
+                    val t = tab()!!; val o = tabs.first { it.id == t.openerId }; closeTab(t); switchTo(tabs.indexOf(o))
+                }
+                else -> moveTaskToBack(true)
             }
         }
         EditorBus.handler = ::onEditorAction
@@ -1764,6 +1769,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     override fun openPopup(from: BrowserTab): BlinkTab {
         val t = BlinkTab(this, "t${nextTabId++}", from.session)
         t.personality = from.personality; t.screen = from.screen; t.scrolled = from.scrolled
+        t.openerId = from.id
         t.applySettings()
         tabs.add(current + 1, t); switchTo(current + 1)
         return t

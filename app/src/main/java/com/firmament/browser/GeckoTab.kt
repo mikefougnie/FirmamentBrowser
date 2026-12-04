@@ -164,6 +164,9 @@ class GeckoTab(host: TabHost, id: String, session: String, deferOpen: Boolean = 
         gs.settings.userAgentOverride = personality.userAgent(activity, 0, ff)
         gs.settings.userAgentMode = if (personality.isDesktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
                                     else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+        // Desktop site lays pages out at desktop width (ignoring the phone viewport), as in Firefox.
+        gs.settings.viewportMode = if (personality.isDesktop && screen == FakeScreen.OFF) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
+                                   else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
         pushConfig()
         if (url.isNotEmpty()) reload(false)
     }

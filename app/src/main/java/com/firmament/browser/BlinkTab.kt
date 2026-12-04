@@ -292,7 +292,8 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         // 4) Fake screen, injected before any page script on every navigation
         startScript?.remove()
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
-            startScript = WebViewCompat.addDocumentStartJavaScript(web, screen.pageScript(id, scrolled), setOf("*"))
+            startScript = WebViewCompat.addDocumentStartJavaScript(web,
+                if (screen == FakeScreen.OFF && personality.isDesktop) FakeScreen.DesktopSite.desktopScript(id) else screen.pageScript(id, scrolled), setOf("*"))
         // 5) Precise mode
         if (precise) cdp?.applyScreen(screen, fitScale()) else if (!com.firmament.browser.net.NetLog.observing) { cdp?.close(); cdp = null }
 

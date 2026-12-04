@@ -51,6 +51,8 @@ abstract class BrowserTab(val host: TabHost, val id: String, val session: String
     abstract val engine: Engine
     /** Tab group (stack) this tab belongs to, or null. */
     var group: String? = null
+    /** The tab a page opened this one from (a pop-up or target=_blank): Back on its first page returns there. */
+    var openerId: String? = null
     /** Private tabs use sessions named p1, p2…: their own cookie jar, no history, wiped on close. */
     val isPrivate: Boolean get() = session.startsWith("p")
     /** The tab's speaker button: volume 0–1 and mute for the page's media. */

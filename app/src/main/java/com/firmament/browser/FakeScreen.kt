@@ -57,6 +57,34 @@ data class FakeScreen(
      *  2. JS APIs: screen.*, devicePixelRatio, maxTouchPoints, orientation.
      *  3. matchMedia(): pointer/hover queries answered as a mouse+desktop would.
      */
+    object DesktopSite {
+        /**
+         * "Desktop site" without a fake screen: lay pages out at a desktop width, as Chrome's
+         * Desktop site does, so responsive sites (local ones too) show their desktop layout,
+         * not only sites that check the user agent.
+         */
+        fun desktopScript(tabId: String) = ""${'"'}
+(function(){
+  window.__pdTab='${'$'}tabId';
+  if(location.hostname==='appassets.androidplatform.net') return;   // Firmament's own pages (Speed Dial…) stay phone-sized
+  var VP='width=1024, minimum-scale=0.1, maximum-scale=10, user-scalable=yes';
+  function fixMeta(m){ if(m.getAttribute('content')!==VP) m.setAttribute('content',VP); }
+  function ensureMeta(){
+    var ms=document.querySelectorAll('meta[name="viewport" i]');
+    if(ms.length){ ms.forEach(fixMeta); return; }
+    var m=document.createElement('meta'); m.name='viewport'; m.content=VP;
+    (document.head||document.documentElement).appendChild(m);
+  }
+  if(document.documentElement) ensureMeta();
+  new MutationObserver(function(rs){
+    for(var i=0;i<rs.length;i++){ var r=rs[i];
+      if(r.type==='attributes'){ if(r.target.matches&&r.target.matches('meta[name="viewport" i]')) fixMeta(r.target); }
+      else for(var j=0;j<r.addedNodes.length;j++){ var n=r.addedNodes[j]; if(n.nodeType===1&&(n.tagName==='META'||n.tagName==='HEAD')) ensureMeta(); }
+    }
+  }).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['content','name']});
+})();""${'"'}
+    }
+
     fun pageScript(tabId: String, scrolled: Boolean = false): String {
         if (this == OFF) return "window.__pdTab='$tabId';"
         return """
