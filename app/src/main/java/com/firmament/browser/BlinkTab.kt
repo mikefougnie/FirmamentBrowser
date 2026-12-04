@@ -107,6 +107,10 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/bgplay.js"), setOf("https://*", "http://*")) }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
             runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/notify.js"), setOf("https://*", "http://*")) }
+        // Pull-to-refresh only when the touch didn't start in something scrolled down (innerscroll.js).
+        web.addJavascriptInterface(object { @android.webkit.JavascriptInterface fun t(inner: Boolean) { innerScrolled = inner } }, "FmScroll")
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
+            runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/innerscroll.js"), setOf("*")) }
         setupPasswords()
         // Spell check in page text boxes (WebView leaves it off unless a page asks for it).
         if (activity.getSharedPreferences("prefs", android.content.Context.MODE_PRIVATE).getBoolean("spellcheck", true) &&
@@ -118,7 +122,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(v: WebView, u: String, favicon: Bitmap?) {
                 if (Favicons.origin(u) != Favicons.origin(url)) icon = favicon ?: Favicons.cached(u)
-                loginOrigin = null
+                loginOrigin = null; innerScrolled = false
                 url = u; progress = 0; changed()
                 if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
                     v.evaluateJavascript(screen.pageScript(id, scrolled), null) // late fallback for very old WebView
@@ -235,6 +239,9 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             }
         }
     }
+
+    /** The last touch began inside a part of the page that's scrolled down (so pulling down scrolls it, not refresh). */
+    @Volatile var innerScrolled = false
 
     private fun cookieManager(): CookieManager =
         if (profilesSupported) ProfileStore.getInstance().getProfile(profileName(session))!!.cookieManager

@@ -99,6 +99,15 @@
   document.addEventListener('DOMContentLoaded', showTier); if (document.readyState !== 'loading') setTimeout(showTier, 0);
   try { D = JSON.parse(B ? B.data() : '{}'); } catch (e) {}
   D.tiles = D.tiles || []; D.features = D.features || []; D.shown = D.shown || [];
+  // Coming back to this page (Back, or restored from memory) can ask before the browser knows
+  // this tab is showing the start page, and get nothing: ask again until the tiles arrive.
+  function reloadData(n) {
+    var x = null; try { x = JSON.parse(B.data()); } catch (e) {}
+    if (x && x.tiles) { D = x; D.tiles = D.tiles || []; D.features = D.features || []; D.shown = D.shown || []; render(); applyWallpaper(); showTier(); return; }
+    if (n > 0) setTimeout(function () { reloadData(n - 1); }, 150);
+  }
+  if (B && !D.tiles.length && !D.features.length) setTimeout(function () { reloadData(30); }, 50);
+  window.addEventListener('pageshow', function (e) { if (e.persisted && B) reloadData(30); });
   function $(id) { return document.getElementById(id); }
   function el(t, a, kids) { var e = document.createElement(t); for (var k in a || {}) { if (k.indexOf('on') === 0) e[k] = a[k]; else if (k === 'className' || k === 'textContent' || k === 'value' || k === 'href' || k === 'src' || k === 'type' || k === 'placeholder' || k === 'checked') e[k] = a[k]; else e.setAttribute(k, a[k]); } [].concat(kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); }); return e; }
   function host(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } }

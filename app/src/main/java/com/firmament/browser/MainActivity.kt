@@ -327,7 +327,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         // Pull down at the top of a page to reload (Blink tabs; Gecko pages report no scroll position here).
         refresher = androidx.swiperefreshlayout.widget.SwipeRefreshLayout(this).apply {
             setColorSchemeColors(p.accent); setProgressBackgroundColorSchemeColor(p.view)
-            setOnChildScrollUpCallback { _, _ -> val t = tab(); t !is BlinkTab || t.view.canScrollVertically(-1) || t.screen != FakeScreen.OFF }
+            setOnChildScrollUpCallback { _, _ -> val t = tab(); t !is BlinkTab || t.view.canScrollVertically(-1) || t.innerScrolled || t.screen != FakeScreen.OFF }
             setOnRefreshListener { tab()?.reload(false) ?: run { isRefreshing = false } }
             addView(splitBox)
         }
@@ -2037,7 +2037,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 "Gemini" to listOf("Gemini panel"), "Grok" to listOf("Grok panel", "Grok connector"),
                 "Connector" to listOf("Connector", "Copy connector URL", "Stop connector now")) to null
             "Settings & Help" -> linkedMapOf("Look" to listOf("Theme", "App icon", "Menu button icon", "Tab bar colour", "Toolbar buttons…"),
-                "Browsing" to listOf("Home page", "Search engine", "Desktop sites by default", "Pop out videos when leaving", "Spell check in pages"),
+                "Browsing" to listOf("Home page", "Search engine", "Desktop sites by default", "Pop out videos when leaving", "Spell check in pages", "Android spell checker"),
                 "About" to listOf("Firmament Premium", "Help & guide", "About Firmament", "Buy me a coffee")) to null
             else -> return c.entries
         }
@@ -2356,6 +2356,14 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Spell check in pages", icon = "\uf891", toggle = { getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("spellcheck", true) }) {
                     val p = getSharedPreferences("prefs", MODE_PRIVATE); val on = !p.getBoolean("spellcheck", true)
                     p.edit().putBoolean("spellcheck", on).apply(); notice(if (on) "Spell check on for new and reloaded tabs" else "Spell check off for new tabs (reload open ones)")
+                },
+                MenuEntry("Android spell checker", icon = "\uf7d9", hint = "underlines come from Android's spell checker",
+                    value = { if (android.os.Build.VERSION.SDK_INT >= 31 && (getSystemService(TEXT_SERVICES_MANAGER_SERVICE) as? android.view.textservice.TextServicesManager)?.isSpellCheckerEnabled == false) "off in Android" else null }) {
+                    // Pages get red underlines from Android's own spell checker (Settings › System › Languages › Spell checker).
+                    runCatching { startActivity(Intent().setClassName("com.android.settings", "com.android.settings.Settings\$SpellCheckersSettingsActivity")) }
+                        .recoverCatching { startActivity(Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+                        .onFailure { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
+                    notice("Turn on Spell checker and pick Google (or your keyboard) as the default", true)
                 },
                 MenuEntry("Theme", icon = "\uf042", value = { mapOf("system" to "System", "dark" to "Breeze Dark", "light" to "Breeze Light")[Settings.theme(this)] }, choices = {
                     listOf("system" to "System default", "dark" to "Breeze Dark", "light" to "Breeze Light").map { (k, l) ->
