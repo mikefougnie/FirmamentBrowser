@@ -4,7 +4,7 @@ name: Deploy Claude connector relay
 # Needs three repository secrets (Settings → Secrets and variables → Actions):
 #   CLOUDFLARE_API_TOKEN   – Cloudflare API token from the "Edit Cloudflare Workers" template
 #   CLOUDFLARE_ACCOUNT_ID  – shown on the Cloudflare dashboard (Workers & Pages → right side)
-#   RELAY_SECRET           – Firmament → ⋮ → Claude connector → Copy secret
+#   (RELAY_SECRET is optional now: without it the first Firmament that connects claims the relay.)
 on:
   workflow_dispatch:
 
@@ -22,7 +22,6 @@ jobs:
           missing=""
           [ -z "$T" ] && missing="$missing CLOUDFLARE_API_TOKEN"
           [ -z "$A" ] && missing="$missing CLOUDFLARE_ACCOUNT_ID"
-          [ -z "$S" ] && missing="$missing RELAY_SECRET"
           if [ -n "$missing" ]; then echo "::error::Add these repository secrets first:$missing"; exit 1; fi
       - name: Deploy
         id: deploy

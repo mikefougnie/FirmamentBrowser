@@ -144,17 +144,28 @@
 </ul>
 </section>
 
-<section id="claudeconnector" data-title="Claude connector: let Claude use Firmament like Claude in Chrome">
-<h2>Claude connector</h2>
-<p>With the connector on (F › Develop › AI Assistant), Claude on any device can use Firmament on your phone, much like Claude in Chrome. It can:</p>
+<section id="claudeconnector" data-title="Claude: the built-in panel and the claude.ai connector">
+<h2>Claude in Firmament</h2>
+<p>There are two ways to let Claude see and use your tabs, much like Claude in Chrome:</p>
 <ul>
-  <li><b>Tabs:</b> list, open, switch, close and go to pages.</li>
-  <li><b>Read:</b> page elements, page text, screenshots and <b>documents</b> (PDF, Word, Excel, PowerPoint, OpenDocument, text). Documents are read with your login on that site.</li>
-  <li><b>Act:</b> click elements, or tap anywhere on a screenshot (including double-tap and long press), drag, type into boxes, fill in forms, press keys and shortcuts (Ctrl+A, Shift+Tab, F5…), scroll and wait.</li>
-  <li><b>Debug:</b> read the page's console and the requests it made.</li>
-  <li><b>Build:</b> work on your local sites, databases and deploys.</li>
+  <li><b>Claude panel</b> (F › Develop › AI Assistant › Claude panel, or a toolbar button): a Claude chat docked under the page. Ask it to summarise a page, compare tabs, fill in a form, read a PDF and so on, and watch it work. The first time, paste an <b>Anthropic API key</b>, which you create at console.anthropic.com under Settings › API Keys. Usage is billed there, separately from a Claude Pro/Max plan. You can choose Sonnet, Opus or Haiku in the panel's settings.</li>
+  <li><b>Claude connector</b> (same menu): use Firmament from claude.ai and the Claude apps with your Claude plan. One-time setup:
+    <ol>
+      <li>Tap <b>Deploy my relay on Cloudflare</b>, sign in to Cloudflare (free) and press Deploy. There are no keys or secrets to copy; the relay pairs itself with your phone the first time Firmament connects.</li>
+      <li>Paste the relay's workers.dev address.</li>
+      <li>Tap <b>Copy the connector link and open claude.ai</b>, then on claude.ai choose Add custom connector and paste the link.</li>
+    </ol>
+  </li>
 </ul>
-<p>Firmament asks you on the phone before Claude acts on a new site, submits forms, presses Enter or runs code, so you stay in control. Claude drives Blink tabs.</p>
+<p>Either way, Claude can:</p>
+<ul>
+  <li>List, open, switch and close tabs.</li>
+  <li>Read pages, screenshots and documents (PDF, Word, Excel, PowerPoint).</li>
+  <li>Click or tap anywhere, type, fill in forms and press keys.</li>
+  <li>Read the console and network requests.</li>
+  <li>Work on your local sites.</li>
+</ul>
+<p>Firmament asks you on the phone before Claude acts on a new site, submits forms, presses Enter or runs code. Claude drives Blink tabs.</p>
 </section>
 
 <section id="legacyphp" data-title="Legacy PHP: run old PHP 5 / 7 sites">

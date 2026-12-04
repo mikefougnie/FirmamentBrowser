@@ -320,6 +320,10 @@ class MainActivity : AppCompatActivity(), TabHost {
             addView(splitBox)
         }
         root.addView(refresher, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        // Built-in Claude panel (AI Assistant › Claude panel), docked under the page.
+        claudeBox = FrameLayout(this).apply { visibility = if (claudeOpen) View.VISIBLE else View.GONE }
+        root.addView(claudeBox, LinearLayout.LayoutParams(MATCH_PARENT, claudeHeight()))
+        claudeWeb?.let { w -> (w.parent as? android.view.ViewGroup)?.removeView(w); claudeBox.addView(w) }
         // Developer keyboard (Toolbox › Developer keyboard): keys phones don't have.
         devKeys = DevKeys(this) { currentFocus ?: tab()?.view }
         devKeys.view.visibility = if (DevKeys.enabled(this)) View.VISIBLE else View.GONE
@@ -394,6 +398,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         "gamekeys" to ToolItem("\uf11b", "Gaming keyboard") { toggleGameKeys() },
         "fullscreen" to ToolItem("\uf065", "Full screen (F11)") { setFullscreen(true) },
         "pip" to ToolItem("\uf2d2", "Pop out video") { popOutVideo() },
+        "claude" to ToolItem("\uf544", "Claude panel") { toggleClaude() },
         "desktop" to ToolItem("\uf108", "Desktop site") { toggleDesktop() },
         "split" to ToolItem("\uf0db", "Split screen") { if (splitOther != null) exitSplit() else tabs.lastOrNull { it !== tab() }?.let { startSplit(it) } ?: notice("Open another tab first") },
         "loggedout" to ToolItem("\uf21b", "New logged-out tab") { newTab(home, newSession = true) },
@@ -1399,6 +1404,61 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private val visitedKey = HashMap<String, String>()
 
+    // ---------------- Built-in Claude panel ----------------
+    private lateinit var claudeBox: FrameLayout
+    private var claudeWeb: android.webkit.WebView? = null
+    private var claudeOpen = false
+    private var claudeBig = false
+    private fun claudeHeight() = (resources.displayMetrics.heightPixels * if (claudeBig) 0.72 else 0.44).toInt()
+    @android.annotation.SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
+    fun toggleClaude(open: Boolean = !claudeOpen) {
+        claudeOpen = open
+        if (open && claudeWeb == null) {
+            val loader = androidx.webkit.WebViewAssetLoader.Builder().addPathHandler("/assets/", androidx.webkit.WebViewAssetLoader.AssetsPathHandler(this)).build()
+            val w = android.webkit.WebView(this)
+            w.settings.javaScriptEnabled = true; w.settings.domStorageEnabled = true
+            w.setBackgroundColor(pal.window)
+            w.webViewClient = object : android.webkit.WebViewClient() {
+                override fun shouldInterceptRequest(v: android.webkit.WebView, r: android.webkit.WebResourceRequest) = loader.shouldInterceptRequest(r.url)
+                override fun shouldOverrideUrlLoading(v: android.webkit.WebView, r: android.webkit.WebResourceRequest): Boolean {
+                    if (r.url.host == "appassets.androidplatform.net") return false
+                    newTab(r.url.toString(), false); return true            // links in Claude's answers open in tabs
+                }
+            }
+            w.addJavascriptInterface(object {
+                @android.webkit.JavascriptInterface fun theme() = if (Breeze.isDark(this@MainActivity)) "dark" else "light"
+                @android.webkit.JavascriptInterface fun toastMsg(m: String) = notice(m)
+            }, "Fm")
+            w.addJavascriptInterface(ClaudeBridge(w), "FmClaude")
+            w.loadUrl("https://appassets.androidplatform.net/assets/claude/index.html")
+            claudeWeb = w; claudeBox.addView(w)
+        }
+        claudeBox.visibility = if (open) View.VISIBLE else View.GONE
+        if (!open) hideKeyboard(claudeBox)
+    }
+    inner class ClaudeBridge(private val w: android.webkit.WebView) {
+        @android.webkit.JavascriptInterface fun hasKey() = ClaudeAgent.key(this@MainActivity).isNotBlank()
+        @android.webkit.JavascriptInterface fun setKey(k: String) = ClaudeAgent.setKey(this@MainActivity, k)
+        @android.webkit.JavascriptInterface fun models() = JSONObject(ClaudeAgent.MODELS as Map<*, *>).toString()
+        @android.webkit.JavascriptInterface fun model() = ClaudeAgent.model(this@MainActivity)
+        @android.webkit.JavascriptInterface fun setModel(m: String) = ClaudeAgent.setModel(this@MainActivity, m)
+        @android.webkit.JavascriptInterface fun send(text: String) {
+            if (ClaudeAgent.running) return
+            kotlin.concurrent.thread {
+                ClaudeAgent.send(this@MainActivity, text) { ev -> runOnUiThread { runCatching { w.evaluateJavascript("claudeEvent($ev)", null) } } }
+            }
+        }
+        @android.webkit.JavascriptInterface fun stop() = ClaudeAgent.stop()
+        @android.webkit.JavascriptInterface fun reset() = ClaudeAgent.reset()
+        @android.webkit.JavascriptInterface fun close() = runOnUiThread { toggleClaude(false) }
+        @android.webkit.JavascriptInterface fun toggleSize(): Boolean {
+            claudeBig = !claudeBig
+            runOnUiThread { claudeBox.layoutParams = (claudeBox.layoutParams as LinearLayout.LayoutParams).apply { height = claudeHeight() }; claudeBox.requestLayout() }
+            return claudeBig
+        }
+        @android.webkit.JavascriptInterface fun openUrl(u: String) = runOnUiThread { newTab(u, false) }
+    }
+
     // ---------------- Full screen (F11) ----------------
     /** The tab strip, navigation bar and its line: hidden in full screen. */
     private val chromeViews = mutableListOf<View>()
@@ -2049,6 +2109,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Traffic capture", icon = "\uf0ec") { netTool("traffic") },
             )),
             MenuCategory("\uf544", "AI Assistant", listOf(
+                MenuEntry("Claude panel", icon = "\uf544", hint = "Claude sees and uses your tabs", toggle = { claudeOpen }) { toggleClaude() },
                 MenuEntry("Claude connector", icon = "\uf544", value = { if (McpService.active) "● on" else "○ off" }) { McpSettings.show(this) },
                 MenuEntry("Copy connector URL", icon = "\uf0c1") {
                     val r = McpSettings.relayUrl(this).trimEnd('/')

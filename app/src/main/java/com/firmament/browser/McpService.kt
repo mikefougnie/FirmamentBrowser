@@ -141,48 +141,49 @@ object McpSettings {
         return b.joinToString("") { "%02x".format(it) }
     }
 
+    /** Cloudflare's one-click deploy of the relay (free account; no keys or secrets to copy). */
+    const val DEPLOY = "https://deploy.workers.cloudflare.com/?url=https://github.com/mikefougnie/FirmamentBrowser/tree/main/relay"
+
     fun show(a: MainActivity) {
         val pad = (16 * a.resources.displayMetrics.density).toInt()
-        val relay = EditText(a).apply { hint = "Relay URL, e.g. https://firmament-relay.you.workers.dev"; setText(relayUrl(a)); inputType = InputType.TYPE_TEXT_VARIATION_URI }
-        val tok = TextView(a).apply { text = "Secret: ${token(a)}"; setTextIsSelectable(true) }
-        val connUrl = TextView(a).apply {
-            val r = relayUrl(a).trimEnd('/')
-            text = if (r.isBlank()) "Connector URL for claude.ai appears here once you enter the relay URL."
-                   else "Connector URL for claude.ai:\n$r/mcp/${token(a)}"
-            setTextIsSelectable(true); setPadding(0, pad / 2, 0, pad / 2)
-        }
+        fun para(t: String, bold: Boolean = false) = TextView(a).apply { text = t; textSize = 14f; setPadding(0, pad / 2, 0, pad / 4); if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD) }
+        val relay = EditText(a).apply { hint = "https://firmament-relay.your-name.workers.dev"; setText(relayUrl(a)); inputType = InputType.TYPE_TEXT_VARIATION_URI; isSingleLine = true }
         val trusted = EditText(a).apply { hint = "Sites Claude may use without asking (comma separated)"; setText(trustedSites(a).joinToString(", ")) }
         val js = CheckBox(a).apply { text = "Allow the JavaScript tool (asks each time)"; isChecked = allowJs(a) }
-        val help = TextView(a).apply {
-            text = "1. Copy the secret into the RELAY_SECRET repository secret on GitHub, then run Actions → “Deploy Claude connector relay” (the guide has the details). Paste the relay URL it prints above.\n" +
-                "2. On claude.ai in a browser: Settings → Connectors → Add custom connector, and paste the Connector URL (use Copy connector URL).\n" +
-                "3. Turn the connector on here, then chat with Claude in the Claude app. Use split screen to watch."
-        }
-        val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0)
-            addView(relay); addView(tok); addView(connUrl); addView(trusted); addView(js); addView(help) }
-        fun save() = prefs(a).edit().putString("relay", relay.text.toString().trim())
+        fun save() = prefs(a).edit().putString("relay", relay.text.toString().trim().trimEnd('/'))
             .putString("trusted", trusted.text.toString()).putBoolean("allowJs", js.isChecked).apply()
-
-        AlertDialog.Builder(a).setTitle("Claude connector").setView(android.widget.ScrollView(a).apply { addView(box) })
+        var dlg: AlertDialog? = null
+        fun button(label: String, go: () -> Unit) = android.widget.Button(a).apply { text = label; isAllCaps = false; setOnClickListener { go() } }
+        val box = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0)
+            addView(para("Use Firmament from claude.ai and the Claude apps, with your Claude plan. Or skip all this and use the built-in Claude panel (F › Develop › AI Assistant › Claude panel)."))
+            addView(para("1 · Your relay (one time, free)", true))
+            addView(para("Claude's servers need an address to reach your phone. Tap below, sign in to Cloudflare (free), and press Deploy. It sets itself up; there's nothing to copy into it."))
+            addView(button("Deploy my relay on Cloudflare") { save(); dlg?.dismiss(); a.newTab(DEPLOY, false); a.notice("When it's deployed, copy its workers.dev address and come back to F › AI Assistant › Claude connector", true) })
+            addView(para("Then paste its address here:")); addView(relay)
+            addView(para("2 · Add it to Claude", true))
+            addView(button("Copy the connector link and open claude.ai") {
+                save(); val r = relayUrl(a)
+                if (r.isBlank()) { a.notice("Paste your relay's address first", true); return@button }
+                (a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Firmament connector", "$r/mcp/${token(a)}"))
+                if (Build.VERSION.SDK_INT >= 33) a.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+                a.startForegroundService(Intent(a, McpService::class.java))
+                dlg?.dismiss(); a.newTab("https://claude.ai/settings/connectors", false)
+                a.notice("Link copied. On claude.ai: Add custom connector → name it Firmament → paste the link → Add.", true)
+            })
+            addView(para("3 · Use it", true))
+            addView(para("Keep the connector on (below). In any Claude chat, ask things like \"look at my open tabs in Firmament\" or \"fill in this form\". Firmament asks you before Claude acts on a new site or submits anything."))
+            addView(para("Options", true)); addView(trusted); addView(js)
+        }
+        dlg = AlertDialog.Builder(a).setTitle("Claude connector").setView(android.widget.ScrollView(a).apply { addView(box) })
             .setPositiveButton("Turn on") { _, _ ->
                 save()
-                if (relayUrl(a).isBlank()) { a.notice("Enter the relay URL first", true); return@setPositiveButton }
+                if (relayUrl(a).isBlank()) { a.notice("Deploy your relay and paste its address first", true); return@setPositiveButton }
                 if (Build.VERSION.SDK_INT >= 33) a.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
                 a.startForegroundService(Intent(a, McpService::class.java))
             }
-            .setNeutralButton("Copy…") { _, _ ->
-                save()
-                val r = relayUrl(a).trimEnd('/')
-                AlertDialog.Builder(a).setTitle("Copy")
-                    .setItems(arrayOf("Connector URL (paste into claude.ai)", "Secret (paste into GitHub secret RELAY_SECRET)")) { _, i ->
-                        val v = if (i == 0) { if (r.isBlank()) { a.notice("Enter the relay URL first"); return@setItems }; "$r/mcp/${token(a)}" } else token(a)
-                        (a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("firmament", v))
-                        a.notice(if (i == 0) "Connector URL copied" else "Secret copied")
-                    }.show()
-            }
-            .setNegativeButton("Turn off") { _, _ ->
-                save(); a.startService(Intent(a, McpService::class.java).setAction(McpService.ACTION_STOP))
-            }
+            .setNegativeButton("Turn off") { _, _ -> save(); a.startService(Intent(a, McpService::class.java).setAction(McpService.ACTION_STOP)) }
+            .setNeutralButton("Close") { _, _ -> save() }
             .show()
     }
 }

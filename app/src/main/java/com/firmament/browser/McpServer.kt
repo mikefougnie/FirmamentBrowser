@@ -67,6 +67,14 @@ object McpServer {
         }
     }
 
+    // ---------------- For the built-in Claude panel (ClaudeAgent) ----------------
+    /** The same tools, in the Anthropic API's shape. */
+    fun apiTools(): JSONArray = JSONArray((0 until TOOLS.length()).map { TOOLS.getJSONObject(it) }.map { t ->
+        JSONObject().put("name", t.getString("name")).put("description", t.getString("description")).put("input_schema", t.getJSONObject("inputSchema"))
+    })
+    /** Run one tool; returns MCP-style {content:[…], isError?}. */
+    fun runTool(name: String, args: JSONObject): JSONObject = try { callTool(name, args) } catch (e: Exception) { toolError(e.message ?: e.toString()) }
+
     // ---------------- Tools ----------------
 
     private fun callTool(name: String, a: JSONObject): JSONObject {

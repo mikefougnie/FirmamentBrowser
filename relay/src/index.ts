@@ -5,13 +5,15 @@
  * a phone directly. The phone opens an outgoing WebSocket to this Worker (/phone), and
  * Claude talks MCP over Streamable HTTP to /mcp. The Durable Object pairs the two.
  *
- * Auth: either the header  Authorization: Bearer <SECRET>  (the phone uses this), or the
- * secret in the address:  https://…/mcp/<SECRET>  (simplest for Claude's connector form).
+ * Auth: a secret the phone makes. Either the header  Authorization: Bearer <secret>  (the phone
+ * uses this), or the secret in the address:  https://…/mcp/<secret>  (for Claude's connector form).
+ * No setup needed: the first Firmament that connects claims the relay and its secret is kept
+ * (trust on first use). An optional SECRET variable still works and takes priority.
  */
 
 export interface Env {
   RELAY: DurableObjectNamespace;
-  SECRET: string;
+  SECRET?: string;
 }
 
 export default {
@@ -21,11 +23,14 @@ export default {
     if (url.pathname.startsWith("/.well-known/")) return new Response("Not found", { status: 404 });
     if (url.pathname === "/") return new Response("Firmament relay is running.", { status: 200 });
     const m = url.pathname.match(/^\/mcp\/([^/]+)\/?$/);
-    const ok = !!env.SECRET && (req.headers.get("Authorization") === `Bearer ${env.SECRET}` || (m !== null && m[1] === env.SECRET));
-    if (!ok) return new Response("Unauthorized", { status: 401 });
+    const bearer = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+    const given = m ? m[1] : bearer;
+    if (!given) return new Response("Unauthorized", { status: 401 });
     const stub = env.RELAY.get(env.RELAY.idFromName("default"));
-    if (m) { url.pathname = "/mcp"; return stub.fetch(new Request(url.toString(), req)); }
-    return stub.fetch(req);
+    // The Durable Object checks the secret (it remembers the one the phone claimed).
+    const fwd = new Request(url.toString().replace(/\/mcp\/[^/]+\/?$/, "/mcp"), req);
+    fwd.headers.set("X-Fm-Secret", given);
+    return stub.fetch(fwd);
   },
 };
 
@@ -38,8 +43,19 @@ export class Relay {
 
   constructor(private state: DurableObjectState, private env: Env) {}
 
+  /** The relay's secret: the SECRET variable, else the one the first phone claimed. */
+  private async authorised(given: string, claim: boolean): Promise<boolean> {
+    if (this.env.SECRET) return given === this.env.SECRET;
+    const kept = await this.state.storage.get<string>("secret");
+    if (kept) return given === kept;
+    if (claim && given.length >= 24) { await this.state.storage.put("secret", given); return true; }
+    return false;
+  }
+
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
+    const given = req.headers.get("X-Fm-Secret") || "";
+    if (!(await this.authorised(given, url.pathname === "/phone"))) return new Response("Unauthorized", { status: 401 });
     if (url.pathname === "/phone") return this.acceptPhone(req);
     if (url.pathname === "/mcp") return this.mcp(req);
     return new Response("Not found", { status: 404 });
