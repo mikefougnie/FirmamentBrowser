@@ -63,9 +63,9 @@ data class FakeScreen(
          * Desktop site does, so responsive sites (local ones too) show their desktop layout,
          * not only sites that check the user agent.
          */
-        fun desktopScript(tabId: String) = ""${'"'}
+        fun desktopScript(tabId: String) = """
 (function(){
-  window.__pdTab='${'$'}tabId';
+  window.__pdTab='$tabId';
   if(location.hostname==='appassets.androidplatform.net') return;   // Firmament's own pages (Speed Dial…) stay phone-sized
   var VP='width=1024, minimum-scale=0.1, maximum-scale=10, user-scalable=yes';
   function fixMeta(m){ if(m.getAttribute('content')!==VP) m.setAttribute('content',VP); }
@@ -82,7 +82,7 @@ data class FakeScreen(
       else for(var j=0;j<r.addedNodes.length;j++){ var n=r.addedNodes[j]; if(n.nodeType===1&&(n.tagName==='META'||n.tagName==='HEAD')) ensureMeta(); }
     }
   }).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['content','name']});
-})();""${'"'}
+})();"""
     }
 
     fun pageScript(tabId: String, scrolled: Boolean = false): String {
