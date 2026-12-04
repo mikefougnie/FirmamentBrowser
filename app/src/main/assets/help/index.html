@@ -144,20 +144,28 @@
 </ul>
 </section>
 
-<section id="claudeconnector" data-title="Claude: the built-in panel and the claude.ai connector">
-<h2>Claude in Firmament</h2>
-<p>There are two ways to let Claude see and use your tabs, much like Claude in Chrome:</p>
+<section id="claudeconnector" data-title="AI assistant: Claude, ChatGPT, Gemini and Grok">
+<h2>AI assistant</h2>
+<p>F › Develop › <b>AI Assistant</b> has a section for each AI. Each can see and use your tabs, much like Claude in Chrome, in two ways:</p>
 <ul>
-  <li><b>Claude panel</b> (F › Develop › AI Assistant › Claude panel, or a toolbar button): a Claude chat docked under the page. Ask it to summarise a page, compare tabs, fill in a form, read a PDF and so on, and watch it work. The first time, paste an <b>Anthropic API key</b>, which you create at console.anthropic.com under Settings › API Keys. Usage is billed there, separately from a Claude Pro/Max plan. You can choose Sonnet, Opus or Haiku in the panel's settings.</li>
-  <li><b>Claude connector</b> (same menu): use Firmament from claude.ai and the Claude apps with your Claude plan. One-time setup:
+  <li><b>Panel</b> (Claude, ChatGPT, Gemini and Grok): a chat docked under the page. Ask it to summarise a page, compare tabs, fill in a form, read a PDF and so on, and watch it work. Switch AI with the name at the top of the panel. Each needs its own <b>API key</b>, saved encrypted on the phone; the settings screen has a <b>Get a key</b> button and loads the models your key can use.
+    <ul>
+      <li><b>Claude:</b> Anthropic Console › API Keys. Billed per use, separately from Claude Pro/Max.</li>
+      <li><b>ChatGPT:</b> OpenAI Platform › API keys. Billed per use, separately from ChatGPT Plus/Pro.</li>
+      <li><b>Gemini:</b> Google AI Studio › Get API key. Has a free tier with no card; on the free tier Google may use what you send.</li>
+      <li><b>Grok:</b> xAI Console › API Keys. Billed per use, separately from Grok/X plans.</li>
+    </ul>
+  </li>
+  <li><b>Connector</b> (Claude, ChatGPT and Grok): use Firmament from that AI's own website and apps with your normal plan. One relay and one link work for all three. One-time setup:
     <ol>
-      <li>Tap <b>Deploy my relay on Cloudflare</b>, sign in to Cloudflare (free) and press Deploy. There are no keys or secrets to copy; the relay pairs itself with your phone the first time Firmament connects.</li>
+      <li>Tap <b>Deploy my relay on Cloudflare</b>, sign in to Cloudflare (free) and press Deploy. The relay pairs itself with your phone the first time Firmament connects.</li>
       <li>Paste the relay's workers.dev address.</li>
-      <li>Tap <b>Copy the connector link and open claude.ai</b>, then on claude.ai choose Add custom connector and paste the link.</li>
+      <li>Tap <b>Copy the connector link and open…</b>, then add it as a custom connector: on claude.ai, Settings › Connectors › Add custom connector; on chatgpt.com, Settings › Apps &amp; Connectors › Advanced › Developer mode › Create; on grok.com, Connectors › New Connector › Custom. ChatGPT and Grok need a paid plan for custom connectors.</li>
     </ol>
   </li>
 </ul>
-<p>Either way, Claude can:</p>
+<div class="tip">Signing in with your ChatGPT account inside the panel isn't available: OpenAI has to approve each app for that. Use the ChatGPT connector to use your plan instead.</div>
+<p>Either way, the AI can:</p>
 <ul>
   <li>List, open, switch and close tabs.</li>
   <li>Read pages, screenshots and documents (PDF, Word, Excel, PowerPoint).</li>
@@ -723,22 +731,9 @@
   <li>switch tabs</li>
   <li>build and edit your local projects, run SQL and PHP, and open the site to test it</li>
 </ul>
-<h3>Setup (once, all from your phone)</h3>
-<ol>
-  <li><b>Cloudflare (free):</b> sign up at dash.cloudflare.com. Then:
-    <ul>
-      <li>Copy your <b>Account ID</b> (Workers &amp; Pages page, right side).</li>
-      <li>Create an <b>API token</b>: My Profile → API Tokens → Create token → template <em>Edit Cloudflare Workers</em>.</li>
-    </ul>
-  </li>
-  <li><b>Firmament:</b> F › AI Assistant › <b>Claude connector</b> → <b>Copy…</b> → <em>Secret</em>.</li>
-  <li><b>GitHub:</b> in your FirmamentBrowser repo, go to Settings → Secrets and variables → Actions → <b>New repository secret</b>. Add three secrets: <code>CLOUDFLARE_API_TOKEN</code>, <code>CLOUDFLARE_ACCOUNT_ID</code>, and <code>RELAY_SECRET</code> (the secret you copied).</li>
-  <li><b>GitHub:</b> Actions → <b>Deploy Claude connector relay</b> → <b>Run workflow</b>. When it finishes, the run's summary shows your <b>relay URL</b>, something like <code>https://firmament-relay.yourname.workers.dev</code>.</li>
-  <li><b>Firmament:</b> F › AI Assistant › Claude connector. Paste the relay URL, tap <b>Turn on</b>, then <b>Copy…</b> → <em>Connector URL</em>.</li>
-  <li><b>claude.ai</b> (in your phone's browser; adding connectors isn't possible in the Claude app itself): Settings → Connectors → <b>Add custom connector</b>. Give it a name like <em>Firmament</em> and paste the connector URL.</li>
-  <li><b>Claude app:</b> in a chat, turn on the Firmament connector (the tools/connectors menu). Split screen lets you watch Firmament while you chat.</li>
-</ol>
-<div class="tip warn">The connector URL contains your secret. Don't share it. If it leaks, change the <code>RELAY_SECRET</code> secret and rerun the relay workflow.</div>
+<h3>Setup</h3>
+<p>See <b>AI assistant</b> above: deploy the relay with one tap, paste its address, and add the link to Claude, ChatGPT or Grok as a custom connector.</p>
+<div class="tip warn">The connector link contains your phone's private token. Don't share it.</div>
 <h3>Building and shipping a site with Claude</h3>
 <p>First, save your server once in <b>Projects → Deploy…</b>, so Claude never needs your FTP password. Then ask, for example:</p>
 <p class="tip">"Using Firmament, build a PHP + MySQL site called <b>bakery</b>: a menu page from a <code>products</code> table, an admin page to add and edit products, and a contact form saving to the database. Create the tables with sample data, open it and test every page, then export the database into the project and upload it to my <b>Live</b> server."</p>

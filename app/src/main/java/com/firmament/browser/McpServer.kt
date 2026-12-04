@@ -67,7 +67,7 @@ object McpServer {
         }
     }
 
-    // ---------------- For the built-in Claude panel (ClaudeAgent) ----------------
+    // ---------------- For the built-in Claude panel (AiAgent) ----------------
     /** The same tools, in the Anthropic API's shape. */
     fun apiTools(): JSONArray = JSONArray((0 until TOOLS.length()).map { TOOLS.getJSONObject(it) }.map { t ->
         JSONObject().put("name", t.getString("name")).put("description", t.getString("description")).put("input_schema", t.getJSONObject("inputSchema"))
@@ -155,7 +155,7 @@ object McpServer {
                 val kind = a.optString("action", "click")
                 val what = js(t, "(function(){var e=document.elementFromPoint(${x / t.web.width} * innerWidth, ${y / t.web.height} * innerHeight);" +
                     "if(!e)return '';var f=e.closest('button,a,input,select,textarea,[role=button],form');return f?__fmAgent.risky(f,'click'):''})()")
-                if (what.isNotEmpty() && !approve(act, "Claude wants to: $what\non ${Uri.parse(t.url).host}")) return denied()
+                if (what.isNotEmpty() && !approve(act, "Your AI assistant wants to: $what\non ${Uri.parse(t.url).host}")) return denied()
                 main { touch(t.web, x, y, kind) }
                 waitForLoad(t, settleOnly = true)
                 text("${kind.replace('_', ' ').replaceFirstChar { it.uppercase() }} at (${a.getInt("x")}, ${a.getInt("y")})")
@@ -211,7 +211,7 @@ object McpServer {
                 requireSite(act, Uri.parse(t.url).host)
                 val risk = js(t, "(function(){var e=__fmAgent.byRef(${JSONObject.quote(ref)});return e?__fmAgent.risky(e,'click'):'missing'})()")
                 if (risk == "missing") return toolError("No element $ref. Call read_page again; refs change when the page changes.")
-                if (risk.isNotEmpty() && !approve(act, "Claude wants to: $risk\non ${Uri.parse(t.url).host}")) return denied()
+                if (risk.isNotEmpty() && !approve(act, "Your AI assistant wants to: $risk\non ${Uri.parse(t.url).host}")) return denied()
                 val pt = JSONObject(js(t, "JSON.stringify(__fmAgent.point(__fmAgent.byRef(${JSONObject.quote(ref)})))"))
                 tap(act, t, pt.getDouble("x"), pt.getDouble("y"), pt.getDouble("vw"))
                 waitForLoad(t, settleOnly = true)
@@ -223,10 +223,10 @@ object McpServer {
                 requireSite(act, Uri.parse(t.url).host)
                 val risk = js(t, "(function(){var e=__fmAgent.byRef(${JSONObject.quote(ref)});return e?__fmAgent.risky(e,'type'):'missing'})()")
                 if (risk == "missing") return toolError("No element $ref")
-                if (risk.isNotEmpty() && !approve(act, "Claude wants to: $risk\non ${Uri.parse(t.url).host}")) return denied()
+                if (risk.isNotEmpty() && !approve(act, "Your AI assistant wants to: $risk\non ${Uri.parse(t.url).host}")) return denied()
                 js(t, "__fmAgent.setValue(__fmAgent.byRef(${JSONObject.quote(ref)}), ${JSONObject.quote(a.getString("text"))}); 'ok'")
                 if (a.optBoolean("submit")) {
-                    if (!approve(act, "Claude wants to submit a form on ${Uri.parse(t.url).host}")) return denied()
+                    if (!approve(act, "Your AI assistant wants to submit a form on ${Uri.parse(t.url).host}")) return denied()
                     js(t, "(function(){var e=__fmAgent.byRef(${JSONObject.quote(ref)});if(e.form){e.form.requestSubmit?e.form.requestSubmit():e.form.submit()}return 'ok'})()")
                     waitForLoad(t)
                 }
@@ -254,7 +254,7 @@ object McpServer {
                         ?: (if (k.length == 1 && k[0] in 'a'..'z') KeyEvent.KEYCODE_A + (k[0] - 'a') else null)
                         ?: (if (k.length == 1 && k[0] in '0'..'9') KeyEvent.KEYCODE_0 + (k[0] - '0') else null)
                         ?: return toolError("Unknown key \"$k\". Use enter, tab, escape, arrows, f1–f12, a letter or digit, with ctrl+/shift+/alt+.")
-                    if (code == KeyEvent.KEYCODE_ENTER && meta == 0 && !approve(act, "Claude wants to press Enter on ${Uri.parse(t.url).host} (this may submit a form)")) return denied()
+                    if (code == KeyEvent.KEYCODE_ENTER && meta == 0 && !approve(act, "Your AI assistant wants to press Enter on ${Uri.parse(t.url).host} (this may submit a form)")) return denied()
                     main {
                         val now = SystemClock.uptimeMillis()
                         t.web.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta))
@@ -280,10 +280,10 @@ object McpServer {
                 t.applySettings(); text("Fake screen: $p")
             }
             "javascript" -> {
-                if (!McpSettings.allowJs(act)) return toolError("The JavaScript tool is turned off in Firmament's Claude connector settings.")
+                if (!McpSettings.allowJs(act)) return toolError("The JavaScript tool is turned off in Firmament's connector settings.")
                 val t = blink(act, a)
                 requireSite(act, Uri.parse(t.url).host)
-                if (!approve(act, "Claude wants to run JavaScript on ${Uri.parse(t.url).host}:\n\n${a.getString("code").take(400)}")) return denied()
+                if (!approve(act, "Your AI assistant wants to run JavaScript on ${Uri.parse(t.url).host}:\n\n${a.getString("code").take(400)}")) return denied()
                 text(UNTRUSTED + js(t, a.getString("code"), raw = true))
             }
             // ---------------- local projects (PHP + MariaDB) ----------------
@@ -305,7 +305,7 @@ object McpServer {
                 DevServer.init(act)
                 val n = a.getString("project")
                 val tpl = a.optString("template")
-                if (!approve(act, "Claude wants to create a project “$n”" + (if (tpl.isNotBlank()) " from the $tpl template." else "."))) return denied()
+                if (!approve(act, "Your AI assistant wants to create a project “$n”" + (if (tpl.isNotBlank()) " from the $tpl template." else "."))) return denied()
                 allowedProjects += safeName(n)
                 if (tpl.isNotBlank()) {
                     val db = DevServer.createFromTemplate(safeName(n), tpl)
@@ -347,20 +347,20 @@ object McpServer {
             "file_delete" -> {
                 DevServer.init(act)
                 val proj = a.getString("project"); val rel = a.getString("path")
-                if (!approve(act, "Claude wants to delete $rel in project $proj.")) return denied()
+                if (!approve(act, "Your AI assistant wants to delete $rel in project $proj.")) return denied()
                 DevServer.projectFile(proj, rel).deleteRecursively(); text("Deleted $rel")
             }
             "sql_query" -> {
                 DevServer.init(act)
                 val sql = a.getString("sql"); val db = a.optString("database")
                 val readOnly = Regex("^\\s*(select|show|describe|desc|explain)\\b", RegexOption.IGNORE_CASE).containsMatchIn(sql) && !sql.trim().trimEnd(';').contains(';')
-                if (!readOnly && !approve(act, "Claude wants to run SQL${if (db.isNotBlank()) " on $db" else ""}:\n\n${sql.take(600)}")) return denied()
+                if (!readOnly && !approve(act, "Your AI assistant wants to run SQL${if (db.isNotBlank()) " on $db" else ""}:\n\n${sql.take(600)}")) return denied()
                 text(DevServer.query(sql, db.ifBlank { null }, 300_000).ifBlank { "OK (no rows)" })
             }
             "php_run" -> {
                 DevServer.init(act)
                 val code = a.getString("code")
-                if (!approve(act, "Claude wants to run PHP:\n\n${code.take(600)}")) return denied()
+                if (!approve(act, "Your AI assistant wants to run PHP:\n\n${code.take(600)}")) return denied()
                 text(DevServer.runPhp(code, a.optString("project").ifBlank { null }))
             }
             "open_site" -> {
@@ -393,7 +393,7 @@ object McpServer {
                 for (i in 0 until profiles.length()) { val p = profiles.getJSONObject(i); if (wanted.isBlank() || p.optString("id") == wanted || p.optString("name").equals(wanted, true)) { prof = p; break } }
                 if (prof == null) return toolError("No matching server profile. Call deploy_list.")
                 val all = a.optBoolean("all")
-                if (!approve(act, "Claude wants to upload project “$proj” to ${prof.optString("name")} " +
+                if (!approve(act, "Your AI assistant wants to upload project “$proj” to ${prof.optString("name")} " +
                         "(${prof.optString("protocol").uppercase()} ${prof.optString("host")}:${prof.optString("remotePath").ifBlank { "." }})" +
                         if (all) ", replacing every file." else ", changed files only.")) return denied()
                 text(Deploy.sync(act, proj, prof.getString("id"), all) { _, _, _ -> })
@@ -496,7 +496,7 @@ object McpServer {
     private fun approve(act: MainActivity, question: String): Boolean {
         val f = CompletableFuture<Boolean>()
         act.runOnUiThread {
-            AlertDialog.Builder(act).setTitle("Claude connector").setMessage(question).setCancelable(false)
+            AlertDialog.Builder(act).setTitle("AI assistant").setMessage(question).setCancelable(false)
                 .setPositiveButton("Allow") { _, _ -> f.complete(true) }
                 .setNegativeButton("Deny") { _, _ -> f.complete(false) }
                 .show()

@@ -398,7 +398,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         "gamekeys" to ToolItem("\uf11b", "Gaming keyboard") { toggleGameKeys() },
         "fullscreen" to ToolItem("\uf065", "Full screen (F11)") { setFullscreen(true) },
         "pip" to ToolItem("\uf2d2", "Pop out video") { popOutVideo() },
-        "claude" to ToolItem("\uf544", "Claude panel") { toggleClaude() },
+        "claude" to ToolItem("\uf544", "AI panel") { toggleClaude() },
         "desktop" to ToolItem("\uf108", "Desktop site") { toggleDesktop() },
         "split" to ToolItem("\uf0db", "Split screen") { if (splitOther != null) exitSplit() else tabs.lastOrNull { it !== tab() }?.let { startSplit(it) } ?: notice("Open another tab first") },
         "loggedout" to ToolItem("\uf21b", "New logged-out tab") { newTab(home, newSession = true) },
@@ -1404,7 +1404,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private val visitedKey = HashMap<String, String>()
 
-    // ---------------- Built-in Claude panel ----------------
+    // ---------------- Built-in AI panel (Claude, ChatGPT, Gemini, Grok) ----------------
     private lateinit var claudeBox: FrameLayout
     private var claudeWeb: android.webkit.WebView? = null
     private var claudeOpen = false
@@ -1429,27 +1429,49 @@ class MainActivity : AppCompatActivity(), TabHost {
                 @android.webkit.JavascriptInterface fun theme() = if (Breeze.isDark(this@MainActivity)) "dark" else "light"
                 @android.webkit.JavascriptInterface fun toastMsg(m: String) = notice(m)
             }, "Fm")
-            w.addJavascriptInterface(ClaudeBridge(w), "FmClaude")
-            w.loadUrl("https://appassets.androidplatform.net/assets/claude/index.html")
+            w.addJavascriptInterface(ClaudeBridge(w), "FmAi")
+            w.loadUrl("https://appassets.androidplatform.net/assets/ai/index.html")
             claudeWeb = w; claudeBox.addView(w)
         }
         claudeBox.visibility = if (open) View.VISIBLE else View.GONE
         if (!open) hideKeyboard(claudeBox)
     }
+    /** Opens the panel on [p] (claude, chatgpt, gemini, grok), or closes it if it's already showing that one. */
+    fun openAi(p: String) {
+        val same = getSharedPreferences("ai", MODE_PRIVATE).getString("current", "claude") == p
+        if (claudeOpen && same) { toggleClaude(false); return }
+        getSharedPreferences("ai", MODE_PRIVATE).edit().putString("current", p).apply()
+        val w = claudeWeb
+        toggleClaude(true)
+        if (w != null && !same) w.evaluateJavascript("fmSetProvider('$p')", null)
+    }
+    fun aiCurrent() = getSharedPreferences("ai", MODE_PRIVATE).getString("current", "claude") ?: "claude"
     inner class ClaudeBridge(private val w: android.webkit.WebView) {
-        @android.webkit.JavascriptInterface fun hasKey() = ClaudeAgent.key(this@MainActivity).isNotBlank()
-        @android.webkit.JavascriptInterface fun setKey(k: String) = ClaudeAgent.setKey(this@MainActivity, k)
-        @android.webkit.JavascriptInterface fun models() = JSONObject(ClaudeAgent.MODELS as Map<*, *>).toString()
-        @android.webkit.JavascriptInterface fun model() = ClaudeAgent.model(this@MainActivity)
-        @android.webkit.JavascriptInterface fun setModel(m: String) = ClaudeAgent.setModel(this@MainActivity, m)
-        @android.webkit.JavascriptInterface fun send(text: String) {
-            if (ClaudeAgent.running) return
+        private val a = this@MainActivity
+        @android.webkit.JavascriptInterface fun providers(): String = JSONObject().apply {
+            AiAgent.PROVIDERS.values.forEach { put(it.id, JSONObject().put("name", it.name).put("keyUrl", it.keyUrl).put("keyHelp", it.keyHelp)) }
+        }.toString()
+        @android.webkit.JavascriptInterface fun current() = aiCurrent()
+        @android.webkit.JavascriptInterface fun setCurrent(p: String) = getSharedPreferences("ai", MODE_PRIVATE).edit().putString("current", p).apply()
+        @android.webkit.JavascriptInterface fun hasKey(p: String) = AiAgent.key(a, p).isNotBlank()
+        @android.webkit.JavascriptInterface fun setKey(p: String, k: String) = AiAgent.setKey(a, p, k)
+        @android.webkit.JavascriptInterface fun model(p: String) = AiAgent.model(a, p)
+        @android.webkit.JavascriptInterface fun setModel(p: String, m: String) = AiAgent.setModel(a, p, m)
+        @android.webkit.JavascriptInterface fun models(p: String) {
             kotlin.concurrent.thread {
-                ClaudeAgent.send(this@MainActivity, text) { ev -> runOnUiThread { runCatching { w.evaluateJavascript("claudeEvent($ev)", null) } } }
+                val r = runCatching { AiAgent.models(a, p).toString() }
+                val js = "fmModels(${r.isSuccess}, ${JSONObject.quote(r.getOrElse { it.message ?: it.toString() })})"
+                runOnUiThread { runCatching { w.evaluateJavascript(js, null) } }
             }
         }
-        @android.webkit.JavascriptInterface fun stop() = ClaudeAgent.stop()
-        @android.webkit.JavascriptInterface fun reset() = ClaudeAgent.reset()
+        @android.webkit.JavascriptInterface fun send(p: String, text: String) {
+            if (AiAgent.running) return
+            kotlin.concurrent.thread {
+                AiAgent.send(a, p, text) { ev -> runOnUiThread { runCatching { w.evaluateJavascript("claudeEvent($ev)", null) } } }
+            }
+        }
+        @android.webkit.JavascriptInterface fun stop() = AiAgent.stop()
+        @android.webkit.JavascriptInterface fun reset() = AiAgent.reset()
         @android.webkit.JavascriptInterface fun close() = runOnUiThread { toggleClaude(false) }
         @android.webkit.JavascriptInterface fun toggleSize(): Boolean {
             claudeBig = !claudeBig
@@ -1884,6 +1906,9 @@ class MainActivity : AppCompatActivity(), TabHost {
                 "Reach a host" to listOf("Ping", "Traceroute", "DNS lookup", "Port check"),
                 "HTTP" to listOf("HTTP timing", "HTTP client"), "Watch" to listOf("Traffic capture")) to null
             "Toolbox" -> linkedMapOf("Keyboard" to listOf("Gaming keyboard", "Developer keyboard"), "Scan" to listOf("Barcode & QR scanner"), "Convert" to listOf("Encode / Decode", "Crypto", "Data"), "Design" to listOf("Design")) to null
+            "AI Assistant" -> linkedMapOf("Claude" to listOf("Claude panel", "Claude connector"), "ChatGPT" to listOf("ChatGPT panel", "ChatGPT connector"),
+                "Gemini" to listOf("Gemini panel"), "Grok" to listOf("Grok panel", "Grok connector"),
+                "Connector" to listOf("Connector", "Copy connector URL", "Stop connector now")) to null
             "Settings & Help" -> linkedMapOf("Look" to listOf("Theme", "App icon", "Menu button icon", "Tab bar colour", "Toolbar buttons…"),
                 "Browsing" to listOf("Home page", "Search engine", "Desktop sites by default", "Pop out videos when leaving", "Spell check in pages"),
                 "About" to listOf("Help & guide", "About Firmament", "Buy me a coffee")) to null
@@ -2109,14 +2134,20 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Traffic capture", icon = "\uf0ec") { netTool("traffic") },
             )),
             MenuCategory("\uf544", "AI Assistant", listOf(
-                MenuEntry("Claude panel", icon = "\uf544", hint = "Claude sees and uses your tabs", toggle = { claudeOpen }) { toggleClaude() },
-                MenuEntry("Claude connector", icon = "\uf544", value = { if (McpService.active) "● on" else "○ off" }) { McpSettings.show(this) },
-                MenuEntry("Copy connector URL", icon = "\uf0c1") {
+                MenuEntry("Claude panel", icon = "\uf544", hint = "Claude sees and uses your tabs", toggle = { claudeOpen && aiCurrent() == "claude" }) { openAi("claude") },
+                MenuEntry("Claude connector", icon = "\uf1e6", hint = "Use your Claude plan on claude.ai") { McpSettings.show(this, "claude") },
+                MenuEntry("ChatGPT panel", icon = "\uf544", hint = "OpenAI API key", toggle = { claudeOpen && aiCurrent() == "chatgpt" }) { openAi("chatgpt") },
+                MenuEntry("ChatGPT connector", icon = "\uf1e6", hint = "Use your ChatGPT plan on chatgpt.com") { McpSettings.show(this, "chatgpt") },
+                MenuEntry("Gemini panel", icon = "\uf544", hint = "Free key from Google AI Studio", toggle = { claudeOpen && aiCurrent() == "gemini" }) { openAi("gemini") },
+                MenuEntry("Grok panel", icon = "\uf544", hint = "xAI API key", toggle = { claudeOpen && aiCurrent() == "grok" }) { openAi("grok") },
+                MenuEntry("Grok connector", icon = "\uf1e6", hint = "Use your Grok plan on grok.com") { McpSettings.show(this, "grok") },
+                MenuEntry("Connector", icon = "\uf0c1", value = { if (McpService.active) "\u25cf on" else "\u25cb off" }) { McpSettings.show(this, "claude") },
+                MenuEntry("Copy connector URL", icon = "\uf0c5") {
                     val r = McpSettings.relayUrl(this).trimEnd('/')
-                    if (r.isBlank()) notice("Set up the connector first (AI Assistant › Claude connector)")
+                    if (r.isBlank()) notice("Set up the connector first (AI Assistant › Claude, ChatGPT or Grok connector)")
                     else { (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("connector", "$r/mcp/${McpSettings.token(this)}")); notice("Connector URL copied") }
                 },
-                MenuEntry("Stop Claude now", icon = "\uf28d") { startService(Intent(this, McpService::class.java).setAction(McpService.ACTION_STOP)); McpServer.stop(); notice("Claude connector stopped") },
+                MenuEntry("Stop connector now", icon = "\uf28d") { startService(Intent(this, McpService::class.java).setAction(McpService.ACTION_STOP)); McpServer.stop(); notice("Connector stopped") },
             )),
             MenuCategory("\uf013", "Settings & Help", listOf(
                 MenuEntry("Help & guide", icon = "\uf059") { start(HelpActivity::class.java) },

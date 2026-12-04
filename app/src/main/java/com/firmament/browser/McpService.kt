@@ -65,7 +65,7 @@ class McpService : Service() {
         val req = Request.Builder().url(url).header("Authorization", "Bearer " + McpSettings.token(this)).build()
         ws = http.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                backoff = 1000; update("Claude connector on — waiting for Claude")
+                backoff = 1000; update("Connector on — waiting for your AI")
             }
             override fun onMessage(webSocket: WebSocket, text: String) {
                 pool.execute {
@@ -102,12 +102,12 @@ class McpService : Service() {
 
     private fun notification(text: String): Notification {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL, "Claude connector", NotificationManager.IMPORTANCE_LOW))
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL, "AI connector", NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 0, Intent(this, McpService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
-            .setContentTitle("Firmament · Claude connector").setContentText(text)
+            .setContentTitle("Firmament · AI connector").setContentText(text)
             .setContentIntent(open).setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())
             .build()
@@ -144,11 +144,25 @@ object McpSettings {
     /** Cloudflare's one-click deploy of the relay (free account; no keys or secrets to copy). */
     const val DEPLOY = "https://deploy.workers.cloudflare.com/?url=https://github.com/mikefougnie/FirmamentBrowser/tree/main/relay"
 
-    fun show(a: MainActivity) {
+    private class Target(val name: String, val url: String, val how: String, val use: String)
+    private val TARGETS = mapOf(
+        "claude" to Target("Claude", "https://claude.ai/settings/connectors",
+            "On claude.ai: Settings › Connectors › Add custom connector → name it Firmament → paste the link → Add.",
+            "In any Claude chat (web or app), ask things like \"look at my open tabs in Firmament\"."),
+        "chatgpt" to Target("ChatGPT", "https://chatgpt.com/#settings/Connectors",
+            "On chatgpt.com: Settings › Apps & Connectors › Advanced › turn on Developer mode, then Create → name it Firmament → paste the link → No authentication → Create. (Custom connectors need a paid ChatGPT plan; some plans only allow read tools.)",
+            "In a ChatGPT chat, pick Developer mode / the Firmament connector from + and ask it to use your tabs."),
+        "grok" to Target("Grok", "https://grok.com/connectors",
+            "On grok.com: Connectors › New Connector › Custom → name it Firmament → paste the link → save. (Needs a paid Grok plan.)",
+            "In a Grok chat, turn on the Firmament connector and ask it to use your tabs."),
+    )
+
+    fun show(a: MainActivity, target: String = "claude") {
+        val t = TARGETS[target] ?: TARGETS.getValue("claude")
         val pad = (16 * a.resources.displayMetrics.density).toInt()
         fun para(t: String, bold: Boolean = false) = TextView(a).apply { text = t; textSize = 14f; setPadding(0, pad / 2, 0, pad / 4); if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD) }
         val relay = EditText(a).apply { hint = "https://firmament-relay.your-name.workers.dev"; setText(relayUrl(a)); inputType = InputType.TYPE_TEXT_VARIATION_URI; isSingleLine = true }
-        val trusted = EditText(a).apply { hint = "Sites Claude may use without asking (comma separated)"; setText(trustedSites(a).joinToString(", ")) }
+        val trusted = EditText(a).apply { hint = "Sites the AI may use without asking (comma separated)"; setText(trustedSites(a).joinToString(", ")) }
         val js = CheckBox(a).apply { text = "Allow the JavaScript tool (asks each time)"; isChecked = allowJs(a) }
         fun save() = prefs(a).edit().putString("relay", relay.text.toString().trim().trimEnd('/'))
             .putString("trusted", trusted.text.toString()).putBoolean("allowJs", js.isChecked).apply()
@@ -156,26 +170,26 @@ object McpSettings {
         fun button(label: String, go: () -> Unit) = android.widget.Button(a).apply { text = label; isAllCaps = false; setOnClickListener { go() } }
         val box = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0)
-            addView(para("Use Firmament from claude.ai and the Claude apps, with your Claude plan. Or skip all this and use the built-in Claude panel (F › Develop › AI Assistant › Claude panel)."))
+            addView(para("Use Firmament from ${t.name} on the web and in its apps, with your ${t.name} plan. The same relay and link work for Claude, ChatGPT and Grok. Or skip all this and use the built-in ${t.name} panel (AI Assistant › ${t.name} panel) with an API key."))
             addView(para("1 · Your relay (one time, free)", true))
             addView(para("Claude's servers need an address to reach your phone. Tap below, sign in to Cloudflare (free), and press Deploy. It sets itself up; there's nothing to copy into it."))
-            addView(button("Deploy my relay on Cloudflare") { save(); dlg?.dismiss(); a.newTab(DEPLOY, false); a.notice("When it's deployed, copy its workers.dev address and come back to F › AI Assistant › Claude connector", true) })
+            addView(button("Deploy my relay on Cloudflare") { save(); dlg?.dismiss(); a.newTab(DEPLOY, false); a.notice("When it's deployed, copy its workers.dev address and come back to AI Assistant › ${t.name} connector", true) })
             addView(para("Then paste its address here:")); addView(relay)
-            addView(para("2 · Add it to Claude", true))
-            addView(button("Copy the connector link and open claude.ai") {
+            addView(para("2 · Add it to ${t.name}", true))
+            addView(button("Copy the connector link and open ${t.name}") {
                 save(); val r = relayUrl(a)
                 if (r.isBlank()) { a.notice("Paste your relay's address first", true); return@button }
                 (a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Firmament connector", "$r/mcp/${token(a)}"))
                 if (Build.VERSION.SDK_INT >= 33) a.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
                 a.startForegroundService(Intent(a, McpService::class.java))
-                dlg?.dismiss(); a.newTab("https://claude.ai/settings/connectors", false)
-                a.notice("Link copied. On claude.ai: Add custom connector → name it Firmament → paste the link → Add.", true)
+                dlg?.dismiss(); a.newTab(t.url, false)
+                a.notice("Link copied. ${t.how}", true)
             })
             addView(para("3 · Use it", true))
-            addView(para("Keep the connector on (below). In any Claude chat, ask things like \"look at my open tabs in Firmament\" or \"fill in this form\". Firmament asks you before Claude acts on a new site or submits anything."))
+            addView(para("Keep the connector on (below). ${t.use} Firmament asks you before the AI acts on a new site or submits anything."))
             addView(para("Options", true)); addView(trusted); addView(js)
         }
-        dlg = AlertDialog.Builder(a).setTitle("Claude connector").setView(android.widget.ScrollView(a).apply { addView(box) })
+        dlg = AlertDialog.Builder(a).setTitle("${t.name} connector").setView(android.widget.ScrollView(a).apply { addView(box) })
             .setPositiveButton("Turn on") { _, _ ->
                 save()
                 if (relayUrl(a).isBlank()) { a.notice("Deploy your relay and paste its address first", true); return@setPositiveButton }
