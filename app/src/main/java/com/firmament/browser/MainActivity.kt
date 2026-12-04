@@ -82,6 +82,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         CrashLog.install(this); Blocker.init(this)
         Breeze.applyNightMode(this)
         super.onCreate(savedInstanceState)
+        Premium.init(application)
         instance = this
         TextStore.init(this)
         DevServer.init(this)
@@ -1412,6 +1413,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun claudeHeight() = (resources.displayMetrics.heightPixels * if (claudeBig) 0.72 else 0.44).toInt()
     @android.annotation.SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
     fun toggleClaude(open: Boolean = !claudeOpen) {
+        if (open && !Premium.allowAi()) return
         claudeOpen = open
         if (open && claudeWeb == null) {
             val loader = androidx.webkit.WebViewAssetLoader.Builder().addPathHandler("/assets/", androidx.webkit.WebViewAssetLoader.AssetsPathHandler(this)).build()
@@ -1438,6 +1440,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
     /** Opens the panel on [p] (claude, chatgpt, gemini, grok), or closes it if it's already showing that one. */
     fun openAi(p: String) {
+        if (!Premium.allowAi()) return
         val same = getSharedPreferences("ai", MODE_PRIVATE).getString("current", "claude") == p
         if (claudeOpen && same) { toggleClaude(false); return }
         getSharedPreferences("ai", MODE_PRIVATE).edit().putString("current", p).apply()
@@ -1911,7 +1914,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 "Connector" to listOf("Connector", "Copy connector URL", "Stop connector now")) to null
             "Settings & Help" -> linkedMapOf("Look" to listOf("Theme", "App icon", "Menu button icon", "Tab bar colour", "Toolbar buttons…"),
                 "Browsing" to listOf("Home page", "Search engine", "Desktop sites by default", "Pop out videos when leaving", "Spell check in pages"),
-                "About" to listOf("Help & guide", "About Firmament", "Buy me a coffee")) to null
+                "About" to listOf("Firmament Premium", "Help & guide", "About Firmament", "Buy me a coffee")) to null
             else -> return c.entries
         }
         val names = groups.keys.toList()
@@ -2160,6 +2163,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             )),
             MenuCategory("\uf013", "Settings & Help", listOf(
                 MenuEntry("Help & guide", icon = "\uf059") { start(HelpActivity::class.java) },
+                MenuEntry("Firmament Premium", icon = "\uf521", value = { if (Premium.isPremium) "\u2713 unlocked" else "Get it" }) { Premium.offer() },
             ) + (if (Support.links().isNotEmpty()) listOf(MenuEntry("Buy me a coffee", icon = "\uf7b6") { Support.show(this, fromMenu = true) }) else emptyList()) + listOf(
                 MenuEntry("Toolbar buttons…", icon = "\uf0ca", hint = "or long-press the toolbar") { customizeToolbar() },
                 MenuEntry("Menu button icon", icon = "\uf111", value = { if (getSharedPreferences("prefs", MODE_PRIVATE).getString("menuIcon", "rich") == "rich") "Full logo" else "Simple" }, choices = {

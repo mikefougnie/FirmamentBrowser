@@ -112,6 +112,8 @@ object Dial {
         }
         /** A bridge call must never take the app down (it runs on WebView's own thread). */
         private inline fun <T> safe(fallback: T, f: () -> T): T = try { f() } catch (e: Throwable) { fallback }
+        @JavascriptInterface fun premium(): Boolean = Premium.isPremium
+        @JavascriptInterface fun getPremium() { if (ok()) Premium.offer() }
         @JavascriptInterface fun pickWallpaper() { if (ok()) (a as? MainActivity)?.let { m -> m.runOnUiThread { m.pickDialWallpaper() } } }
         @JavascriptInterface fun clearWallpaper() { if (ok()) { wallpaperFile(a).delete(); (a as? MainActivity)?.let { m -> m.runOnUiThread { m.refreshDials() } } } }
         @JavascriptInterface fun setDim(n: Int) = safe(Unit) { if (ok()) prefs(a).edit().putInt("dim", n.coerceIn(0, 90)).apply() }

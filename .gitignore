@@ -16,3 +16,6 @@ app/src/main/jniLibs/
 app/src/main/assets/devserver/adminer.php
 app/src/main/assets/devserver/runtime-share.zip
 app/src/main/assets/devserver/runtime-manifest.json
+
+# Premium licence signing key: never commit
+*.pem

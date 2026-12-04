@@ -49,6 +49,7 @@ class McpService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
+        if (!Premium.isPremium) { stopSelf(); return START_NOT_STICKY }       // the connector is a Premium feature
         startForegroundCompat(notification("Connecting to relay…"))
         if (!running) { running = true; active = true; connect() }
         return START_STICKY
@@ -158,6 +159,7 @@ object McpSettings {
     )
 
     fun show(a: MainActivity, target: String = "claude") {
+        if (!Premium.allowAi()) return
         val t = TARGETS[target] ?: TARGETS.getValue("claude")
         val pad = (16 * a.resources.displayMetrics.density).toInt()
         fun para(t: String, bold: Boolean = false) = TextView(a).apply { text = t; textSize = 14f; setPadding(0, pad / 2, 0, pad / 4); if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD) }

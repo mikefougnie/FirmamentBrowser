@@ -106,6 +106,7 @@ object Git {
     fun clone(c: Context, url: String, name: String, branch: String, progress: (String, Int) -> Unit): String {
         val d = dir(name)
         require(!d.exists() || d.list().isNullOrEmpty()) { "/www/$name already exists. Choose another name." }
+        if (!d.exists()) Premium.checkNewSite()
         val cmd = JGit.cloneRepository().setURI(url.trim()).setDirectory(d).setProgressMonitor(Progress(progress))
         creds(c)?.let { cmd.setCredentialsProvider(it) }
         if (branch.isNotBlank()) cmd.setBranch(branch.trim())

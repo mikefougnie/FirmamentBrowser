@@ -17,6 +17,12 @@
   .top { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
   .logo { flex: 1; min-width: 0; }
   .logo b { display: block; font-size: 22px; font-weight: 700; letter-spacing: .03em; color: var(--accent); line-height: 1.1; }
+  .logo .tier { font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: 0; margin-left: 4px; vertical-align: 2px; }
+  .logo .gold { font-size: 13px; font-weight: 700; letter-spacing: .04em; margin-left: 6px; vertical-align: 2px;
+    background: linear-gradient(135deg, #f7d774, #d4a017 55%, #b8860b); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .getpro { font: 600 11.5px system-ui, sans-serif; margin-left: 8px; vertical-align: 3px; padding: 3px 9px; border-radius: 999px; border: 0;
+    color: #3b2a00; background: linear-gradient(135deg, #f7d774, #d4a017 60%, #b8860b); box-shadow: 0 1px 3px rgba(0,0,0,.25); cursor: pointer; }
+  body.wp .logo .tier { color: #e6e9ec; }
   .logo i { display: block; font-style: normal; font-size: 12.5px; color: var(--muted); letter-spacing: .02em; margin-top: 2px; }
   /* Wallpaper: the picture, darkened by the Dim setting so text stays readable. */
   body.wp { min-height: 100vh; background: linear-gradient(rgba(0,0,0,var(--dim, .35)), rgba(0,0,0,var(--dim, .35))), var(--wp) center / cover no-repeat fixed, var(--bg); }
@@ -73,7 +79,7 @@
 <body>
 <main>
   <div class="top">
-    <div class="logo"><b>Firmament</b><i>Your window to creation</i></div>
+    <div class="logo"><b>Firmament<span id="tier"></span></b><i>Your window to creation</i></div>
     <button class="gear fa" id="gear" aria-label="Customise">&#xf013;</button>
   </div>
   <form id="f"><span class="fa">&#xf002;</span><input id="q" type="search" placeholder="Search or type a web address" autocomplete="off" autocapitalize="off" enterkeyhint="go"></form>
@@ -84,6 +90,13 @@
 </main>
 <script>
   var B = window.FmDial, D = {};
+  function showTier() {
+    var t = document.getElementById('tier'), pro = false;
+    try { pro = B && B.premium(); } catch (e) {}
+    t.innerHTML = pro ? '<span class="gold">Premium</span>' : '<span class="tier">(free)</span><button class="getpro" id="getpro">Get Premium</button>';
+    var g = document.getElementById('getpro'); if (g) g.onclick = function (e) { e.preventDefault(); B.getPremium(); };
+  }
+  document.addEventListener('DOMContentLoaded', showTier); if (document.readyState !== 'loading') setTimeout(showTier, 0);
   try { D = JSON.parse(B ? B.data() : '{}'); } catch (e) {}
   D.tiles = D.tiles || []; D.features = D.features || []; D.shown = D.shown || [];
   function $(id) { return document.getElementById(id); }
@@ -198,7 +211,7 @@
     document.body.style.setProperty('--dim', String((D.dim == null ? 35 : D.dim) / 100));
   }
   /** Called by the app after the wallpaper changes. */
-  window.fmRefresh = function () { try { var n = JSON.parse(B.data()); D.wallpaper = n.wallpaper; D.dim = n.dim; } catch (e) {} applyWallpaper(); };
+  window.fmRefresh = function () { showTier(); try { var n = JSON.parse(B.data()); D.wallpaper = n.wallpaper; D.dim = n.dim; } catch (e) {} applyWallpaper(); };
   applyWallpaper();
   $('f').onsubmit = function (e) {
     e.preventDefault(); var s = $('q').value.trim(); if (!s) return;
