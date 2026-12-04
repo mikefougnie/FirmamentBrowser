@@ -184,7 +184,7 @@
   <li><b>Read and write:</b> folders, unread dots, reply, reply all, forward, attachments (saved to Downloads), mark unread and delete (to Trash). Pictures from the internet stay hidden until you tap Show, so senders can't tell you opened a message.</li>
 </ul>
 <h3>The mail server</h3>
-<p>Firmament runs an SMTP server for your local sites, so PHP's <code>mail()</code>, PHPMailer, WordPress and contact forms work unchanged. Apps that ask for SMTP settings can use host <code>127.0.0.1</code>, port <code>2525</code>, no encryption, any username and password. Everything sent is kept in Local mail. In <b>F › Developer › Mail Server › Mail server settings</b>, choose what happens to mail for real addresses:</p>
+<p>Firmament runs an SMTP server for your local sites, so PHP's <code>mail()</code>, PHPMailer, WordPress and contact forms work unchanged. Apps that ask for SMTP settings can use host <code>127.0.0.1</code>, port <code>2525</code>, no encryption, any username, and the SMTP password shown in Mail server settings (needed for mail that leaves the phone). Everything sent is kept in Local mail. In <b>F › Developer › Mail Server › Mail server settings</b>, choose what happens to mail for real addresses:</p>
 <ul>
   <li><b>Keep it in Firmament</b> (default): nothing leaves the phone. Ideal for testing a site's emails.</li>
   <li><b>Send through one of my email accounts:</b> real delivery that reaches inboxes, through your account's SMTP server.</li>
