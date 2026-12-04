@@ -38,6 +38,8 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     val web = WebView(host.activity)
     override val view: View get() = web
 
+    /** The page's recent console messages (newest last). */
+    val consoleLog = ArrayDeque<String>()
     private var startScript: ScriptHandler? = null
     private val assetLoader by lazy {
         androidx.webkit.WebViewAssetLoader.Builder().addPathHandler("/assets/", androidx.webkit.WebViewAssetLoader.AssetsPathHandler(activity)).build()
@@ -169,6 +171,14 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onReceivedTitle(v: WebView, t: String?) { title = t ?: title; changed() }
+            // Console output, kept for the Claude connector's read_console tool.
+            override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
+                synchronized(consoleLog) {
+                    consoleLog.addLast("[${m.messageLevel().name.lowercase()}] ${m.message()}" + (m.sourceId()?.takeIf { it.isNotBlank() }?.let { " (${it.substringAfterLast('/')}:${m.lineNumber()})" } ?: ""))
+                    while (consoleLog.size > 300) consoleLog.removeFirst()
+                }
+                return false
+            }
             // Camera and microphone (getUserMedia): ask, remember per site.
             override fun onPermissionRequest(req: android.webkit.PermissionRequest) {
                 val kinds = req.resources.mapNotNull {

@@ -67,6 +67,7 @@
   #camTxt { flex: 1; min-width: 0; font: 14px ui-monospace, monospace; line-height: 1.5; }
   #camTop { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; padding: 10px; z-index: 2; }
   #camTop button { background: #000a; border-color: #fff4; color: #fff; }
+  #camTop button.on { background: #f5c400; border-color: #f5c400; color: #111; }
   #camMsg { position: absolute; left: 0; right: 0; top: 45%; text-align: center; color: #fff; padding: 20px; }
   .fmt { padding: 2px 0; cursor: pointer; }
   .fmt.k { white-space: nowrap; }
@@ -138,7 +139,7 @@
 
 <div id="cam">
   <div id="camView"><video id="vid" playsinline muted></video><div id="cross"></div><div id="camMsg">Starting the camera…</div>
-    <div id="camTop"><button onclick="camClose()" aria-label="Close"><span class="fa">&#xf00d;</span></button><button onclick="camFreeze()" id="frz"><span class="fa">&#xf04c;</span> Freeze</button></div></div>
+    <div id="camTop"><button onclick="camClose()" aria-label="Close"><span class="fa">&#xf00d;</span></button><button onclick="camFreeze()" id="frz"><span class="fa">&#xf04c;</span> Freeze</button><button onclick="camTorch()" id="torch" style="display:none" aria-label="Flash"><span class="fa">&#xf0e7;</span> <span id="torchTx">Flash off</span></button></div></div>
   <div id="camBar"><div id="camSw"></div><div id="camTxt">Point at something.<br>Tap to sample another spot.</div>
     <button onclick="Fm.scratchSet(camHex)" aria-label="Copy"><span class="fa">&#xf0c5;</span></button><button class="go" onclick="camUse()">Use</button></div>
 </div>
@@ -364,7 +365,21 @@
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('camMsg').textContent = 'The camera isn\'t available here.'; return; }
     navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false }).then(function (st) {
       camStream = st; var v = $('vid'); v.srcObject = st; v.play(); $('camMsg').textContent = ''; placeCross(); camLoop();
+      // Flash (torch) for even light when reading a colour, where the camera supports it.
+      torchOn = false; updTorch();
+      setTimeout(function () {
+        var tr = camStream && camStream.getVideoTracks()[0], caps = tr && tr.getCapabilities ? tr.getCapabilities() : {};
+        $('torch').style.display = caps.torch ? '' : 'none';
+      }, 400);
     }).catch(function (e) { $('camMsg').textContent = 'Couldn\'t open the camera (' + (e.name || e) + ').'; });
+  }
+  var torchOn = false;
+  function updTorch() { $('torchTx').textContent = torchOn ? 'Flash on' : 'Flash off'; $('torch').classList.toggle('on', torchOn); }
+  function camTorch() {
+    var tr = camStream && camStream.getVideoTracks()[0]; if (!tr) return;
+    var want = !torchOn;
+    tr.applyConstraints({ advanced: [{ torch: want }] }).then(function () { torchOn = want; updTorch(); })
+      .catch(function () { Fm.toastMsg('This camera can\'t use the flash here'); });
   }
   function camClose() { cancelAnimationFrame(camRaf); if (camStream) camStream.getTracks().forEach(function (t) { t.stop(); }); camStream = null; $('cam').classList.remove('on'); }
   function camFreeze() { var v = $('vid'); frozen = !frozen; if (frozen) v.pause(); else v.play(); $('frz').innerHTML = frozen ? '<span class="fa">&#xf04b;</span> Live' : '<span class="fa">&#xf04c;</span> Freeze'; }
