@@ -63,7 +63,6 @@ object Git {
         override fun update(completed: Int) { done += completed; if (total > 0) report(task, done * 100 / total) }
         override fun endTask() { report(task, 100) }
         override fun isCancelled() = false
-        override fun showDuration(enabled: Boolean) {}
     }
 
     fun repos(): JSONArray = JSONArray(DevServer.projects().filter { !it.startsWith(".") }.map { s ->
@@ -192,8 +191,8 @@ object Git {
 
     fun branches(site: String): JSONObject = open(site).use { g ->
         val cur = g.repository.branch
-        val local = g.branchList().call().map { Constants.shortenRefName(it.name) }
-        val remote = g.branchList().setListMode(ListBranchCommand.ListMode.REMOTE).call().map { Constants.shortenRefName(it.name).removePrefix("origin/") }
+        val local = g.branchList().call().map { org.eclipse.jgit.lib.Repository.shortenRefName(it.name) }
+        val remote = g.branchList().setListMode(ListBranchCommand.ListMode.REMOTE).call().map { org.eclipse.jgit.lib.Repository.shortenRefName(it.name).removePrefix("origin/") }
             .filter { it != "HEAD" && it !in local }
         JSONObject().put("current", cur).put("local", JSONArray(local)).put("remote", JSONArray(remote))
     }
