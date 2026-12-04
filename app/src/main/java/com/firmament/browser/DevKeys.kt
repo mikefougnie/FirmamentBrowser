@@ -120,16 +120,19 @@ class DevKeys(private val a: Activity, private val target: () -> View?) {
 
     private fun dest(): View? = target()
 
+    /** Through the activity first, so its shortcuts (F11, F12, Ctrl+T…) work; then the page. */
+    private fun send(v: View, e: KeyEvent) { if (!a.dispatchKeyEvent(e) && a.currentFocus == null) v.dispatchKeyEvent(e) }
+
     /** Press and release one key with the modifiers that are on. */
     private fun press(code: Int) {
         val v = dest() ?: return
         val m = meta(); val t = SystemClock.uptimeMillis()
         // Modifier key downs first, so pages that track keydown of Ctrl/Alt see them too.
         val mods = on.toList()
-        mods.forEach { v.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, it.code, 0, m)) }
-        v.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, m))
-        v.dispatchKeyEvent(KeyEvent(t, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0, m))
-        mods.reversed().forEach { v.dispatchKeyEvent(KeyEvent(t, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, it.code, 0, 0)) }
+        mods.forEach { send(v, KeyEvent(t, t, KeyEvent.ACTION_DOWN, it.code, 0, m)) }
+        send(v, KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, m))
+        send(v, KeyEvent(t, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0, m))
+        mods.reversed().forEach { send(v, KeyEvent(t, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, it.code, 0, 0)) }
         release()
     }
 
@@ -137,7 +140,7 @@ class DevKeys(private val a: Activity, private val target: () -> View?) {
     private fun type(s: String) {
         val v = dest() ?: return
         val evs = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(s.toCharArray())
-        if (evs != null) evs.forEach { v.dispatchKeyEvent(it) }
+        if (evs != null) evs.forEach { send(v, it) }
         release()
     }
 

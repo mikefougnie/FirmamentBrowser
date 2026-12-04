@@ -95,6 +95,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         Breeze.systemBars(this); shownStripColor = 0; applyStripColor()
         onBackPressedDispatcher.addCallback(this) {
             when {
+                fullscreen -> setFullscreen(false)
                 findBar.visibility == View.VISIBLE -> hideFind()
                 tab()?.goBack() == true -> {}
                 else -> finish()
@@ -142,6 +143,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         current = -1
         if (tabs.isNotEmpty()) switchTo(cur.coerceIn(0, tabs.lastIndex))
         keepSplit?.takeIf { it in tabs }?.let { startSplit(it) }
+        if (fullscreen) setFullscreen(true)
         if (findOpen) showFind()
     }
 
@@ -178,6 +180,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         strip.addView(newTabButton(crossed = false, "New tab, same logins") { newTab(home, newSession = false) })
         strip.addView(newTabButton(crossed = true, "New tab, logged out (separate session)") { newTab(home, newSession = true) })
         root.addView(strip, LinearLayout.LayoutParams(MATCH_PARENT, dp(40)))
+        chromeViews.clear(); chromeViews += strip
 
         // Address bar
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(p.window) }
@@ -263,7 +266,9 @@ class MainActivity : AppCompatActivity(), TabHost {
         bar.addView(menuBtn)
         root.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(46)).apply { topMargin = dp(2) })
         // A 1 dp line under the navigation bar, the same colour as the tabs' outline.
-        root.addView(View(this).apply { setBackgroundColor(p.border) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply { topMargin = dp(2) })
+        val barLine = View(this).apply { setBackgroundColor(p.border) }
+        root.addView(barLine, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply { topMargin = dp(2) })
+        chromeViews += bar; chromeViews += barLine
 
 
         // Find bar
@@ -324,10 +329,19 @@ class MainActivity : AppCompatActivity(), TabHost {
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(outer) { v, insets ->
             val b = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.ime() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
             v.setPadding(b.left, b.top, b.right, b.bottom)
+            if (fullscreen && insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.statusBars())) flashExit()
             bg.setLayerInset(1, 0, b.top, 0, 0)
             androidx.core.view.WindowInsetsCompat.CONSUMED
         }
         androidx.core.view.ViewCompat.requestApplyInsets(outer)
+        // Full screen: a small button to leave it, shown for a moment when the system bars appear.
+        exitFull = TextView(this).apply {
+            text = "\uf066"; typeface = Fa.font(this@MainActivity); textSize = 16f; gravity = Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt())
+            background = GradientDrawable().apply { setColor(0xB0202326.toInt()); cornerRadius = dp(12).toFloat() }
+            contentDescription = "Leave full screen (F11)"; visibility = View.GONE
+            setOnClickListener { setFullscreen(false) }
+        }
+        outer.addView(exitFull, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(28), dp(12), 0) })
         // Tapping the page always gives it the keyboard focus (fixes typing into page fields
         // going nowhere after the address bar or find bar had focus).
         val focusPage = {
@@ -370,6 +384,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         "newtab" to ToolItem("\uf067", "New tab") { newTab(home, newSession = false) },
         "tabs" to ToolItem("\uf009", "Tab overview") { showOverview() },
         "keys" to ToolItem("\uf11c", "Developer keyboard") { toggleDevKeys() },
+        "fullscreen" to ToolItem("\uf065", "Full screen (F11)") { setFullscreen(true) },
+        "desktop" to ToolItem("\uf108", "Desktop site") { toggleDesktop() },
         "split" to ToolItem("\uf0db", "Split screen") { if (splitOther != null) exitSplit() else tabs.lastOrNull { it !== tab() }?.let { startSplit(it) } ?: notice("Open another tab first") },
         "loggedout" to ToolItem("\uf21b", "New logged-out tab") { newTab(home, newSession = true) },
         "sandbox" to ToolItem("\uf0e8", "Full Stack Sandbox") { openPlayground(null) },
@@ -1349,6 +1365,47 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     private val visitedKey = HashMap<String, String>()
+
+    // ---------------- Full screen (F11) ----------------
+    /** The tab strip, navigation bar and its line: hidden in full screen. */
+    private val chromeViews = mutableListOf<View>()
+    private var fullscreen = false
+    private lateinit var exitFull: TextView
+    fun setFullscreen(on: Boolean) {
+        fullscreen = on
+        chromeViews.forEach { it.visibility = if (on) View.GONE else View.VISIBLE }
+        if (on) { storeBar.visibility = View.GONE; if (findBar.visibility == View.VISIBLE) hideFind() }
+        val c = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        if (on) {
+            c.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            notice("Full screen. Press F11 or Back, or swipe down from the top, to leave.")
+            flashExit()
+        } else {
+            c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            exitFull.visibility = View.GONE
+        }
+        updateFrameWidth()
+    }
+    private val hideExit = Runnable { if (::exitFull.isInitialized) exitFull.animate().alpha(0f).withEndAction { exitFull.visibility = View.GONE }.duration = 250 }
+    private fun flashExit() {
+        if (!::exitFull.isInitialized) return
+        exitFull.removeCallbacks(hideExit)
+        exitFull.alpha = 1f; exitFull.visibility = View.VISIBLE
+        exitFull.postDelayed(hideExit, 3500)
+    }
+
+    // ---------------- Desktop site ----------------
+    private fun desktopDefault() = getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("desktopDefault", false)
+    private fun desktopFor(e: Engine) = if (e == Engine.GECKO) Personality.FIREFOX else Personality.CHROME
+    private fun phoneFor(e: Engine) = if (e == Engine.GECKO) Personality.FIREFOX_PHONE else Personality.PHONE
+    /** Ask sites for their desktop (or phone) version in this tab, and reload. */
+    private fun toggleDesktop() {
+        val t = tab() ?: return
+        t.personality = if (t.personality.isDesktop) phoneFor(t.engine) else desktopFor(t.engine)
+        t.applySettings(); t.reload(false); renderTabs()
+        notice(if (t.personality.isDesktop) "Desktop site: this tab now asks for desktop pages" else "Phone site: this tab now asks for mobile pages")
+    }
     private lateinit var devKeys: DevKeys
     private fun toggleDevKeys() {
         val on = !DevKeys.enabled(this); DevKeys.setEnabled(this, on)
@@ -1440,6 +1497,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         // The Speed Dial is an app page, drawn by Blink.
         val t = makeTab(if (Dial.isDial(url)) Engine.BLINK else engine ?: prev?.engine ?: Engine.BLINK, s)
         if (prev != null) { t.personality = prev.personality; t.screen = prev.screen; t.scrolled = prev.scrolled }
+        if (t.personality.engine != t.engine) t.personality = if (t.personality.isDesktop) desktopFor(t.engine) else phoneFor(t.engine)
+        if (desktopDefault() && !t.personality.isDesktop) t.personality = desktopFor(t.engine)
         tabs.add(t); switchTo(tabs.lastIndex)
         t.applySettings()
         if (url != null) t.load(url)
@@ -1625,7 +1684,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun groupEntries(c: MenuCategory): List<MenuEntry> {
         val (groups, fallback) = when (c.title) {
             "Browse" -> linkedMapOf("Tabs" to listOf("New tab", "New tab in group", "New tab · separate login", "New private tab", "Tab overview", "Split screen", "Login session", "History"),
-                "This page" to listOf("Reader view", "Translate page", "Find in page", "Screenshot", "Share page", "Hard reload (keep login)", "Print", "Save page"),
+                "This page" to listOf("Desktop site", "Text size", "Full screen", "Reader view", "Translate page", "Find in page", "Screenshot", "Share page", "Hard reload (keep login)", "Print", "Save page"),
                 "Library" to listOf("Reading list", "Notes", "Feeds", "Saved sessions"),
                 "Protection" to listOf("Block ads & trackers") + listOfNotNull(pageHost()?.let { "Allow ads on $it" }) + "Site settings",
                 "Elsewhere" to listOf("Downloads", "Open in installed browser")) to null
@@ -1642,7 +1701,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 "HTTP" to listOf("HTTP timing", "HTTP client"), "Watch" to listOf("Traffic capture")) to null
             "Toolbox" -> linkedMapOf("Keyboard" to listOf("Developer keyboard"), "Scan" to listOf("Barcode & QR scanner"), "Convert" to listOf("Encode / Decode", "Crypto", "Data"), "Design" to listOf("Design")) to null
             "Settings & Help" -> linkedMapOf("Look" to listOf("Theme", "App icon", "Menu button icon", "Tab bar colour", "Toolbar buttons…"),
-                "Browsing" to listOf("Home page", "Search engine", "Spell check in pages"),
+                "Browsing" to listOf("Home page", "Search engine", "Desktop sites by default", "Spell check in pages"),
                 "About" to listOf("Help & guide", "About Firmament", "Buy me a coffee")) to null
             else -> return c.entries
         }
@@ -1679,6 +1738,10 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("History", icon = "\uf1da", hint = "Ctrl+H", choices = { historyChoices() }),
                 MenuEntry("Reader view", icon = "\uf518", hint = "article only · read aloud") { openReader() },
                 MenuEntry("Translate page", icon = "\uf1ab", value = { langName(translateLang()) }, choices = { translateChoices() }),
+                MenuEntry("Desktop site", icon = "\uf108", toggle = { tab()?.personality?.isDesktop == true }) { toggleDesktop() },
+                MenuEntry("Text size", icon = "\uf034", value = { "${tab()?.textZoom ?: 100}%" },
+                    stepper = Pair({ stepTextZoom(-1) }, { stepTextZoom(1) })) { tab()?.textZoom = 100; pageHost()?.let { SitePerms.setZoom(this, it, 100) } },
+                MenuEntry("Full screen", icon = "\uf065", hint = "F11") { setFullscreen(true) },
                 MenuEntry("Find in page", icon = "\uf002", hint = "Ctrl+F") { showFind() },
                 MenuEntry("Screenshot", icon = "\uf030", choices = { listOf(
                     MenuChoice("Visible part", icon = "\uf3fa") { capture(false) },
@@ -1880,6 +1943,10 @@ class MainActivity : AppCompatActivity(), TabHost {
                         }
                     }
                 }),
+                MenuEntry("Desktop sites by default", icon = "\uf108", hint = "new tabs ask for desktop pages", toggle = { desktopDefault() }) {
+                    val on = !desktopDefault(); getSharedPreferences("prefs", MODE_PRIVATE).edit().putBoolean("desktopDefault", on).apply()
+                    notice(if (on) "New tabs will ask for desktop sites. Use This page › Desktop site to switch one tab." else "New tabs will ask for phone sites")
+                },
                 MenuEntry("Spell check in pages", icon = "\uf891", toggle = { getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("spellcheck", true) }) {
                     val p = getSharedPreferences("prefs", MODE_PRIVATE); val on = !p.getBoolean("spellcheck", true)
                     p.edit().putBoolean("spellcheck", on).apply(); notice(if (on) "Spell check on for new and reloaded tabs" else "Spell check off for new tabs (reload open ones)")
@@ -1963,6 +2030,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             if (e.isAltPressed && e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) { t?.goBack(); return true }
             if (e.isAltPressed && e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) { t?.goForward(); return true }
             if (e.keyCode == KeyEvent.KEYCODE_F5) { t?.reload(e.isCtrlPressed); return true }
+            if (e.keyCode == KeyEvent.KEYCODE_F11) { setFullscreen(!fullscreen); return true }
             if (e.keyCode == KeyEvent.KEYCODE_F12) { t?.toggleInspector((frame.width / density).roundToInt()); return true }
         }
         return super.dispatchKeyEvent(e)
