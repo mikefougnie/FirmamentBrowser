@@ -441,7 +441,7 @@ class PlaygroundActivity : WebToolActivity() {
                 "colors" -> ColorStudioActivity::class.java; "scanner" -> ScannerActivity::class.java
                 "builder" -> BuilderActivity::class.java; "toolbox" -> ToolboxActivity::class.java
                 "nettools" -> NetToolsActivity::class.java; "sites" -> ProjectsActivity::class.java
-                "sql" -> SqlEditorActivity::class.java; "passwords" -> PasswordsActivity::class.java; "design" -> DesignActivity::class.java
+                "sql" -> SqlEditorActivity::class.java; "passwords" -> PasswordsActivity::class.java; "design" -> DesignActivity::class.java; "apps" -> AppsActivity::class.java
                 else -> return@runOnUiThread
             }
             startActivity(Intent(this@PlaygroundActivity, c))

@@ -35,6 +35,7 @@ object Dial {
         "notes" to Triple("Notes", "", NotesActivity::class.java),
         "feeds" to Triple("Feeds", "", FeedsActivity::class.java),
         "git" to Triple("Git", "", GitActivity::class.java),
+        "apps" to Triple("App installer", "", AppsActivity::class.java),
         "bookmarks" to Triple("Bookmarks", "", BookmarksActivity::class.java),
         "history" to Triple("History", "", HistoryActivity::class.java),
         "passwords" to Triple("Passwords", "", PasswordsActivity::class.java),

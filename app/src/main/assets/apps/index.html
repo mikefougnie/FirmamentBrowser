@@ -1,0 +1,142 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>App installer</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<script src="../shared/theme.js"></script>
+<style>
+  @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
+  .fa { font-family: FA; font-style: normal; font-weight: 900; }
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; margin: 0; }
+  body > .bar { min-height: 52px; gap: 8px; }
+  .title { flex: 1; min-width: 0; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .title .fa { color: var(--accent); }
+  main { flex: 1; overflow-y: auto; padding: 10px 10px 60px; }
+  .search { display: flex; align-items: center; gap: 8px; background: var(--input); border: 1px solid var(--border); border-radius: 10px; padding: 0 10px; margin-bottom: 6px; }
+  .search input { flex: 1; background: transparent; border: 0; color: var(--text); font: inherit; padding: 10px 0; outline: none; }
+  .search .fa { color: var(--muted); }
+  h3 { display: flex; align-items: center; gap: 8px; margin: 16px 2px 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  h3::after { content: ''; flex: 1; height: 1px; background: repeating-linear-gradient(to right, var(--border) 0 3px, transparent 3px 6px); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+  .app { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; gap: 12px; align-items: flex-start; }
+  .logo { flex: none; width: 46px; height: 46px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #fff; font: 700 20px system-ui, sans-serif; }
+  .app .body { flex: 1; min-width: 0; }
+  .app b { font-size: 15px; }
+  .app .d { color: var(--muted); font-size: 12.5px; margin: 3px 0 8px; line-height: 1.4; }
+  .tag { display: inline-block; font-size: 10.5px; padding: 1px 7px; border-radius: 9px; background: var(--panel2); color: var(--muted); margin-left: 6px; vertical-align: 2px; }
+  .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .mine { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .mine span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 16px; width: min(92vw, 460px); box-sizing: border-box; }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  dialog input { width: 100%; box-sizing: border-box; background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 9px; font: inherit; }
+  label.f { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  .bar2 { height: 6px; border-radius: 3px; background: var(--panel2); overflow: hidden; margin: 14px 0 6px; }
+  .bar2 i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  .bar2.busy i { width: 35% !important; animation: slide 1.1s infinite linear; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+  .creds { background: var(--input); border-radius: 8px; padding: 8px 10px; font: 12.5px ui-monospace, monospace; margin: 8px 0; }
+  .creds div { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
+  .creds span { color: var(--muted); width: 6.5em; flex: none; font-family: system-ui, sans-serif; }
+  .creds code { flex: 1; overflow-wrap: anywhere; }
+  .creds button { padding: 2px 7px; font-size: 11px; }
+  .row { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 14px; }
+  .muted { color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button class="fa" onclick="Fm.close()" aria-label="Close">&#xf060;</button>
+  <div class="title"><span class="fa">&#xf1b3;</span><span>App installer</span></div>
+  <button onclick="Fm.help('apps')" title="Help">?</button>
+</div>
+<main>
+  <div class="search"><span class="fa">&#xf002;</span><input id="q" type="search" placeholder="Search apps"></div>
+  <div class="muted" style="margin:0 2px">Install a platform into your local server with one tap: the newest official release, its own database, ready to set up. Runs entirely on this phone.</div>
+  <div id="mineBox"></div>
+  <div id="list"></div>
+</main>
+<dialog id="dlg"></dialog>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const COLORS = { wordpress: '#21759b', drupal: '#0678be', joomla: '#f44321', textpattern: '#ffda44', backdrop: '#5eba7d', processwire: '#ef145f', grav: '#221e1f',
+  bludit: '#2b78c2', phpbb: '#105289', mybb: '#007fd0', opencart: '#23a1d1', matomo: '#3152a0', nextcloud: '#0082c9' };
+const apps = JSON.parse(Fm.catalog());
+let cbs = {}, seq = 0;
+function call(fn, ...a) { return new Promise((ok, bad) => { const id = 'c' + (++seq); cbs[id] = [ok, bad]; Fm[fn](...a, id); }); }
+window.fmDone = (id, r) => { const c = cbs[id]; delete cbs[id]; if (c) r.ok ? c[0](r.value) : c[1](r.error); };
+window.appProgress = (stage, pct) => { const s = $('#stage'), b = $('#prog'); if (!s) return; s.textContent = stage; b.classList.toggle('busy', pct < 0); if (pct >= 0) b.firstChild.style.width = pct + '%'; };
+
+function render() {
+  const q = $('#q').value.trim().toLowerCase();
+  const mine = JSON.parse(Fm.installed());
+  const mb = $('#mineBox'); mb.innerHTML = '';
+  if (mine.length && !q) {
+    mb.insertAdjacentHTML('beforeend', '<h3>Installed</h3>');
+    mine.forEach(m => {
+      const a = apps.find(x => x.id === m.app) || { name: m.app };
+      const d = document.createElement('div'); d.className = 'mine';
+      d.innerHTML = `<div class="logo" style="width:30px;height:30px;font-size:14px;border-radius:8px;background:${COLORS[m.app] || 'var(--accent)'}">${esc(a.name[0])}</div><span><b>${esc(m.site)}</b> · ${esc(a.name)}</span>`;
+      const open = document.createElement('button'); open.textContent = 'Open'; open.onclick = () => Fm.openSite(m.site, 'http://127.0.0.1:8080/');
+      const files = document.createElement('button'); files.className = 'fa'; files.innerHTML = '&#xf07b;'; files.title = 'Files'; files.onclick = () => Fm.showFiles(m.site);
+      d.append(open, files); mb.appendChild(d);
+    });
+  }
+  const list = $('#list'); list.innerHTML = '';
+  const shown = apps.filter(a => !q || (a.name + ' ' + a.category + ' ' + a.description).toLowerCase().includes(q));
+  [...new Set(shown.map(a => a.category))].forEach(cat => {
+    list.insertAdjacentHTML('beforeend', '<h3>' + esc(cat) + '</h3>');
+    const g = document.createElement('div'); g.className = 'grid';
+    shown.filter(a => a.category === cat).forEach(a => {
+      const d = document.createElement('div'); d.className = 'app';
+      d.innerHTML = `<div class="logo" style="background:${COLORS[a.id]};${a.id === 'textpattern' ? 'color:#222' : ''}">${esc(a.name[0])}</div>
+        <div class="body"><b>${esc(a.name)}</b>${a.db ? '' : '<span class="tag">no database</span>'}<div class="d">${esc(a.description)}</div><button class="primary">Install</button></div>`;
+      d.querySelector('button').onclick = () => ask(a);
+      g.appendChild(d);
+    });
+    list.appendChild(g);
+  });
+  if (!shown.length) list.innerHTML = '<div class="muted" style="padding:30px;text-align:center">No apps match.</div>';
+}
+
+function ask(a) {
+  const d = $('#dlg');
+  d.innerHTML = `<h3 style="margin:0 0 4px">Install ${esc(a.name)}</h3><div class="muted">${esc(a.description)}</div>
+    <label class="f">Site name (its folder in /www)</label><input id="site" value="${esc(a.site)}" autocapitalize="off">
+    ${a.db ? '<div class="muted" style="margin-top:8px">A MySQL database and user are created for it, with a strong password.</div>' : ''}
+    ${a.note ? '<div class="muted" style="margin-top:6px">' + esc(a.note) + '</div>' : ''}
+    <div class="row"><button onclick="dlg.close()">Cancel</button><button class="primary" id="go">Install</button></div>`;
+  d.querySelector('#go').onclick = () => run(a, d.querySelector('#site').value.trim());
+  d.showModal();
+}
+
+async function run(a, site) {
+  const d = $('#dlg');
+  d.innerHTML = `<h3 style="margin:0 0 4px">Installing ${esc(a.name)}</h3><div class="bar2" id="prog"><i></i></div><div class="muted" id="stage">Starting…</div>`;
+  try {
+    const r = await call('install', a.id, site);
+    const db = r.db;
+    const row = (k, v) => `<div><span>${k}</span><code>${esc(v)}</code><button data-c="${esc(v)}">Copy</button></div>`;
+    d.innerHTML = `<h3 style="margin:0 0 4px">${esc(a.name)} is in /www/${esc(r.site)}</h3>
+      <div class="muted">${r.prefilled ? 'Its database settings are already filled in. ' : ''}Next, ${esc(a.name)}'s own setup opens in a tab${db && !r.prefilled ? ': enter these database details there' : ''}.</div>
+      ${db ? `<div class="creds">${row('Database', db.name)}${row('User', db.user)}${row('Password', db.pass)}${row('Host', db.host)}${row('Port', db.port)}${row('Host:port', db.hostPort)}</div>
+      <div class="muted">If the installer has no Port box, use Host:port as the host. These details are also in the site's settings in Server files.</div>` : ''}
+      ${r.note ? '<div class="muted" style="margin-top:6px">' + esc(r.note) + '</div>' : ''}
+      <div class="row"><button onclick="dlg.close();render()">Later</button><button class="primary" id="open">Open the setup</button></div>`;
+    d.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { Fm.copyText(b.dataset.c, b.parentNode.firstChild.textContent === 'Password'); Fm.toastMsg('Copied'); });
+    d.querySelector('#open').onclick = () => Fm.openSite(r.site, r.url);
+  } catch (e) {
+    d.innerHTML = `<h3 style="margin:0 0 6px">Couldn't install ${esc(a.name)}</h3><div class="muted" style="color:var(--negative)">${esc(e)}</div><div class="row"><button onclick="dlg.close()">Close</button></div>`;
+  }
+}
+const dlg = $('#dlg');
+$('#q').oninput = render;
+window.onAppBack = () => { if (dlg.open && !$('#prog')) { dlg.close(); return 'stay'; } return dlg.open ? 'stay' : 'close'; };
+render();
+</script>
+</body>
+</html>

@@ -1731,7 +1731,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             "Display" -> linkedMapOf("Engine" to listOf("Rendering engine", "Browser identity"),
                 "Screen" to listOf("Fake screen", "View mode", "Frame", "Precise mode"), "Page" to listOf("Text size", "Force dark pages")) to null
             "Build Website" -> linkedMapOf("Build" to listOf("Full Stack Sandbox", "Site Builder", "Design tools"), "Blank pages" to listOf("Blank page · code editor", "Scratchpad")) to null
-            "Local Server" -> linkedMapOf("Sites" to listOf("Sites", "New site from template"), "Server" to listOf("Server", "Server logs")) to "Server"
+            "Local Server" -> linkedMapOf("Sites" to listOf("Sites", "App installer", "New site from template"), "Server" to listOf("Server", "Server logs")) to "Server"
             "Network Tools" -> linkedMapOf("This network" to listOf("Identify network", "Speed test"),
                 "Reach a host" to listOf("Ping", "Traceroute", "DNS lookup", "Port check"),
                 "HTTP" to listOf("HTTP timing", "HTTP client"), "Watch" to listOf("Traffic capture")) to null
@@ -1905,6 +1905,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             )),
             MenuCategory("\uf233", "Local Server", listOf(
                 MenuEntry("Sites", icon = "\uf07c", hint = "/www") { start(ProjectsActivity::class.java) },
+                MenuEntry("App installer", icon = "\uf1b3", hint = "WordPress · Drupal · Joomla · Textpattern…") { start(AppsActivity::class.java) },
                 MenuEntry("New site from template", icon = "\uf5fd", choices = {
                     DevServer.TEMPLATES.map { (id, label) -> MenuChoice(label, icon = if (id == "forum") "\uf086" else "\uf044") { newFromTemplate(id) } }
                 }),
