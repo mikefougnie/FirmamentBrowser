@@ -262,7 +262,7 @@ object FileShare {
         emit(JSONObject().put("type", "ask").put("id", askId).put("from", from.alias).put("model", info.optString("deviceModel"))
             .put("text", if (isText) only!!.optString("preview") else JSONObject.NULL)
             .put("files", org.json.JSONArray(files.values.map { JSONObject().put("name", it.optString("fileName")).put("size", it.optLong("size")) })))
-        MainActivity.instance?.let { m -> m.runOnUiThread { m.notice("${from.alias} wants to send you ${if (isText) "a message" else "${files.size} file" + (if (files.size == 1) "" else "s")}. Open Messaging › Share nearby.", true) } }
+        MainActivity.instance?.let { m -> m.runOnUiThread { m.notice("${from.alias} wants to send you ${if (isText) "a message" else "${files.size} file" + (if (files.size == 1) "" else "s")}. Open F › Share nearby.", true) } }
         val answered = latch.await(90, TimeUnit.SECONDS); asks.remove(askId)
         if (!answered || !ans[0]) return 403 to "{}"
         if (isText) { saveText(from.alias, only!!.optString("preview")); return 204 to "" }

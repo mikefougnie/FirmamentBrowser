@@ -63,7 +63,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0") // Claude connector relay WebSocket
     implementation("commons-net:commons-net:3.11.1")      // FTP / FTPS deploy
     implementation("com.github.mwiede:jsch:0.2.20")        // SFTP deploy
-    implementation("org.bouncycastle:bcpkix-jdk18on:1.80")  // Share nearby: this phone's own HTTPS certificate
+    implementation("org.bouncycastle:bcpkix-jdk15to18:1.72")  // Share nearby: this phone's own HTTPS certificate (same BouncyCastle as JGit's)
     implementation("com.sun.mail:android-mail:1.6.7")       // Email: IMAP, SMTP and MIME
     implementation("com.sun.mail:android-activation:1.6.7")
     implementation("com.android.billingclient:billing:9.1.0") // Google Play Billing: Premium subscriptions

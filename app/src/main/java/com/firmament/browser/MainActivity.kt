@@ -1999,7 +1999,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val dev = devGroups.values.flatten()
         val devCats = devGroups.flatMap { (g, names) -> names.mapNotNull { n -> all.firstOrNull { it.title == n } }.map { c ->
             (if (c.title == "Toolbox") MenuCategory("\uf7d9", c.title, c.entries) else c).inGroup(g) } }
-        val top = mapOf("Browse" to "Browse", "Bookmarks" to "Browse", "Personas" to "Browse", "Passwords" to "Browse", "Messaging" to "Messaging", "Extensions" to "App",
+        val top = mapOf("Browse" to "Browse", "Bookmarks" to "Browse", "Personas" to "Browse", "Passwords" to "Browse", "Email" to "Messaging", "Share nearby" to "Messaging", "Extensions" to "App",
                         "Developer" to "Develop", "AI Assistant" to "Develop", "Settings & Help" to "App")
         val out = mutableListOf<MenuCategory>()
         all.forEach { c ->
@@ -2168,10 +2168,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                     getSharedPreferences("prefs", MODE_PRIVATE).edit().putBoolean("offerPasswords", Passwords.offerToSave).apply()
                 },
             )),
-            MenuCategory("\uf086", "Messaging", listOf(
-                MenuEntry("Email", icon = "\uf0e0", hint = "your accounts and Local mail") { start(MailActivity::class.java) },
-                MenuEntry("Share nearby", icon = "\uf1e0", hint = "files and messages over Wi-Fi, no server") { start(ShareActivity::class.java) },
-            )),
+            MenuCategory("\uf0e0", "Email", emptyList(), action = { start(MailActivity::class.java) }),
+            MenuCategory("\uf1e0", "Share nearby", emptyList(), action = { start(ShareActivity::class.java) }),
             MenuCategory("\uf390", "Display", listOf(
                 MenuEntry("Rendering engine", icon = "\uf085", value = { if (t?.engine == Engine.GECKO) "Gecko" else "Blink" }, choices = {
                     listOf(
