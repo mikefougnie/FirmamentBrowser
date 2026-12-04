@@ -127,6 +127,10 @@ abstract class WebToolActivity : AppCompatActivity() {
         web.setBackgroundColor(Breeze.pal(this).window)
         Breeze.systemBars(this)
         root.addView(web, android.widget.FrameLayout.LayoutParams(-1, -1))
+        // Developer keyboard (Toolbox): Esc, Tab, Ctrl, Alt, F-keys… along the bottom.
+        devKeys = DevKeys(this) { currentFocus ?: web }
+        root.addView(devKeys.view, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM))
+        applyDevKeys()
         setContentView(root)
         applySystemInsets(root)
         web.loadUrl("https://appassets.androidplatform.net/assets/$page" + (intent.getStringExtra("topic")?.let { "#$it" } ?: ""))
@@ -147,7 +151,16 @@ abstract class WebToolActivity : AppCompatActivity() {
 
     /** Shared bridge; subclasses add their own methods by overriding bridge(). */
     protected open fun bridge(): Any = BaseBridge()
-    override fun onResume() { super.onResume(); Extensions.top = this }
+    override fun onResume() { super.onResume(); Extensions.top = this; if (::devKeys.isInitialized) applyDevKeys() }
+    private lateinit var devKeys: DevKeys
+    private fun applyDevKeys() {
+        val on = DevKeys.enabled(this)
+        devKeys.view.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
+        devKeys.view.post {
+            (web.layoutParams as android.view.ViewGroup.MarginLayoutParams).bottomMargin = if (on) devKeys.view.height else 0
+            web.requestLayout()
+        }
+    }
 
     open inner class BaseBridge {
         @JavascriptInterface fun scratchGet(): String = TextStore.scratchpad

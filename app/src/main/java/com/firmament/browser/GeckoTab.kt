@@ -43,11 +43,14 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
                 m.askAndroid(arrayOf(*p)) { ok -> if (ok) callback.grant() else callback.reject() }
             }
             override fun onContentPermissionRequest(session: GeckoSession, perm: GeckoSession.PermissionDelegate.ContentPermission): GeckoResult<Int>? {
-                if (perm.permission != GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION)
-                    return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_PROMPT)
+                val kind = when (perm.permission) {
+                    GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION -> SitePerms.LOCATION
+                    GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> if (isPrivate) return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY) else SitePerms.NOTIFY
+                    else -> return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_PROMPT)
+                }
                 val host = android.net.Uri.parse(perm.uri).host ?: return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
                 val r = GeckoResult<Int>()
-                SitePerms.decide(activity, host, listOf(SitePerms.LOCATION)) { ok ->
+                SitePerms.decide(activity, host, listOf(kind)) { ok ->
                     r.complete(if (ok) GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW else GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
                 }
                 return r
@@ -238,6 +241,7 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         fun runtime(ctx: Context): GeckoRuntime = rt ?: GeckoRuntime.create(ctx.applicationContext).also { r ->
             rt = r
             applyBlocking(ctx)
+            r.webNotificationDelegate = Notifier.geckoDelegate(ctx.applicationContext)
             r.webExtensionController.ensureBuiltIn("resource://android/assets/gecko-ext/", "gecko-ext@firmament")
                 .accept { ext -> if (ext != null) { extension = ext; waiting.forEach { it(ext) }; waiting.clear() } }
         }

@@ -20,13 +20,19 @@ class ExtensionsActivity : WebToolActivity() {
         finish()
     }
 
+    private fun openStore(firefox: Boolean) = runOnUiThread {
+        val m = MainActivity.instance ?: return@runOnUiThread notice("Open the browser first")
+        m.runOnUiThread { m.openStore(firefox) }
+        finish()
+    }
+
     inner class ExtBridge : BaseBridge() {
         // ---- Firefox add-ons (Gecko tabs) ----
         @JavascriptInterface fun geckoList(cb: String) = runOnUiThread { Extensions.geckoList(this@ExtensionsActivity) { reply(cb, true, it) } }
         @JavascriptInterface fun geckoEnable(id: String, on: Boolean, cb: String) = runOnUiThread { Extensions.geckoEnable(this@ExtensionsActivity, id, on) { reply(cb, true, it) } }
         @JavascriptInterface fun geckoRemove(id: String, cb: String) = runOnUiThread { Extensions.geckoUninstall(this@ExtensionsActivity, id) { reply(cb, true, it) } }
         @JavascriptInterface fun geckoOptions(url: String) = openTab(url, Engine.GECKO)
-        @JavascriptInterface fun getAddons() = openTab("https://addons.mozilla.org/android/", Engine.GECKO)
+        @JavascriptInterface fun getAddons() = openStore(true)
         @JavascriptInterface fun geckoInstallUrl(url: String, cb: String) = runOnUiThread {
             Extensions.geckoInstall(this@ExtensionsActivity, url.trim(), WebExtensionController.INSTALLATION_METHOD_MANAGER) { reply(cb, true, it) }
         }
@@ -48,7 +54,7 @@ class ExtensionsActivity : WebToolActivity() {
         @JavascriptInterface fun blinkEnable(id: String, on: Boolean) = Extensions.setEnabled(this@ExtensionsActivity, id, on)
         @JavascriptInterface fun blinkRemove(id: String) = Extensions.remove(this@ExtensionsActivity, id)
         @JavascriptInterface fun getUserscripts() = openTab("https://greasyfork.org/", Engine.BLINK)
-        @JavascriptInterface fun getChrome() = openTab("https://chromewebstore.google.com/", Engine.BLINK)
+        @JavascriptInterface fun getChrome() = openStore(false)
         /** A userscript URL, a Chrome Web Store / Opera add-ons link or ID, or a direct .crx/.zip URL. */
         @JavascriptInterface fun blinkInstallUrl(input: String, cb: String) = async(cb) {
             val s = input.trim()

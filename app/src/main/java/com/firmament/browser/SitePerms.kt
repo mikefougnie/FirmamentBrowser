@@ -9,12 +9,13 @@ import org.json.JSONObject
  * Sites ask through the engines; the answer can be remembered per site.
  */
 object SitePerms {
-    const val LOCATION = "location"; const val CAMERA = "camera"; const val MIC = "microphone"
-    val KINDS = listOf(LOCATION, CAMERA, MIC)
-    val LABELS = mapOf(LOCATION to "Location", CAMERA to "Camera", MIC to "Microphone")
-    val ICONS = mapOf(LOCATION to "", CAMERA to "", MIC to "")
+    const val LOCATION = "location"; const val CAMERA = "camera"; const val MIC = "microphone"; const val NOTIFY = "notifications"
+    val KINDS = listOf(NOTIFY, LOCATION, CAMERA, MIC)
+    val LABELS = mapOf(NOTIFY to "Notifications", LOCATION to "Location", CAMERA to "Camera", MIC to "Microphone")
+    val ICONS = mapOf(NOTIFY to "\uf0f3", LOCATION to "", CAMERA to "", MIC to "")
     val ANDROID = mapOf(LOCATION to arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION),
-        CAMERA to arrayOf(android.Manifest.permission.CAMERA), MIC to arrayOf(android.Manifest.permission.RECORD_AUDIO))
+        CAMERA to arrayOf(android.Manifest.permission.CAMERA), MIC to arrayOf(android.Manifest.permission.RECORD_AUDIO),
+        NOTIFY to if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(android.Manifest.permission.POST_NOTIFICATIONS) else emptyArray())
 
     private fun prefs(c: Context) = c.getSharedPreferences("siteperms", Context.MODE_PRIVATE)
     private fun bare(h: String) = h.lowercase().removePrefix("www.")
@@ -55,10 +56,11 @@ object SitePerms {
                 states.all { it == "allow" } -> android(true)
                 else -> {
                     val what = kinds.joinToString(" and ") { LABELS[it]!!.lowercase() }
+                    val msg = if (kinds == listOf(NOTIFY)) "This site wants to send you notifications." else "This site wants to use your $what."
                     val remember = android.widget.CheckBox(a).apply { text = "Remember for this site"; isChecked = true }
                     val box = android.widget.FrameLayout(a).apply { setPadding((20 * a.resources.displayMetrics.density).toInt(), 0, 0, 0); addView(remember) }
                     var answered = false
-                    android.app.AlertDialog.Builder(a).setTitle(bare(host)).setMessage("This site wants to use your $what.").setView(box)
+                    android.app.AlertDialog.Builder(a).setTitle(bare(host)).setMessage(msg).setView(box)
                         .setPositiveButton("Allow") { _, _ -> answered = true; if (remember.isChecked) kinds.forEach { set(a, host, it, "allow") }; android(true) }
                         .setNegativeButton("Block") { _, _ -> answered = true; if (remember.isChecked) kinds.forEach { set(a, host, it, "block") }; done(false) }
                         .setOnDismissListener { if (!answered) done(false) }

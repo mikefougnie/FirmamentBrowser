@@ -88,6 +88,10 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
 
         web.addJavascriptInterface(PickerBridge(), "FirmamentPicker")
         web.addJavascriptInterface(Dial.Bridge(this), "FmDial")   // answers only while this tab shows the Speed Dial
+        // Web notifications (WebView has none): the page's Notification comes from shared/notify.js.
+        web.addJavascriptInterface(NotifyBridge(), "FmNotify")
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
+            runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/notify.js"), setOf("https://*", "http://*")) }
         setupPasswords()
         // Spell check in page text boxes (WebView leaves it off unless a page asks for it).
         if (activity.getSharedPreferences("prefs", android.content.Context.MODE_PRIVATE).getBoolean("spellcheck", true) &&
@@ -379,6 +383,30 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         val b = Bitmap.createBitmap(web.width, web.height, Bitmap.Config.ARGB_8888)
         // WebView draws in page coordinates; the parent normally shifts by the scroll position.
         Canvas(b).apply { translate(-web.scrollX.toFloat(), -web.scrollY.toFloat()) }.let { web.draw(it) }; cb(b)
+    }
+
+    /** Notifications for this tab's page (main frame's site; private tabs never notify). */
+    inner class NotifyBridge {
+        private fun host() = runCatching { android.net.Uri.parse(url).host }.getOrNull()
+        @android.webkit.JavascriptInterface fun permission(): String {
+            val h = host() ?: return "denied"
+            if (isPrivate) return "denied"
+            return when (SitePerms.get(activity, h, SitePerms.NOTIFY)) { "allow" -> "granted"; "block" -> "denied"; else -> "default" }
+        }
+        @android.webkit.JavascriptInterface fun request(id: String) {
+            val h = host()
+            if (h == null || isPrivate) return answer(id, "denied")
+            SitePerms.decide(activity, h, listOf(SitePerms.NOTIFY)) { ok ->
+                if (!ok && SitePerms.get(activity, h, SitePerms.NOTIFY) == "ask") answer(id, "default") else answer(id, if (ok) "granted" else "denied")
+            }
+        }
+        private fun answer(id: String, p: String) = activity.runOnUiThread { web.evaluateJavascript("window.__fmNotifyPerm&&__fmNotifyPerm(${org.json.JSONObject.quote(id)},'$p')", null) }
+        @android.webkit.JavascriptInterface fun show(pageId: String, title: String, body: String, tag: String): Int {
+            val h = host() ?: return 0
+            if (permission() != "granted") return 0
+            return Notifier.show(activity, id, pageId, h, title, body, tag)
+        }
+        @android.webkit.JavascriptInterface fun close(nid: Int) = Notifier.close(activity, nid)
     }
 
     /** Delete this site's cookies and storage (in this tab's login session). */

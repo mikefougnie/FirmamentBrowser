@@ -181,7 +181,7 @@ object DropdownMenu {
                 addView(android.widget.FrameLayout(a).apply { addView(TextView(a).apply {
                     text = q.glyph; typeface = Fa.font(a); textSize = 18f; gravity = Gravity.CENTER
                     setTextColor(if (q.highlight) pal.accentText else pal.text); contentDescription = q.label
-                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (q.highlight) pal.accent else pal.alt); setStroke(dp(1), pal.border) }
+                    background = GradientDrawable().apply { cornerRadius = dp(13).toFloat(); setColor(if (q.highlight) pal.accent else pal.alt); setStroke(dp(1), pal.border) }   // app-icon shape
                     alpha = if (q.enabled) 1f else 0.35f; isEnabled = q.enabled
                     setOnClickListener { popup.dismiss(); q.action() }
                     setOnLongClickListener { android.widget.Toast.makeText(a, q.label, android.widget.Toast.LENGTH_SHORT).show(); true }

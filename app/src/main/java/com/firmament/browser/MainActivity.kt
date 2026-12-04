@@ -111,6 +111,16 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // A website notification was tapped: go to its tab and tell the page.
+        if (intent.action == Notifier.ACTION_CLICK) {
+            val nid = intent.getIntExtra("nid", 0)
+            Notifier.gecko.remove(nid)?.let { runCatching { it.click() } }
+            Notifier.sent.remove(nid)?.let { (tabId, pageId) ->
+                val i = tabs.indexOfFirst { it.id == tabId }
+                if (i >= 0) { switchTo(i); if (pageId.isNotEmpty()) tabs[i].evaluate("window.__fmNotifyClick&&__fmNotifyClick(${JSONObject.quote(pageId)})") {} }
+            }
+            return
+        }
         intent.dataString?.let { newTab(it, newSession = false) }
     }
 
@@ -273,6 +283,12 @@ class MainActivity : AppCompatActivity(), TabHost {
         findBar.addView(smallButton("▼") { tab()?.findNext(true) })
         findBar.addView(smallButton("✕") { hideFind() })
         root.addView(findBar, LinearLayout.LayoutParams(MATCH_PARENT, dp(44)))
+        // "Install in Firmament" bar for extension store pages.
+        storeBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE
+            setBackgroundColor(p.alt); setPadding(dp(12), dp(6), dp(6), dp(6))
+        }
+        root.addView(storeBar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         attachTabSwipe(urlBar)
         paneA = MonitorFrame(this).apply { setBackgroundColor(p.view) }
@@ -294,6 +310,10 @@ class MainActivity : AppCompatActivity(), TabHost {
             addView(splitBox)
         }
         root.addView(refresher, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        // Developer keyboard (Toolbox › Developer keyboard): keys phones don't have.
+        devKeys = DevKeys(this) { currentFocus ?: tab()?.view }
+        devKeys.view.visibility = if (DevKeys.enabled(this)) View.VISIBLE else View.GONE
+        root.addView(devKeys.view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // Status-bar strip in the tab bar's colour (tabs + status bar read as one band; the open
         // tab and the address bar as another). The rest stays the page/toolbar colour.
         val bg = android.graphics.drawable.LayerDrawable(arrayOf(
@@ -347,6 +367,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         "home" to ToolItem("\uf015", "Home") { go(home) },
         "newtab" to ToolItem("\uf067", "New tab") { newTab(home, newSession = false) },
         "tabs" to ToolItem("\uf009", "Tab overview") { showOverview() },
+        "keys" to ToolItem("\uf11c", "Developer keyboard") { toggleDevKeys() },
         "split" to ToolItem("\uf0db", "Split screen") { if (splitOther != null) exitSplit() else tabs.lastOrNull { it !== tab() }?.let { startSplit(it) } ?: notice("Open another tab first") },
         "loggedout" to ToolItem("\uf21b", "New logged-out tab") { newTab(home, newSession = true) },
         "sandbox" to ToolItem("\uf0e8", "Full Stack Sandbox") { openPlayground(null) },
@@ -710,6 +731,86 @@ class MainActivity : AppCompatActivity(), TabHost {
             DesignActivity.pendingShotUrl = t.url
             start(DesignActivity::class.java, "measure")
         }
+    }
+
+    // ---------------- Extension stores ----------------
+    private val AMO = Regex("^https://addons\\.mozilla\\.org/(?:[^/]+/)?(?:firefox|android)/addon/([^/?#]+)")
+    private val CWS = Regex("^https://(?:chromewebstore\\.google\\.com/detail/(?:[^/]+/)?|chrome\\.google\\.com/webstore/detail/(?:[^/]+/)?)([a-p]{32})")
+    private fun isAmo(u: String) = u.startsWith("https://addons.mozilla.org/")
+    private fun isCws(u: String) = u.startsWith("https://chromewebstore.google.com") || u.startsWith("https://chrome.google.com/webstore")
+
+    /**
+     * Store pages get the engine and desktop identity their store expects (Firefox add-ons → Gecko
+     * as desktop Firefox; Chrome Web Store → Blink as desktop Chrome), and an install bar on an
+     * extension's page.
+     */
+    private fun storeCheck(t: BrowserTab) {
+        val u = t.url
+        if (!::storeBar.isInitialized) return
+        // Route to the right engine / identity once per page.
+        if ((isAmo(u) || isCws(u)) && storeRouted[t.id] != u) {
+            storeRouted[t.id] = u
+            val want = if (isAmo(u)) Personality.FIREFOX else Personality.CHROME
+            if (t.engine != want.engine) { switchEngine(want); notice(if (isAmo(u)) "Firefox add-ons open in the Gecko engine as desktop Firefox" else "The Chrome Web Store opens in the Blink engine as desktop Chrome"); return }
+            if (!t.personality.isDesktop || (isAmo(u) && t.personality != Personality.FIREFOX)) { t.personality = want; t.applySettings(); t.reload(false); return }
+        }
+        val amo = AMO.find(u)?.groupValues?.get(1)
+        val cws = CWS.find(u)?.groupValues?.get(1)
+        if (amo == null && cws == null) { storeBar.visibility = View.GONE; storeBarUrl = ""; return }
+        val key = amo ?: cws!!
+        if (storeBarUrl == key) return
+        storeBarUrl = key
+        storeBar.removeAllViews()
+        val label = TextView(this).apply { textSize = 13.5f; setTextColor(pal.text); text = if (amo != null) "Firefox add-on" else "Chrome extension" }
+        storeBar.addView(TextView(this).apply { text = "\uf12e"; typeface = Fa.font(this@MainActivity); textSize = 18f; setTextColor(pal.accent); setPadding(0, 0, dp(10), 0) })
+        storeBar.addView(label, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        storeBar.addView(TextView(this).apply {
+            text = "Install in Firmament"; textSize = 13.5f; setTextColor(pal.accentText); typeface = android.graphics.Typeface.DEFAULT_BOLD
+            background = GradientDrawable().apply { setColor(pal.accent); cornerRadius = dp(6).toFloat() }; setPadding(dp(12), dp(8), dp(12), dp(8))
+            setOnClickListener { if (amo != null) installAmo(amo) else installCws(cws!!) }
+        })
+        storeBar.addView(smallButton("✕") { storeBar.visibility = View.GONE })
+        storeBar.visibility = View.VISIBLE
+        // The add-on's name, for the bar.
+        if (amo != null) kotlin.concurrent.thread {
+            runCatching { JSONObject(Extensions.fetchText("https://addons.mozilla.org/api/v5/addons/addon/$amo/")) }.getOrNull()?.let { j ->
+                val n = j.optJSONObject("name")?.let { o -> o.optString("en-US").ifBlank { o.keys().asSequence().firstOrNull()?.let { k -> o.optString(k) } } } ?: amo
+                runOnUiThread { if (storeBarUrl == amo) label.text = "Firefox add-on: $n" }
+            }
+        } else (tab()?.title?.substringBefore(" - Chrome Web Store")?.takeIf { it.isNotBlank() && !it.startsWith("http") })?.let { label.text = "Chrome extension: $it" }
+    }
+
+    private fun installAmo(slug: String) {
+        notice("Getting the add-on…")
+        kotlin.concurrent.thread {
+            val file = runCatching { JSONObject(Extensions.fetchText("https://addons.mozilla.org/api/v5/addons/addon/$slug/")).getJSONObject("current_version").getJSONObject("file").getString("url") }.getOrNull()
+            runOnUiThread {
+                if (file == null) return@runOnUiThread notice("Couldn't find that add-on's file")
+                Extensions.geckoInstall(this, file, org.mozilla.geckoview.WebExtensionController.INSTALLATION_METHOD_MANAGER) { m -> runOnUiThread { notice(m, true) } }
+            }
+        }
+    }
+
+    private fun installCws(id: String) {
+        notice("Getting the extension…")
+        kotlin.concurrent.thread {
+            val r = runCatching {
+                val bytes = Extensions.fetchBytes(Extensions.chromeStoreCrxUrl(id, BlinkTab.chromeMajor(this)))
+                Extensions.installChrome(this, bytes, "https://chromewebstore.google.com/detail/$id")
+            }
+            runOnUiThread {
+                r.onSuccess { j -> notice("Installed ${j.optString("name", "the extension")}. It runs in Blink tabs; manage it in F › App › Extensions.", true) }
+                 .onFailure { e -> notice("Couldn't install it: " + (e.message ?: e.toString()), true) }
+            }
+        }
+    }
+
+    /** Open an extension store with the right engine and identity. */
+    fun openStore(firefox: Boolean) {
+        val t = newTab(if (firefox) "about:blank" else "about:blank", false, if (firefox) Engine.GECKO else Engine.BLINK)
+        t.personality = if (firefox) Personality.FIREFOX else Personality.CHROME
+        t.applySettings()
+        t.load(if (firefox) "https://addons.mozilla.org/firefox/extensions/" else "https://chromewebstore.google.com/")
     }
 
     // ---------------- Split screen ----------------
@@ -1246,6 +1347,15 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     private val visitedKey = HashMap<String, String>()
+    private lateinit var devKeys: DevKeys
+    private fun toggleDevKeys() {
+        val on = !DevKeys.enabled(this); DevKeys.setEnabled(this, on)
+        devKeys.view.visibility = if (on) View.VISIBLE else View.GONE
+        notice(if (on) "Developer keyboard on. Ctrl, Alt, Shift and Win apply to the next key; long-press one to lock it." else "Developer keyboard off")
+    }
+    private lateinit var storeBar: LinearLayout
+    private var storeBarUrl = ""
+    private val storeRouted = HashMap<String, String>()
     private val zoomHost = HashMap<String, String>()
     private lateinit var refresher: androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 
@@ -1293,6 +1403,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     override fun onTabChanged(tab: BrowserTab) {
+        if (tab === tab()) storeCheck(tab)
         // Per-site text size: applied when a tab arrives on a different site.
         val h = tab.url.takeIf { it.startsWith("http") }?.let { runCatching { Uri.parse(it).host }.getOrNull() }?.removePrefix("www.")
         if (h != null && zoomHost[tab.id] != h) {
@@ -1517,7 +1628,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 "Protection" to listOf("Block ads & trackers") + listOfNotNull(pageHost()?.let { "Allow ads on $it" }) + "Site settings",
                 "Elsewhere" to listOf("Downloads", "Open in installed browser")) to null
             "Bookmarks" -> linkedMapOf("This page" to listOf("Edit this bookmark", "Bookmark this page"), "Manage" to listOf("Manage bookmarks")) to "Your bookmarks"
-            "Extensions" -> linkedMapOf("Manage" to listOf("Manage extensions", "Get Firefox add-ons", "Get userscripts")) to "Add-on buttons"
+            "Extensions" -> linkedMapOf("Manage" to listOf("Manage extensions", "Get Firefox add-ons", "Get Chrome extensions", "Get userscripts")) to "Add-on buttons"
             "Passwords" -> linkedMapOf("This page" to listOf("Fill login on this page"), "Manage" to listOf("Saved passwords", "Password maker"),
                 "Options" to listOf("Offer to save passwords")) to null
             "Display" -> linkedMapOf("Engine" to listOf("Rendering engine", "Browser identity"),
@@ -1527,7 +1638,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             "Network Tools" -> linkedMapOf("This network" to listOf("Identify network", "Speed test"),
                 "Reach a host" to listOf("Ping", "Traceroute", "DNS lookup", "Port check"),
                 "HTTP" to listOf("HTTP timing", "HTTP client"), "Watch" to listOf("Traffic capture")) to null
-            "Toolbox" -> linkedMapOf("Scan" to listOf("Barcode & QR scanner"), "Convert" to listOf("Encode / Decode", "Crypto", "Data"), "Design" to listOf("Design")) to null
+            "Toolbox" -> linkedMapOf("Keyboard" to listOf("Developer keyboard"), "Scan" to listOf("Barcode & QR scanner"), "Convert" to listOf("Encode / Decode", "Crypto", "Data"), "Design" to listOf("Design")) to null
             "Settings & Help" -> linkedMapOf("Look" to listOf("Theme", "App icon", "Menu button icon", "Tab bar colour", "Toolbar buttons…"),
                 "Browsing" to listOf("Home page", "Search engine", "Spell check in pages"),
                 "About" to listOf("Help & guide", "About Firmament", "Buy me a coffee")) to null
@@ -1609,7 +1720,8 @@ class MainActivity : AppCompatActivity(), TabHost {
             }),
             MenuCategory("\uf12e", "Extensions", listOf(
                 MenuEntry("Manage extensions", icon = "\uf12e") { start(ExtensionsActivity::class.java) },
-                MenuEntry("Get Firefox add-ons", icon = "\uf290", hint = "Gecko tabs") { newTab("https://addons.mozilla.org/android/", false, Engine.GECKO) },
+                MenuEntry("Get Firefox add-ons", icon = "\uf290", hint = "desktop add-ons · Gecko tabs") { openStore(true) },
+                MenuEntry("Get Chrome extensions", icon = "\uf290", hint = "Chrome Web Store · Blink tabs") { openStore(false) },
                 MenuEntry("Get userscripts", icon = "\uf121", hint = "Greasy Fork · Blink tabs") { newTab("https://greasyfork.org/", false, Engine.BLINK) },
             ) + Extensions.actions.values.filter { it.second.enabled != false }.map { (ext, act) ->
                 // Each Firefox add-on's toolbar button: tap = its popup or action, as in Firefox's toolbar.
@@ -1711,6 +1823,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Clone a Git repository…", icon = "\uf0ed") { start(GitActivity::class.java, "clone") },
             )),
             MenuCategory("\uf552", "Toolbox", listOf(
+                MenuEntry("Developer keyboard", icon = "\uf11c", hint = "Ctrl · Alt · Esc · F1–F12 · arrows", toggle = { DevKeys.enabled(this) }) { toggleDevKeys() },
                 MenuEntry("Barcode & QR scanner", icon = "\uf02a") { start(ScannerActivity::class.java) },
                 MenuEntry("Encode / Decode", icon = "\uf362", choices = { listOf(MenuChoice("Base64", icon = "\uf362", action = tool("b64")), MenuChoice("URL", icon = "\uf0c1", action = tool("url")),
                     MenuChoice("HTML entities", icon = "\uf1c9", action = tool("entities")), MenuChoice("JWT decoder", icon = "\uf084", action = tool("jwt"))) }),
