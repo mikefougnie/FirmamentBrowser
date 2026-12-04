@@ -116,6 +116,150 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <activity-alias android:name=".IconBlack" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false"
+            android:icon="@mipmap/ic_launcher_black" android:roundIcon="@mipmap/ic_launcher_black" android:label="Firmament">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconLightBlack" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false"
+            android:icon="@mipmap/ic_launcher_light_black" android:roundIcon="@mipmap/ic_launcher_light_black" android:label="Firmament">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconRose" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false"
+            android:icon="@mipmap/ic_launcher_rose" android:roundIcon="@mipmap/ic_launcher_rose" android:label="Firmament">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconLightRose" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false"
+            android:icon="@mipmap/ic_launcher_light_rose" android:roundIcon="@mipmap/ic_launcher_light_rose" android:label="Firmament">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconRust" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false"
+            android:icon="@mipmap/ic_launcher_rust" android:roundIcon="@mipmap/ic_launcher_rust" android:label="Firmament">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconLightRust" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false"
+            android:icon="@mipmap/ic_launcher_light_rust" android:roundIcon="@mipmap/ic_launcher_light_rust" android:label="Firmament">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconPeach" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false"
+            android:icon="@mipmap/ic_launcher_peach" android:roundIcon="@mipmap/ic_launcher_peach" android:label="Firmament">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconLightPeach" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false"
+            android:icon="@mipmap/ic_launcher_light_peach" android:roundIcon="@mipmap/ic_launcher_light_peach" android:label="Firmament">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconMustard" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false"
+            android:icon="@mipmap/ic_launcher_mustard" android:roundIcon="@mipmap/ic_launcher_mustard" android:label="Firmament">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconLightMustard" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false"
+            android:icon="@mipmap/ic_launcher_light_mustard" android:roundIcon="@mipmap/ic_launcher_light_mustard" android:label="Firmament">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconLemon" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false"
+            android:icon="@mipmap/ic_launcher_lemon" android:roundIcon="@mipmap/ic_launcher_lemon" android:label="Firmament">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconLightLemon" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false"
+            android:icon="@mipmap/ic_launcher_light_lemon" android:roundIcon="@mipmap/ic_launcher_light_lemon" android:label="Firmament">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconForest" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false"
+            android:icon="@mipmap/ic_launcher_forest" android:roundIcon="@mipmap/ic_launcher_forest" android:label="Firmament">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconLightForest" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false"
+            android:icon="@mipmap/ic_launcher_light_forest" android:roundIcon="@mipmap/ic_launcher_light_forest" android:label="Firmament">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconMint" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false"
+            android:icon="@mipmap/ic_launcher_mint" android:roundIcon="@mipmap/ic_launcher_mint" android:label="Firmament">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconLightMint" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false"
+            android:icon="@mipmap/ic_launcher_light_mint" android:roundIcon="@mipmap/ic_launcher_light_mint" android:label="Firmament">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconLavender" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false"
+            android:icon="@mipmap/ic_launcher_lavender" android:roundIcon="@mipmap/ic_launcher_lavender" android:label="Firmament">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconLightLavender" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false"
+            android:icon="@mipmap/ic_launcher_light_lavender" android:roundIcon="@mipmap/ic_launcher_light_lavender" android:label="Firmament">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <activity-alias android:name=".IconWhite" android:targetActivity=".MainActivity"
             android:exported="true" android:enabled="false"
             android:icon="@mipmap/ic_launcher_white" android:roundIcon="@mipmap/ic_launcher_white" android:label="Firmament">

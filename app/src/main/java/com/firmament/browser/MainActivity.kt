@@ -394,8 +394,11 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     // ---------------- App icon background colour ----------------
     /** App icon = an F symbol (light: the glassy orbit F; dark: the original blue F) on a background colour. */
-    private val ICON_BGS = listOf(Triple("midnight", "Midnight", "#101418"), Triple("navy", "Navy", "#041239"), Triple("purple", "Purple", "#2B1055"),
-        Triple("crimson", "Crimson", "#7F1D1D"), Triple("gold", "Gold", "#F6C945"), Triple("sky", "Sky", "#DCEEFF"), Triple("white", "White", "#FFFFFF"))
+    private val ICON_BGS = listOf(
+        Triple("midnight", "Midnight", "#101418"), Triple("black", "Black", "#000000"), Triple("white", "White", "#FFFFFF"), Triple("gold", "Gold", "#F6C945"),
+        Triple("crimson", "Dark red", "#7F1D1D"), Triple("rose", "Light red", "#F28B82"), Triple("rust", "Dark orange", "#8A3B0C"), Triple("peach", "Light orange", "#FFC48A"),
+        Triple("mustard", "Dark yellow", "#8A6D00"), Triple("lemon", "Light yellow", "#FFF3A3"), Triple("forest", "Dark green", "#14532D"), Triple("mint", "Light green", "#B7F0C8"),
+        Triple("navy", "Dark blue", "#041239"), Triple("sky", "Light blue", "#DCEEFF"), Triple("purple", "Dark purple", "#2B1055"), Triple("lavender", "Light purple", "#D9C8FF"))
     /** Launcher keys: dark F = the colour name (as before), light F = "light_<colour>", plus the full space logo. */
     private val ICON_KEYS: List<String> get() = ICON_BGS.map { "light_${it.first}" } + ICON_BGS.map { it.first } + "rich"
     private fun aliasOf(key: String) = "$packageName.Icon" + key.split('_').joinToString("") { it.replaceFirstChar { c -> c.uppercase() } }
@@ -437,18 +440,89 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
             box.addView(logos)
             box.addView(heading("Background"))
-            val grid = android.widget.GridLayout(this).apply { columnCount = 3 }
+            val grid = android.widget.GridLayout(this).apply { columnCount = 4 }
             val s2 = if (sym == "rich") "light" else sym
             ICON_BGS.forEach { (b, label, _) ->
                 grid.addView(tile(label, img(if (s2 == "light") "light_$b" else b), sym != "rich" && bg == b) { bg = b; if (sym == "rich") sym = "light"; setAppIconColor(key()); dlg?.dismiss() },
                     android.widget.GridLayout.LayoutParams(android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f), android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)).apply { width = 0; setMargins(dp(3), dp(3), dp(3), dp(3)) })
             }
+            grid.addView(tile("Custom…", GradientDrawable().apply { shape = GradientDrawable.OVAL
+                colors = intArrayOf(0xFFE5534B.toInt(), 0xFFF1C40F.toInt(), 0xFF27AE60.toInt(), 0xFF3DAEE9.toInt(), 0xFF8E44AD.toInt(), 0xFFE5534B.toInt())
+                gradientType = GradientDrawable.SWEEP_GRADIENT }, false) { dlg?.dismiss(); customIconColor(s2) },
+                android.widget.GridLayout.LayoutParams(android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f), android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)).apply { width = 0; setMargins(dp(3), dp(3), dp(3), dp(3)) })
             box.addView(grid)
         }
         draw()
         dlg = android.app.AlertDialog.Builder(this).setTitle("App icon")
             .setView(android.widget.ScrollView(this).apply { addView(box) })
             .setPositiveButton("Use this icon") { _, _ -> setAppIconColor(key()) }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    /**
+     * Any colour: Android only lets an app's own launcher icon be one of the icons built into it,
+     * so a custom colour becomes a home-screen shortcut with that exact icon.
+     */
+    private fun customIconColor(sym: String) {
+        val fgRes = if (sym == "light") "ic_launcher_light_fg" else "ic_launcher_foreground"
+        val fg = android.graphics.BitmapFactory.decodeResource(resources, resources.getIdentifier(fgRes, "mipmap", packageName))
+        var hue = 210f; var sat = 0.7f; var light = 0.25f
+        fun color() = androidx.core.graphics.ColorUtils.HSLToColor(floatArrayOf(hue, sat, light))
+        fun iconBitmap(): android.graphics.Bitmap {
+            val n = fg.width; val b = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(b); c.drawColor(color()); c.drawBitmap(fg, null, android.graphics.Rect(0, 0, n, n), null); return b
+        }
+        val preview = android.widget.ImageView(this)
+        val hex = android.widget.EditText(this).apply { setSingleLine(); textSize = 15f; hint = "#RRGGBB" }
+        var fromHex = false
+        fun refresh() {
+            val bmp = iconBitmap()
+            preview.setImageDrawable(android.graphics.drawable.AdaptiveIconDrawable(android.graphics.drawable.ColorDrawable(color()), android.graphics.drawable.BitmapDrawable(resources, fg)))
+            if (!fromHex) hex.setText(String.format("#%06X", 0xFFFFFF and color()))
+            bmp.recycle()
+        }
+        fun slider(label: String, max: Int, start: Int, on: (Int) -> Unit) = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(this@MainActivity).apply { text = label; textSize = 13f; setTextColor(pal.muted) })
+            addView(android.widget.SeekBar(this@MainActivity).apply { this.max = max; progress = start
+                setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s: android.widget.SeekBar, v: Int, user: Boolean) { if (user) { on(v); fromHex = false; refresh() } }
+                    override fun onStartTrackingTouch(s: android.widget.SeekBar) {}
+                    override fun onStopTrackingTouch(s: android.widget.SeekBar) {}
+                }) })
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0)
+            addView(preview, LinearLayout.LayoutParams(dp(96), dp(96)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(10) })
+            addView(slider("Colour", 360, hue.toInt()) { hue = it.toFloat() })
+            addView(slider("Richness", 100, (sat * 100).toInt()) { sat = it / 100f })
+            addView(slider("Light or dark", 100, (light * 100).toInt()) { light = it / 100f })
+            addView(hex)
+        }
+        hex.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(e: android.text.Editable?) {
+                val v = e?.toString()?.trim() ?: return
+                if (!Regex("#?[0-9a-fA-F]{6}").matches(v)) return
+                val col = android.graphics.Color.parseColor(if (v.startsWith("#")) v else "#$v")
+                val hsl = FloatArray(3); androidx.core.graphics.ColorUtils.colorToHSL(col, hsl)
+                if (color() == col) return
+                hue = hsl[0]; sat = hsl[1]; light = hsl[2]; fromHex = true; refresh(); fromHex = false
+            }
+        })
+        refresh()
+        android.app.AlertDialog.Builder(this).setTitle("Custom icon colour").setView(android.widget.ScrollView(this).apply { addView(box) })
+            .setMessage("Android only lets an app's icon in the app drawer be one of the colours built into it, so a custom colour is added to your home screen as a Firmament shortcut with exactly this icon.")
+            .setPositiveButton("Add to home screen") { _, _ ->
+                val bmp = iconBitmap()
+                val sc = androidx.core.content.pm.ShortcutInfoCompat.Builder(this, "icon-" + System.currentTimeMillis())
+                    .setShortLabel("Firmament").setIcon(androidx.core.graphics.drawable.IconCompat.createWithAdaptiveBitmap(bmp))
+                    .setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN)).build()
+                val ok = androidx.core.content.pm.ShortcutManagerCompat.isRequestPinShortcutSupported(this) &&
+                    androidx.core.content.pm.ShortcutManagerCompat.requestPinShortcut(this, sc, null)
+                notice(if (ok) "Your home screen will ask to add it" else "Your home screen app doesn't accept shortcuts", true)
+            }
             .setNegativeButton("Cancel", null).show()
     }
 
