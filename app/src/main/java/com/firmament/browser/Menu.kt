@@ -28,7 +28,9 @@ class MenuChoice(val label: String, val selected: Boolean = false, val icon: Str
                  /** Set to open a further level (e.g. a bookmarks folder) instead of running [action]. */
                  val children: (() -> List<MenuChoice>)? = null,
                  /** Colour for the icon (e.g. a colour swatch); null = the accent colour. */
-                 val iconColor: Int? = null, val action: () -> Unit = {})
+                 val iconColor: Int? = null,
+                 /** A picture shown instead of [icon], e.g. the real app icon (drawn larger). */
+                 val image: android.graphics.drawable.Drawable? = null, val action: () -> Unit = {})
 
 /**
  * A menu item. Exactly one kind: [action] (tap), [toggle] (checkmark when on; tap runs action),
@@ -70,7 +72,7 @@ object DropdownMenu {
                       val checked: Boolean = false, val enabled: Boolean = true,
                       val step: Pair<() -> Unit, () -> Unit>? = null, val iconColor: Int? = null,
                       /** A small group heading (Breeze menu section), not tappable. */
-                      val section: Boolean = false, val onTap: () -> Unit)
+                      val section: Boolean = false, val image: android.graphics.drawable.Drawable? = null, val onTap: () -> Unit)
     private class Level(val title: String?, val icon: String?, val rows: () -> List<Row>)
 
     /** A round button in the row at the top of the menu (back, home, forward…). */
@@ -118,7 +120,11 @@ object DropdownMenu {
             minimumHeight = dp(46); setPadding(dp(14), 0, dp(12), 0)
             if (header) setBackgroundColor(pal.alt)
             else if (r.checked) background = ColorDrawable(pal.selected and 0x55ffffff)
-            addView(TextView(a).apply {
+            if (r.image != null) {
+                minimumHeight = dp(60)
+                addView(android.widget.ImageView(a).apply { setImageDrawable(r.image); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER },
+                    LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(4) })
+            } else addView(TextView(a).apply {
                 text = r.icon ?: ""; typeface = Fa.font(a); textSize = 15f; gravity = Gravity.CENTER
                 setTextColor(r.iconColor ?: if (header || r.icon != null) pal.accent else pal.muted)
             }, LinearLayout.LayoutParams(dp(28), WRAP_CONTENT))
@@ -160,7 +166,7 @@ object DropdownMenu {
         fun choiceRows(path: String, list: List<MenuChoice>): List<Row> = list.map { ch ->
             if (ch.children != null) Row(ch.icon, ch.label, trailing = Fa.MORE) {
                 open(Level("$path › ${ch.label}".let { if (it.length > 42) "… › ${ch.label}" else it }, ch.icon) { choiceRows("$path › ${ch.label}", ch.children!!()) })
-            } else Row(ch.icon, ch.label, trailing = if (ch.selected) Fa.CHECK else null, checked = ch.selected, iconColor = ch.iconColor) { popup.dismiss(); ch.action() }
+            } else Row(ch.icon, ch.label, trailing = if (ch.selected) Fa.CHECK else null, checked = ch.selected, iconColor = ch.iconColor, image = ch.image) { popup.dismiss(); ch.action() }
         }
 
         /** Insert a heading wherever the group changes. */

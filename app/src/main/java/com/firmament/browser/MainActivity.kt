@@ -2225,7 +2225,11 @@ class MainActivity : AppCompatActivity(), TabHost {
                     listOf("rich" to "Full logo (default)", "simple" to "Simple F").map { (k, l) -> MenuChoice(l, cur == k) { getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("menuIcon", k).apply(); applyTheme() } }
                 }),
                 MenuEntry("App icon", icon = "\uf5fd", value = { ICON_COLORS.firstOrNull { it.first == appIconColor() }?.second }, choices = {
-                    ICON_COLORS.map { (k, label, hex) -> MenuChoice(label, appIconColor() == k, "\uf111", iconColor = android.graphics.Color.parseColor(hex)) { setAppIconColor(k) } }
+                    ICON_COLORS.map { (k, label, hex) ->
+                        // The real launcher icon, masked to this phone's icon shape like on the home screen.
+                        val img = runCatching { androidx.core.content.ContextCompat.getDrawable(this, resources.getIdentifier("ic_launcher_$k", "mipmap", packageName)) }.getOrNull()
+                        MenuChoice(label, appIconColor() == k, "\uf111", iconColor = android.graphics.Color.parseColor(hex), image = img) { setAppIconColor(k) }
+                    }
                 }),
                 MenuEntry("Tab bar colour", icon = "\uf1fc", value = {
                     when (val m = tabBarMode()) { "theme" -> "Theme"; "accent" -> "Accent"; "page" -> "Page"; else -> TAB_COLORS.entries.firstOrNull { it.value == m }?.key ?: "Custom" }
