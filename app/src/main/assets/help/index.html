@@ -92,6 +92,22 @@
 </ul>
 </section>
 
+<section id="git" data-title="Git: clone, commit, push, pull">
+<h2>Git</h2>
+<p>Open it from F › Developer › Server › Deploy › <b>Git</b>, or from its Speed Dial tile. Git works on the sites in /www, with no separate Git app needed.</p>
+<ul>
+  <li><b>First</b>, tap the gear and enter your name and email (these go on your commits). For GitHub, also enter your username and a <b>personal access token</b>, which you can make on GitHub under Settings › Developer settings › Personal access tokens. Give it access to your repositories' contents. The token is stored encrypted on the phone and is only sent to your Git server.</li>
+  <li><b>Clone</b> (the download button): paste a repository's HTTPS address. It's copied into a new site in /www, ready to run on the local server.</li>
+  <li><b>Start a repository</b>: choose a site that isn't in Git yet. You can add the remote address then or later. First make an empty repository on GitHub and paste its address.</li>
+  <li><b>Changes</b> lists every file you've added, changed or deleted. Tap a file or <b>Diff</b> to see exactly what changed. Untick files to leave them out of the commit, or use ↺ to throw away the changes to one file.</li>
+  <li><b>Commit</b> saves a snapshot with your message. <b>Commit &amp; push</b> also sends it to the server. <b>Pull</b> brings down changes made elsewhere. The numbers on Pull and Push show how many commits each side is ahead.</li>
+  <li><b>Branches</b>: tap the branch name to switch branches, check out one from the server, or start a new one.</li>
+  <li><b>Undo the last commit</b> appears for commits you haven't pushed yet. It keeps the changes, so you can fix the message or add a file and commit again.</li>
+  <li>The folder button opens the site's files.</li>
+</ul>
+<p class="muted">Git support uses Eclipse JGit (EDL 1.0). Only HTTPS remotes are supported, not SSH.</p>
+</section>
+
 <section id="design" data-title="Design Tools: CSS, images, favicons, SEO, code checks">
 <h2>Design Tools</h2>
 <p>Go to F › Developer › Design › Build Website › Design tools, or use its Speed Dial tile. Pick a tool from the list at the top.</p>

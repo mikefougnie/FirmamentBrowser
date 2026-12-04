@@ -11,8 +11,8 @@ android {
         applicationId = "com.firmament.browser"
         minSdk = 26
         targetSdk = 35
-        versionCode = 72
-        versionName = "0.24.0"
+        versionCode = 73
+        versionName = "0.25.0"
         // Modern phones are arm64. Dropping other CPU types cuts GeckoView's size by ~3/4.
         ndk { abiFilters += listOf("arm64-v8a") }
         // "Buy me a coffee" links (gradle.properties); blank both to hide the feature.
@@ -43,7 +43,10 @@ android {
     }
     // Keep bundled JS/HTML uncompressed for fast loading
     androidResources { noCompress += listOf("js", "json", "html", "css") }
-    packaging { jniLibs { useLegacyPackaging = true } } // native PHP/MariaDB binaries must be extracted to run
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+        resources { excludes += listOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "plugin.properties", "about.html") }
+    } // native PHP/MariaDB binaries must be extracted to run
 }
 
 dependencies {
@@ -58,6 +61,7 @@ dependencies {
     implementation("commons-net:commons-net:3.11.1")      // FTP / FTPS deploy
     implementation("com.github.mwiede:jsch:0.2.20")        // SFTP deploy
     implementation("com.google.zxing:core:3.5.3")         // QR codes for "Share page"
+    implementation("org.eclipse.jgit:org.eclipse.jgit:5.13.3.202401111512-r") // Git (5.13 = Java 8, runs on Android 8+)
     // GeckoView (Firefox engine). Bump to the newest release regularly for security fixes.
     implementation("org.mozilla.geckoview:geckoview:161.0.20261118180411")
 }

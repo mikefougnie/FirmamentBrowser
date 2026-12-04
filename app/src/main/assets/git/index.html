@@ -1,0 +1,255 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Git</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<script src="../shared/theme.js"></script>
+<style>
+  @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
+  .fa { font-family: FA; font-style: normal; font-weight: 900; }
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; margin: 0; }
+  body > .bar { min-height: 52px; gap: 8px; }
+  .title { flex: 1; min-width: 0; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .title .fa { color: #f05033; }
+  #site { max-width: 12em; }
+  main { flex: 1; overflow-y: auto; padding: 10px 10px 60px; }
+  #prog { position: fixed; left: 0; top: 0; height: 3px; background: var(--accent); width: 0; z-index: 9; transition: width .2s; }
+  #progText { position: fixed; left: 10px; right: 10px; bottom: 10px; background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 13px; display: none; z-index: 9; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+  .card h3 { margin: 2px 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .card h3::after { content: ''; flex: 1; height: 1px; background: repeating-linear-gradient(to right, var(--border) 0 3px, transparent 3px 6px); }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  input[type=text], input[type=url], input[type=password], input[type=email], textarea, select { background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font: inherit; box-sizing: border-box; }
+  input.wide, textarea { width: 100%; }
+  textarea { min-height: 64px; resize: vertical; }
+  label.f { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 3px; }
+  .muted { color: var(--muted); font-size: 12.5px; }
+  .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 5px 11px; font-size: 13px; background: var(--btn); color: var(--text); }
+  .chip .fa { color: var(--accent); font-size: 12px; }
+  .sync { display: flex; gap: 8px; margin-top: 10px; }
+  .sync button { flex: 1; padding: 10px; }
+  .sync .n { background: var(--accent); color: #fff; border-radius: 999px; padding: 0 7px; font-size: 11.5px; margin-left: 4px; }
+  .file { display: flex; align-items: center; gap: 8px; padding: 8px 2px; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+  .file .p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+  .file .s { flex: none; font-size: 10.5px; font-weight: 700; width: 4.6em; text-align: center; border-radius: 4px; padding: 2px 0; }
+  .s.new, .s.added { background: var(--pos-bg); color: var(--positive); }
+  .s.modified { background: var(--info-bg); color: var(--accent); }
+  .s.deleted { background: var(--neg-bg); color: var(--negative); }
+  .s.conflict { background: var(--warn-bg); color: var(--neutral); }
+  .file button { padding: 4px 8px; font-size: 12px; }
+  .commit { display: flex; gap: 10px; padding: 8px 2px; border-bottom: 1px solid var(--line); }
+  .commit code { flex: none; font-size: 12px; color: var(--accent); }
+  .commit .m { flex: 1; min-width: 0; }
+  .commit .m div:first-child { font-size: 13.5px; }
+  .diff { font: 11.5px/1.45 ui-monospace, monospace; white-space: pre; overflow-x: auto; background: var(--input); border-radius: 8px; padding: 8px; max-height: 60vh; overflow-y: auto; }
+  .diff .a { color: var(--positive); background: var(--pos-bg); display: block; }
+  .diff .d { color: var(--negative); background: var(--neg-bg); display: block; }
+  .diff .h { color: var(--accent); display: block; }
+  .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .empty { text-align: center; color: var(--muted); padding: 30px 16px; line-height: 1.5; }
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 14px; width: min(92vw, 460px); box-sizing: border-box; }
+  dialog::backdrop { background: rgba(0,0,0,.5); }
+</style>
+</head>
+<body>
+<div id="prog"></div>
+<div class="bar">
+  <button class="fa" onclick="Fm.close()" aria-label="Close">&#xf060;</button>
+  <div class="title"><span class="fa">&#xf126;</span><span>Git</span></div>
+  <select id="site"></select>
+  <button class="fa" id="cloneBtn" aria-label="Clone a repository">&#xf0ed;</button>
+  <button class="fa" id="setBtn" aria-label="Account">&#xf013;</button>
+</div>
+<main id="main"><div class="empty">Loading…</div></main>
+<div id="progText"></div>
+
+<dialog id="dlg"></dialog>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let cbs = {}, seq = 0, repos = [], site = '', st = null, busyN = 0;
+function call(fn, ...args) {
+  return new Promise((ok, bad) => { const id = 'c' + (++seq); cbs[id] = [ok, bad]; busy(1); Fm[fn](...args, id); });
+}
+window.fmDone = (id, r) => { const c = cbs[id]; delete cbs[id]; busy(-1); if (!c) return; r.ok ? c[0](r.value) : c[1](friendly(r.error)); };
+function busy(d) { busyN += d; $('#prog').style.width = busyN > 0 ? '35%' : '0'; if (busyN <= 0) { $('#progText').style.display = 'none'; } }
+window.gitProgress = (task, pct) => { const t = $('#progText'); t.style.display = 'block'; t.textContent = task + (pct >= 0 ? ' ' + pct + '%' : '…'); if (pct >= 0) $('#prog').style.width = Math.max(5, pct) + '%'; };
+function friendly(e) {
+  e = String(e || '');
+  if (/not authorized|Authentication is required|401|403/i.test(e)) return 'The server wants a login. Add your username and access token with the gear button (for GitHub: Settings › Developer settings › Personal access tokens).';
+  if (/UnknownHost|Unable to resolve host|No address associated/i.test(e)) return 'Couldn\'t reach the server. Check the internet connection and the address.';
+  if (/not found|Repository not found|404/i.test(e)) return 'Repository not found. Check the address, and that your token can see it if it\'s private.';
+  if (/checkout conflict|would be overwritten/i.test(e)) return 'You have changes that would be overwritten. Commit or discard them first.';
+  return e;
+}
+function toast(m) { Fm.toastMsg(m); }
+function when(t) { const d = new Date(t), s = (Date.now() - t) / 1000; return s < 3600 ? Math.max(1, Math.round(s / 60)) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : d.toLocaleDateString([], { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); }
+function short(u) { return (u || '').replace(/^https?:\/\//, '').replace(/\.git$/, ''); }
+
+async function loadRepos(select) {
+  repos = await call('repos');
+  const sel = $('#site'); sel.innerHTML = '';
+  if (!repos.length) { sel.style.display = 'none'; $('#main').innerHTML = '<div class="empty">There are no sites in /www yet.<br><br><button class="primary" onclick="cloneDlg()">Clone a repository</button></div>'; return; }
+  sel.style.display = '';
+  repos.forEach(r => sel.appendChild(Object.assign(document.createElement('option'), { value: r.name, textContent: (r.repo ? '' : '○ ') + r.name })));
+  site = select || site || (repos.find(r => r.repo) || repos[0]).name;
+  if (!repos.some(r => r.name === site)) site = repos[0].name;
+  sel.value = site; try { localStorage.setItem('git.site', site); } catch (e) {}
+  show();
+}
+$('#site').onchange = e => { site = e.target.value; try { localStorage.setItem('git.site', site); } catch (x) {} show(); };
+
+async function show() {
+  const r = repos.find(x => x.name === site); const m = $('#main');
+  if (!r.repo) {
+    m.innerHTML = `<div class="card"><h3>${esc(site)}</h3><div class="muted">This site isn't a Git repository yet. Start one to keep a history of your changes and send them to GitHub, GitLab or any Git server.</div>
+      <label class="f">Remote address (optional, can be added later)</label><input class="wide" type="url" id="initRemote" placeholder="https://github.com/you/${esc(site)}.git">
+      <div class="row" style="margin-top:10px"><button class="primary" id="initGo">Start a repository</button></div></div>`;
+    $('#initGo').onclick = async () => { try { toast(await call('init', site, $('#initRemote').value.trim())); await loadRepos(site); } catch (e) { alert(e); } };
+    return;
+  }
+  m.innerHTML = '<div class="empty">Reading the repository…</div>';
+  try { st = await call('status', site); } catch (e) { m.innerHTML = '<div class="empty">' + esc(e) + '</div>'; return; }
+  const files = st.files, n = files.length;
+  m.innerHTML = '';
+  // Header: branch, remote, sync
+  const head = document.createElement('div'); head.className = 'card';
+  head.innerHTML = `<div class="head"><button class="chip" id="brBtn"><span class="fa">&#xf126;</span>${esc(st.branch)}</button>
+      <span class="muted" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${st.remote ? esc(short(st.remote)) : 'No remote yet'}</span>
+      <button class="fa" id="remBtn" aria-label="Remote">&#xf0c1;</button><button class="fa" id="filesBtn" aria-label="Files">&#xf07b;</button></div>
+    ${st.state && st.state !== 'Normal' ? '<div class="muted" style="color:var(--neutral);margin-top:6px">' + esc(st.state) + '</div>' : ''}
+    ${st.last ? '<div class="muted" style="margin-top:6px">Last commit ' + esc(when(st.last.when)) + ': ' + esc(st.last.msg) + '</div>' : '<div class="muted" style="margin-top:6px">No commits yet.</div>'}
+    <div class="sync"><button id="pullBtn"><span class="fa">&#xf063;</span> Pull${st.behind ? '<span class="n">' + st.behind + '</span>' : ''}</button>
+      <button id="pushBtn"><span class="fa">&#xf062;</span> Push${st.ahead ? '<span class="n">' + st.ahead + '</span>' : ''}</button></div>`;
+  m.appendChild(head);
+  $('#brBtn').onclick = branchDlg; $('#remBtn').onclick = remoteDlg; $('#filesBtn').onclick = () => Fm.showFiles(site);
+  $('#pullBtn').onclick = () => sync('pull'); $('#pushBtn').onclick = () => sync('push');
+  // Changes
+  const ch = document.createElement('div'); ch.className = 'card';
+  ch.innerHTML = `<h3>${n ? n + ' change' + (n === 1 ? '' : 's') : 'No changes'}</h3>`;
+  if (!n) ch.insertAdjacentHTML('beforeend', '<div class="muted">Everything is committed. Edit the site, then come back here to commit.</div>');
+  const picked = new Set(files.map(f => f.path));
+  files.forEach(f => {
+    const d = document.createElement('div'); d.className = 'file';
+    d.innerHTML = `<input type="checkbox" checked><span class="s ${f.state}">${f.state.toUpperCase()}</span><span class="p">&lrm;${esc(f.path)}</span><button>Diff</button><button class="fa" title="Discard">&#xf2ea;</button>`;
+    const [cb, , , dif, undo] = d.children;
+    cb.onchange = () => cb.checked ? picked.add(f.path) : picked.delete(f.path);
+    dif.onclick = () => diffDlg(f.path); d.children[2].onclick = () => diffDlg(f.path);
+    undo.onclick = async () => { if (!confirm((f.state === 'new' ? 'Delete the new file ' : 'Throw away your changes to ') + f.path + '?')) return; try { toast(await call('discard', site, f.path)); show(); } catch (e) { alert(e); } };
+    ch.appendChild(d);
+  });
+  if (n) {
+    ch.insertAdjacentHTML('beforeend', `<label class="f">Message</label><textarea id="msg" placeholder="What did you change?"></textarea>
+      <div class="row" style="margin-top:8px"><button class="primary" id="cBtn">Commit</button>${st.remote ? '<button id="cpBtn">Commit &amp; push</button>' : ''}</div>`);
+    const go = async push => {
+      const msg = ch.querySelector('#msg').value.trim(); if (!msg) { ch.querySelector('#msg').focus(); toast('Write a short message first'); return; }
+      const paths = picked.size === files.length ? [] : [...picked];
+      if (!picked.size) { toast('Tick at least one file'); return; }
+      try { toast(await call('commit', site, msg, JSON.stringify(paths))); if (push) toast(await call('push', site)); show(); } catch (e) { alert(e); show(); }
+    };
+    ch.querySelector('#cBtn').onclick = () => go(false); if (ch.querySelector('#cpBtn')) ch.querySelector('#cpBtn').onclick = () => go(true);
+  }
+  m.appendChild(ch);
+  // History
+  const hi = document.createElement('div'); hi.className = 'card'; hi.innerHTML = '<h3>History</h3><div class="muted">Loading…</div>';
+  m.appendChild(hi);
+  try {
+    const log = await call('log', site);
+    hi.innerHTML = '<h3>History</h3>' + (log.length ? '' : '<div class="muted">No commits yet.</div>');
+    log.forEach((c, i) => hi.insertAdjacentHTML('beforeend', `<div class="commit"><code>${esc(c.id)}</code><div class="m"><div>${esc(c.msg)}</div><div class="muted">${esc(c.author)} · ${esc(when(c.when))}</div></div></div>`));
+    if (log.length > 1 && (st.ahead > 0 || !st.remote)) {
+      const u = document.createElement('button'); u.textContent = 'Undo the last commit (keep the changes)'; u.style.marginTop = '8px';
+      u.onclick = async () => { if (confirm('Undo "' + log[0].msg + '"? The changes stay, ready to commit again.')) { try { toast(await call('undoLastCommit', site)); show(); } catch (e) { alert(e); } } };
+      hi.appendChild(u);
+    }
+  } catch (e) { hi.innerHTML = '<h3>History</h3><div class="muted">' + esc(e) + '</div>'; }
+}
+
+async function sync(kind) {
+  if (!st.remote) { remoteDlg(); return; }
+  try { toast(await call(kind, site)); } catch (e) { alert(e); }
+  show();
+}
+
+function dialog(html, init) { const d = $('#dlg'); d.innerHTML = html; if (init) init(d); d.showModal(); return d; }
+function closeDlg() { $('#dlg').close(); }
+
+async function diffDlg(path) {
+  const d = dialog(`<div class="row" style="margin-bottom:8px"><b style="flex:1;overflow-wrap:anywhere">${esc(path)}</b><button onclick="closeDlg()">Close</button></div><div class="diff">Loading…</div>`);
+  try {
+    const t = await call('diff', site, path);
+    d.querySelector('.diff').innerHTML = (t || 'No differences in text (maybe only the file mode, or it\'s a binary file).').split('\n').map(l =>
+      '<span class="' + (/^\+(?!\+\+)/.test(l) ? 'a' : /^-(?!--)/.test(l) ? 'd' : /^@@/.test(l) ? 'h' : '') + '">' + esc(l) + '\n</span>').join('');
+  } catch (e) { d.querySelector('.diff').textContent = e; }
+}
+
+async function branchDlg() {
+  let b; try { b = await call('branches', site); } catch (e) { alert(e); return; }
+  const row = (name, tag, fn) => `<button class="file" style="width:100%;border:0;background:none;color:inherit" data-b="${esc(name)}" data-k="${tag}"><span class="fa" style="color:var(--accent)">&#xf126;</span><span class="p" style="direction:ltr">${esc(name)}</span><span class="muted">${tag === 'cur' ? 'current' : tag === 'remote' ? 'on the server' : ''}</span></button>`;
+  dialog(`<h3 style="margin:0 0 8px">Branches</h3>${b.local.map(n => row(n, n === b.current ? 'cur' : 'local')).join('')}${b.remote.map(n => row(n, 'remote')).join('')}
+    <label class="f">New branch from here</label><div class="row"><input type="text" id="nb" placeholder="feature-name" style="flex:1"><button id="nbGo">Create</button></div>
+    <div class="row" style="margin-top:12px;justify-content:flex-end"><button onclick="closeDlg()">Close</button></div>`, d => {
+    d.querySelectorAll('[data-b]').forEach(x => x.onclick = async () => {
+      if (x.dataset.k === 'cur') return;
+      try { toast(await call('checkout', site, x.dataset.b, false, x.dataset.k === 'remote')); closeDlg(); await loadRepos(site); } catch (e) { alert(e); }
+    });
+    d.querySelector('#nbGo').onclick = async () => {
+      const n = d.querySelector('#nb').value.trim().replace(/\s+/g, '-'); if (!n) return;
+      try { toast(await call('checkout', site, n, true, false)); closeDlg(); await loadRepos(site); } catch (e) { alert(e); }
+    };
+  });
+}
+
+function remoteDlg() {
+  dialog(`<h3 style="margin:0 0 8px">Remote (origin)</h3><div class="muted">The repository on GitHub, GitLab, Codeberg or your own server that Push and Pull use. Create an empty one there first, then paste its HTTPS address.</div>
+    <input class="wide" type="url" id="ru" value="${esc(st.remote)}" placeholder="https://github.com/you/site.git" style="margin-top:8px">
+    <div class="row" style="margin-top:12px;justify-content:flex-end"><button onclick="closeDlg()">Cancel</button><button class="primary" id="ruGo">Save</button></div>`, d => {
+    d.querySelector('#ruGo').onclick = async () => { try { toast(await call('setRemote', site, d.querySelector('#ru').value.trim())); closeDlg(); await loadRepos(site); } catch (e) { alert(e); } };
+  });
+}
+
+function cloneDlg() {
+  dialog(`<h3 style="margin:0 0 8px">Clone a repository</h3><div class="muted">Copies a repository into a new site in /www, ready to run and edit.</div>
+    <label class="f">Repository address</label><input class="wide" type="url" id="cu" placeholder="https://github.com/you/site.git">
+    <label class="f">Site name (folder in /www)</label><input class="wide" type="text" id="cn">
+    <label class="f">Branch (leave empty for the default)</label><input class="wide" type="text" id="cb">
+    <div class="row" style="margin-top:12px;justify-content:flex-end"><button onclick="closeDlg()">Cancel</button><button class="primary" id="cGo">Clone</button></div>`, d => {
+    const u = d.querySelector('#cu'), n = d.querySelector('#cn');
+    u.oninput = () => { const m = u.value.trim().match(/([^/:]+?)(\.git)?\/?$/); if (m && !n.dataset.touched) n.value = m[1]; };
+    n.oninput = () => n.dataset.touched = 1;
+    d.querySelector('#cGo').onclick = async () => {
+      const url = u.value.trim(), name = n.value.trim(); if (!url || !name) return;
+      closeDlg();
+      try { const s = await call('clone', url, name, d.querySelector('#cb').value.trim()); toast('Cloned into /www/' + s); await loadRepos(s); } catch (e) { alert(e); }
+    };
+  });
+}
+
+function settingsDlg() {
+  const id = JSON.parse(Fm.identity());
+  dialog(`<h3 style="margin:0 0 8px">Your Git account</h3>
+    <label class="f">Name for your commits</label><input class="wide" type="text" id="gn" value="${esc(id.name)}" placeholder="Your name">
+    <label class="f">Email for your commits</label><input class="wide" type="email" id="ge" value="${esc(id.email)}" placeholder="you@example.com">
+    <div class="muted" style="margin-top:4px">On GitHub you can use your private "noreply" address from Settings › Emails.</div>
+    <label class="f">Server username</label><input class="wide" type="text" id="gu" value="${esc(id.user)}" autocapitalize="off">
+    <label class="f">Access token ${id.hasToken ? '(saved: leave empty to keep it)' : ''}</label><input class="wide" type="password" id="gt" placeholder="${id.hasToken ? '••••••••' : 'ghp_…'}" autocomplete="off">
+    <div class="muted" style="margin-top:4px">GitHub: Settings › Developer settings › Personal access tokens. Give it access to your repositories' contents. It's kept encrypted on this phone.</div>
+    <div class="row" style="margin-top:12px;justify-content:flex-end">${id.hasToken ? '<button id="gx">Forget token</button>' : ''}<button onclick="closeDlg()">Cancel</button><button class="primary" id="gs">Save</button></div>`, d => {
+    d.querySelector('#gs').onclick = () => { Fm.setIdentity(d.querySelector('#gn').value, d.querySelector('#ge').value, d.querySelector('#gu').value, d.querySelector('#gt').value); toast('Saved'); closeDlg(); };
+    if (d.querySelector('#gx')) d.querySelector('#gx').onclick = () => { Fm.forgetToken(); toast('Token forgotten'); closeDlg(); };
+  });
+}
+
+$('#cloneBtn').onclick = cloneDlg;
+$('#setBtn').onclick = settingsDlg;
+window.onAppBack = () => { if ($('#dlg').open) { closeDlg(); return 'stay'; } return 'close'; };
+let first = ''; try { first = localStorage.getItem('git.site') || ''; } catch (e) {}
+const sw = Fm.startWith(); if (sw.indexOf('site=') === 0) first = decodeURIComponent(sw.slice(5));
+loadRepos(first).then(() => { if (sw === 'clone') cloneDlg(); const id = JSON.parse(Fm.identity()); if (!id.name && repos.length) setTimeout(settingsDlg, 400); }).catch(e => { $('#main').innerHTML = '<div class="empty">' + esc(e) + '</div>'; });
+</script>
+</body>
+</html>

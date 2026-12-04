@@ -986,6 +986,7 @@
   (function () {
     var h = location.hash.slice(1);
     if (h === 'logs') showLogs();
+    if (h.indexOf('path=') === 0) go(decodeURIComponent(h.slice(5)) || '/www');   // e.g. from Git: a site's files
     if (h.indexOf('pick=') === 0) {   // opened from the Sandbox: tap a file to edit it there
       fv.pick = true; document.body.classList.add('picking');
       document.querySelector('body > .bar b').textContent = 'Open in the Sandbox';

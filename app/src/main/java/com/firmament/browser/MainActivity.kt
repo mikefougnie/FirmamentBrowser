@@ -1707,6 +1707,8 @@ class MainActivity : AppCompatActivity(), TabHost {
             )),
             MenuCategory("\uf0ee", "Deploy", listOf(
                 MenuEntry("Deploy a site or files…", icon = "\uf135", hint = "SFTP·FTPS·FTP") { start(ProjectsActivity::class.java, "deploy") },
+                MenuEntry("Git", icon = "\uf126", hint = "commit · push · pull") { start(GitActivity::class.java) },
+                MenuEntry("Clone a Git repository…", icon = "\uf0ed") { start(GitActivity::class.java, "clone") },
             )),
             MenuCategory("\uf552", "Toolbox", listOf(
                 MenuEntry("Barcode & QR scanner", icon = "\uf02a") { start(ScannerActivity::class.java) },
