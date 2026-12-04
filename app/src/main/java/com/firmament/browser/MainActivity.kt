@@ -403,6 +403,67 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun iconBg(k: String = appIconColor()) = k.removePrefix("light_").takeIf { b -> ICON_BGS.any { it.first == b } } ?: "midnight"
     private fun appIconColor() = getSharedPreferences("prefs", MODE_PRIVATE).getString("appIcon", null)?.let { if (it == "orbit") "light_midnight" else it } ?: "light_midnight"
     /** Switch the launcher icon by enabling one colour's launcher entry and disabling the rest. */
+    /**
+     * The app icon picker: the logo on top (Light F, Blue F, full space logo), then, under a dotted
+     * rule, the background colours as a grid of real icon previews. Picking a logo updates the
+     * previews and waits; picking a background (or Use this icon) applies it.
+     */
+    private fun appIconPicker() {
+        fun img(k: String) = runCatching { androidx.core.content.ContextCompat.getDrawable(this, resources.getIdentifier("ic_launcher_$k", "mipmap", packageName)) }.getOrNull()
+        var sym = iconSymbol(); var bg = iconBg()
+        fun key() = when (sym) { "rich" -> "rich"; "light" -> "light_$bg"; else -> bg }
+        var dlg: android.app.AlertDialog? = null
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(6), dp(16), dp(4)) }
+        fun heading(t: String) = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(6))
+            addView(TextView(this@MainActivity).apply { text = t; textSize = 13f; setTextColor(pal.muted); typeface = android.graphics.Typeface.DEFAULT_BOLD })
+            addView(View(this@MainActivity).apply { background = DashLine(pal.border, dp(1).toFloat()) }, LinearLayout.LayoutParams(0, dp(2), 1f).apply { marginStart = dp(8) })
+        }
+        fun tile(label: String, d: android.graphics.drawable.Drawable?, selected: Boolean, onTap: () -> Unit) = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(4), dp(6), dp(4), dp(6))
+            background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); if (selected) { setColor(pal.selected); setStroke(dp(2), pal.accent) } }
+            addView(android.widget.ImageView(this@MainActivity).apply { setImageDrawable(d) }, LinearLayout.LayoutParams(dp(58), dp(58)))
+            addView(TextView(this@MainActivity).apply { text = label; textSize = 12f; gravity = Gravity.CENTER; setTextColor(pal.text); maxLines = 2 }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(4) })
+            setOnClickListener { onTap() }
+        }
+        lateinit var draw: () -> Unit
+        draw = {
+            box.removeAllViews()
+            box.addView(heading("Logo"))
+            val logos = android.widget.GridLayout(this).apply { columnCount = 3 }
+            listOf(Triple("light", "Light F", "light_$bg"), Triple("dark", "Blue F", bg), Triple("rich", "Space logo", "rich")).forEach { (k, label, res) ->
+                logos.addView(tile(label, img(res), sym == k) { sym = k; if (k == "rich") { setAppIconColor("rich"); dlg?.dismiss() } else draw() },
+                    android.widget.GridLayout.LayoutParams(android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f), android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)).apply { width = 0; setMargins(dp(3), dp(3), dp(3), dp(3)) })
+            }
+            box.addView(logos)
+            box.addView(heading("Background"))
+            val grid = android.widget.GridLayout(this).apply { columnCount = 3 }
+            val s2 = if (sym == "rich") "light" else sym
+            ICON_BGS.forEach { (b, label, _) ->
+                grid.addView(tile(label, img(if (s2 == "light") "light_$b" else b), sym != "rich" && bg == b) { bg = b; if (sym == "rich") sym = "light"; setAppIconColor(key()); dlg?.dismiss() },
+                    android.widget.GridLayout.LayoutParams(android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f), android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)).apply { width = 0; setMargins(dp(3), dp(3), dp(3), dp(3)) })
+            }
+            box.addView(grid)
+        }
+        draw()
+        dlg = android.app.AlertDialog.Builder(this).setTitle("App icon")
+            .setView(android.widget.ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Use this icon") { _, _ -> setAppIconColor(key()) }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    /** A thin dotted rule, like the menu's section lines. */
+    private class DashLine(private val color: Int, private val w: Float) : android.graphics.drawable.Drawable() {
+        private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = this@DashLine.color; strokeWidth = w; style = android.graphics.Paint.Style.STROKE
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(w * 3, w * 3), 0f)
+        }
+        override fun draw(c: android.graphics.Canvas) { val y = bounds.exactCenterY(); c.drawLine(bounds.left.toFloat(), y, bounds.right.toFloat(), y, p) }
+        override fun setAlpha(a: Int) { p.alpha = a }
+        override fun setColorFilter(f: android.graphics.ColorFilter?) { p.colorFilter = f }
+        @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+    }
+
     private fun setAppIconColor(k: String) {
         if (k == appIconColor()) return
         val pm = packageManager
@@ -2103,7 +2164,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             "AI Assistant" -> linkedMapOf("Claude" to listOf("Claude panel", "Claude connector"), "ChatGPT" to listOf("ChatGPT panel", "ChatGPT connector"),
                 "Gemini" to listOf("Gemini panel"), "Grok" to listOf("Grok panel", "Grok connector"),
                 "Connector" to listOf("Connector", "Copy connector URL", "Stop connector now")) to null
-            "Settings & Help" -> linkedMapOf("Look" to listOf("Theme", "App icon logo", "App icon background", "Menu button icon", "Tab bar colour", "Toolbar buttons…"),
+            "Settings & Help" -> linkedMapOf("Look" to listOf("Theme", "App icon", "Menu button icon", "Tab bar colour", "Toolbar buttons…"),
                 "Browsing" to listOf("Home page", "Search engine", "Desktop sites by default", "Pop out videos when leaving", "Spell check in pages", "Android spell checker"),
                 "Your settings" to listOf("Export my settings…", "Import settings…"),
                 "About" to listOf("Firmament Premium", "Help & guide", "About Firmament", "Buy me a coffee")) to null
@@ -2395,22 +2456,9 @@ class MainActivity : AppCompatActivity(), TabHost {
                     val cur = getSharedPreferences("prefs", MODE_PRIVATE).getString("menuIcon", "rich")
                     listOf("rich" to "Full logo (default)", "simple" to "Simple F").map { (k, l) -> MenuChoice(l, cur == k) { getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("menuIcon", k).apply(); applyTheme() } }
                 }),
-                MenuEntry("App icon logo", icon = "\uf5fd", value = { when (iconSymbol()) { "rich" -> "Full space logo"; "light" -> "Light F"; else -> "Blue F" } }, choices = {
-                    // The real launcher icons, masked to this phone's icon shape, as on the home screen.
-                    fun img(k: String) = runCatching { androidx.core.content.ContextCompat.getDrawable(this, resources.getIdentifier("ic_launcher_$k", "mipmap", packageName)) }.getOrNull()
-                    val bg = iconBg()
-                    listOf(MenuChoice("Light F", iconSymbol() == "light", "\uf111", image = img("light_$bg")) { setAppIconColor("light_$bg") },
-                        MenuChoice("Blue F", iconSymbol() == "dark", "\uf111", image = img(bg)) { setAppIconColor(bg) },
-                        MenuChoice("Full space logo (HTML · CSS · JS · PHP · SQL)", iconSymbol() == "rich", "\uf111", image = img("rich")) { setAppIconColor("rich") })
-                }),
-                MenuEntry("App icon background", icon = "\uf53f", value = { if (iconSymbol() == "rich") "—" else ICON_BGS.firstOrNull { it.first == iconBg() }?.second }, choices = {
-                    fun img(k: String) = runCatching { androidx.core.content.ContextCompat.getDrawable(this, resources.getIdentifier("ic_launcher_$k", "mipmap", packageName)) }.getOrNull()
-                    val sym = iconSymbol().let { if (it == "rich") "light" else it }
-                    ICON_BGS.map { (b, label, hex) ->
-                        val k = if (sym == "light") "light_$b" else b
-                        MenuChoice(label, iconSymbol() != "rich" && iconBg() == b, "\uf111", iconColor = android.graphics.Color.parseColor(hex), image = img(k)) { setAppIconColor(k) }
-                    }
-                }),
+                MenuEntry("App icon", icon = "\uf5fd", value = {
+                    if (iconSymbol() == "rich") "Full space logo" else (if (iconSymbol() == "light") "Light F" else "Blue F") + " · " + (ICON_BGS.firstOrNull { it.first == iconBg() }?.second ?: "")
+                }) { appIconPicker() },
                 MenuEntry("Tab bar colour", icon = "\uf1fc", value = {
                     when (val m = tabBarMode()) { "theme" -> "Theme"; "accent" -> "Accent"; "page" -> "Page"; else -> TAB_COLORS.entries.firstOrNull { it.value == m }?.key ?: "Custom" }
                 }, choices = {
