@@ -262,6 +262,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
         bar.addView(menuBtn)
         root.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(46)).apply { topMargin = dp(2) })
+        // A 1 dp line under the navigation bar, the same colour as the tabs' outline.
+        root.addView(View(this).apply { setBackgroundColor(p.border) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply { topMargin = dp(2) })
 
 
         // Find bar
