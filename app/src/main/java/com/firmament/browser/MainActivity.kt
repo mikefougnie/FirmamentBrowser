@@ -1901,7 +1901,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             "Display" -> linkedMapOf("Engine" to listOf("Rendering engine", "Browser identity"),
                 "Screen" to listOf("Fake screen", "View mode", "Frame", "Precise mode"), "Page" to listOf("Text size", "Force dark pages")) to null
             "Build Website" -> linkedMapOf("Build" to listOf("Full Stack Sandbox", "Site Builder", "Design tools"), "Blank pages" to listOf("Blank page · code editor", "Scratchpad")) to null
-            "Local Server" -> linkedMapOf("Sites" to listOf("Sites", "App installer", "New site from template", "Legacy PHP"), "Server" to listOf("Server", "Server logs")) to "Server"
+            "Local Server" -> linkedMapOf("Sites" to listOf("Sites", "App installer", "New site from template", "Legacy PHP", "Show PHP warnings in pages"), "Server" to listOf("Server", "Server logs")) to "Server"
             "Network Tools" -> linkedMapOf("This network" to listOf("Identify network", "Speed test"),
                 "Reach a host" to listOf("Ping", "Traceroute", "DNS lookup", "Port check"),
                 "HTTP" to listOf("HTTP timing", "HTTP client"), "Watch" to listOf("Traffic capture")) to null
@@ -2085,6 +2085,15 @@ class MainActivity : AppCompatActivity(), TabHost {
                         MenuChoice(site, on, icon = "\uf1da") {
                             runCatching { DevServer.saveSettings(site, DevServer.settings(site).put("legacyPhp", !on)) }
                             notice(if (!on) "Legacy PHP on for $site: removed functions (mysql_*, ereg, each…) and old syntax work again" else "Legacy PHP off for $site")
+                        }
+                    }.ifEmpty { listOf(MenuChoice("No sites yet", icon = "\uf05a") {}) }
+                }),
+                MenuEntry("Show PHP warnings in pages", icon = "\uf071", hint = "off: they go to Server logs, like a web host", choices = {
+                    DevServer.projects().filter { !it.startsWith(".") }.map { site ->
+                        val on = runCatching { DevServer.settings(site).optBoolean("showErrors") }.getOrDefault(false)
+                        MenuChoice(site, on, icon = "\uf071") {
+                            runCatching { DevServer.saveSettings(site, DevServer.settings(site).put("showErrors", !on)) }
+                            notice(if (!on) "PHP warnings now show in $site's pages" else "PHP warnings for $site go to Server logs")
                         }
                     }.ifEmpty { listOf(MenuChoice("No sites yet", icon = "\uf05a") {}) }
                 }),

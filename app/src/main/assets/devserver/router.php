@@ -21,7 +21,7 @@ function fm_h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 function fm_site_ok($www, $s) { return $s !== '' && $s[0] !== '.' && strpos($s, '/') === false && is_dir("$www/$s"); }
 
 // ---------------- Firmament tools ----------------
-if (strpos($uri, '/__firmament/') === 0 && strpos($uri, '/__firmament/webroot/') !== 0 && strpos($uri, '/__firmament/legacy/') !== 0) {   // webroot/ and legacy/ are per site: handled below
+if (strpos($uri, '/__firmament/') === 0 && strpos($uri, '/__firmament/webroot/') !== 0 && strpos($uri, '/__firmament/legacy/') !== 0 && strpos($uri, '/__firmament/errors/') !== 0) {   // webroot/, legacy/ and errors/ are per site: handled below
     $tool = trim(substr($uri, strlen('/__firmament/')), '/');
     if ($tool === 'pen' || strpos($tool, 'pen/') === 0) {          // playground PHP pen
         $pen = getenv('FM_PEN') . '/index.php';
@@ -86,6 +86,12 @@ if (strpos($uri, '/__firmament/webroot/') === 0) {
         @file_put_contents("$siteDir/.firmament.json", json_encode($cfg, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
     }
     header('Location: /'); return true;
+}
+// /__firmament/errors/on|off: show PHP warnings and notices in this site's pages.
+if (preg_match('#^/__firmament/errors/(on|off)#', $uri, $lm)) {
+    $cfg['showErrors'] = $lm[1] === 'on';
+    @file_put_contents("$siteDir/.firmament.json", json_encode($cfg, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    header('Location: ' . ($_GET['back'] ?? '/')); return true;
 }
 // /__firmament/legacy/on|off: this site's "Legacy PHP" (old PHP 5/7 code on PHP 8).
 if (preg_match('#^/__firmament/legacy/(on|off)#', $uri, $lm)) {
@@ -202,19 +208,25 @@ if (!is_string($fm_target)) return true;       // a static file, already sent
 chdir(dirname($fm_target));
 // Legacy PHP: removed functions and old syntax work again (see legacy.php).
 if (!empty($cfg['legacyPhp'])) require_once $tools . '/legacy.php';
-else {
-    // Not on: if the page dies of old-PHP code, say how to fix it.
-    $GLOBALS['__fm_uri'] = $uri;
-    register_shutdown_function(function () {
-        $e = error_get_last();
-        if (!$e || !in_array($e['type'], [E_ERROR, E_PARSE, E_COMPILE_ERROR, E_CORE_ERROR], true)) return;
-        if (!preg_match('/undefined function (mysql_|ereg|eregi|split|each|create_function|get_magic_quotes|set_magic_quotes|session_register|call_user_method|money_format)|curly brace|has been removed|__autoload|count\(\): Argument|implode\(\)|array_key_exists\(\): Argument|cast has been removed/i', $e['message'])) return;
-        $back = urlencode($GLOBALS['__fm_uri'] ?? '/');
-        echo '<div style="font:15px system-ui,sans-serif;margin:16px;padding:14px;border-radius:10px;background:#fff8e1;color:#222;border:1px solid #f0c36d">',
-            '<b>This site was written for an older PHP.</b><br>Firmament can run it with <b>Legacy PHP</b>, which brings back removed functions (mysql_*, ereg, each…) and old syntax.',
-            '<br><a href="/__firmament/legacy/on?back=', $back, '" style="display:inline-block;margin-top:10px;padding:8px 14px;background:#3daee9;color:#fff;border-radius:6px;text-decoration:none">Turn on Legacy PHP for this site</a></div>';
-    });
-}
+// Like a real web host, warnings and notices go to the log (Server logs), not into the page: printed
+// in the middle of a header or footer they break its HTML and scripts (menus stop opening, footers vanish).
+// "Show PHP warnings in pages" turns them back on for a site. A fatal error still shows, in a box.
+$GLOBALS['__fm_show'] = !empty($cfg['showErrors']);
+ini_set('display_errors', $GLOBALS['__fm_show'] ? '1' : '0');
+$GLOBALS['__fm_uri'] = $uri; $GLOBALS['__fm_legacy'] = !empty($cfg['legacyPhp']); $GLOBALS['__fm_root'] = $root;
+register_shutdown_function(function () {
+    $e = error_get_last();
+    if (!$e || !in_array($e['type'], [E_ERROR, E_PARSE, E_COMPILE_ERROR, E_CORE_ERROR, E_USER_ERROR, E_RECOVERABLE_ERROR], true)) return;
+    $old = !$GLOBALS['__fm_legacy'] && preg_match('/undefined function (mysql_|ereg|eregi|split|each|create_function|get_magic_quotes|set_magic_quotes|session_register|call_user_method|money_format)|curly brace|has been removed|__autoload|count\(\): Argument|implode\(\)|array_key_exists\(\): Argument|cast has been removed/i', $e['message']);
+    $back = urlencode($GLOBALS['__fm_uri'] ?? '/');
+    $file = str_replace($GLOBALS['__fm_root'] . '/', '', $e['file']);
+    $h = function ($x) { return htmlspecialchars((string)$x, ENT_QUOTES, 'UTF-8'); };
+    echo '<div style="all:initial;display:block;font:15px system-ui,sans-serif;margin:16px;padding:14px;border-radius:10px;background:#fff8e1;color:#222;border:1px solid #f0c36d;position:relative;z-index:2147483647">';
+    if ($old) echo '<b>This site was written for an older PHP.</b><br>Firmament can run it with <b>Legacy PHP</b>, which brings back removed functions (mysql_*, ereg, each…) and old syntax.',
+        '<br><a href="/__firmament/legacy/on?back=', $back, '" style="display:inline-block;margin:10px 0;padding:8px 14px;background:#3daee9;color:#fff;border-radius:6px;text-decoration:none">Turn on Legacy PHP for this site</a><br>';
+    if (!$GLOBALS['__fm_show']) echo '<b>PHP error</b> in ', $h($file), ' line ', (int)$e['line'], ':<br><code style="white-space:pre-wrap;word-break:break-word">', $h($e['message']), '</code>';
+    echo '</div>';
+});
 // Leave the app a clean global scope, as Apache would.
 unset($tools, $www, $uri, $port, $host, $site, $siteDir, $cfg, $root, $path, $dir, $candidate, $ix, $q, $d, $lm);
 require $fm_target;
