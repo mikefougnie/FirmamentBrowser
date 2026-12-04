@@ -2103,7 +2103,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             "AI Assistant" -> linkedMapOf("Claude" to listOf("Claude panel", "Claude connector"), "ChatGPT" to listOf("ChatGPT panel", "ChatGPT connector"),
                 "Gemini" to listOf("Gemini panel"), "Grok" to listOf("Grok panel", "Grok connector"),
                 "Connector" to listOf("Connector", "Copy connector URL", "Stop connector now")) to null
-            "Settings & Help" -> linkedMapOf("Look" to listOf("Theme", "App icon", "Menu button icon", "Tab bar colour", "Toolbar buttons…"),
+            "Settings & Help" -> linkedMapOf("Look" to listOf("Theme", "App icon logo", "App icon background", "Menu button icon", "Tab bar colour", "Toolbar buttons…"),
                 "Browsing" to listOf("Home page", "Search engine", "Desktop sites by default", "Pop out videos when leaving", "Spell check in pages", "Android spell checker"),
                 "Your settings" to listOf("Export my settings…", "Import settings…"),
                 "About" to listOf("Firmament Premium", "Help & guide", "About Firmament", "Buy me a coffee")) to null
@@ -2395,20 +2395,21 @@ class MainActivity : AppCompatActivity(), TabHost {
                     val cur = getSharedPreferences("prefs", MODE_PRIVATE).getString("menuIcon", "rich")
                     listOf("rich" to "Full logo (default)", "simple" to "Simple F").map { (k, l) -> MenuChoice(l, cur == k) { getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("menuIcon", k).apply(); applyTheme() } }
                 }),
-                MenuEntry("App icon", icon = "\uf5fd", value = {
-                    if (iconSymbol() == "rich") "Full space logo" else (if (iconSymbol() == "light") "Light F" else "Blue F") + " on " + (ICON_BGS.firstOrNull { it.first == iconBg() }?.second ?: "")
-                }, choices = {
+                MenuEntry("App icon logo", icon = "\uf5fd", value = { when (iconSymbol()) { "rich" -> "Full space logo"; "light" -> "Light F"; else -> "Blue F" } }, choices = {
                     // The real launcher icons, masked to this phone's icon shape, as on the home screen.
                     fun img(k: String) = runCatching { androidx.core.content.ContextCompat.getDrawable(this, resources.getIdentifier("ic_launcher_$k", "mipmap", packageName)) }.getOrNull()
-                    val sym = iconSymbol().let { if (it == "rich") "light" else it }; val bg = iconBg()
-                    fun key(s2: String, b: String) = if (s2 == "light") "light_$b" else b
-                    listOf("light" to "Light F (glassy, with ring)", "dark" to "Blue F (original)").map { (s2, label) ->
-                        MenuChoice(label, iconSymbol() == s2, "\uf111", image = img(key(s2, bg))) { setAppIconColor(key(s2, bg)) }
-                    } +
+                    val bg = iconBg()
+                    listOf(MenuChoice("Light F", iconSymbol() == "light", "\uf111", image = img("light_$bg")) { setAppIconColor("light_$bg") },
+                        MenuChoice("Blue F", iconSymbol() == "dark", "\uf111", image = img(bg)) { setAppIconColor(bg) },
+                        MenuChoice("Full space logo (HTML · CSS · JS · PHP · SQL)", iconSymbol() == "rich", "\uf111", image = img("rich")) { setAppIconColor("rich") })
+                }),
+                MenuEntry("App icon background", icon = "\uf53f", value = { if (iconSymbol() == "rich") "—" else ICON_BGS.firstOrNull { it.first == iconBg() }?.second }, choices = {
+                    fun img(k: String) = runCatching { androidx.core.content.ContextCompat.getDrawable(this, resources.getIdentifier("ic_launcher_$k", "mipmap", packageName)) }.getOrNull()
+                    val sym = iconSymbol().let { if (it == "rich") "light" else it }
                     ICON_BGS.map { (b, label, hex) ->
-                        MenuChoice("$label background", iconSymbol() != "rich" && bg == b, "\uf111", iconColor = android.graphics.Color.parseColor(hex), image = img(key(sym, b))) { setAppIconColor(key(sym, b)) }
-                    } +
-                    MenuChoice("Full space logo (HTML · CSS · JS · PHP · SQL)", iconSymbol() == "rich", "\uf111", image = img("rich")) { setAppIconColor("rich") }
+                        val k = if (sym == "light") "light_$b" else b
+                        MenuChoice(label, iconSymbol() != "rich" && iconBg() == b, "\uf111", iconColor = android.graphics.Color.parseColor(hex), image = img(k)) { setAppIconColor(k) }
+                    }
                 }),
                 MenuEntry("Tab bar colour", icon = "\uf1fc", value = {
                     when (val m = tabBarMode()) { "theme" -> "Theme"; "accent" -> "Accent"; "page" -> "Page"; else -> TAB_COLORS.entries.firstOrNull { it.value == m }?.key ?: "Custom" }
