@@ -321,6 +321,10 @@ class MainActivity : AppCompatActivity(), TabHost {
         devKeys = DevKeys(this) { currentFocus ?: tab()?.view }
         devKeys.view.visibility = if (DevKeys.enabled(this)) View.VISIBLE else View.GONE
         root.addView(devKeys.view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // Gaming keyboard (Toolbox › Gaming keyboard): WASD and friends, held like real keys.
+        gameKeys = GameKeys(this) { tab()?.view }
+        gameKeys.view.visibility = if (GameKeys.enabled(this)) View.VISIBLE else View.GONE
+        root.addView(gameKeys.view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // Status-bar strip in the tab bar's colour (tabs + status bar read as one band; the open
         // tab and the address bar as another). The rest stays the page/toolbar colour.
         val bg = android.graphics.drawable.LayerDrawable(arrayOf(
@@ -384,6 +388,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         "newtab" to ToolItem("\uf067", "New tab") { newTab(home, newSession = false) },
         "tabs" to ToolItem("\uf009", "Tab overview") { showOverview() },
         "keys" to ToolItem("\uf11c", "Developer keyboard") { toggleDevKeys() },
+        "gamekeys" to ToolItem("\uf11b", "Gaming keyboard") { toggleGameKeys() },
         "fullscreen" to ToolItem("\uf065", "Full screen (F11)") { setFullscreen(true) },
         "desktop" to ToolItem("\uf108", "Desktop site") { toggleDesktop() },
         "split" to ToolItem("\uf0db", "Split screen") { if (splitOther != null) exitSplit() else tabs.lastOrNull { it !== tab() }?.let { startSplit(it) } ?: notice("Open another tab first") },
@@ -1407,6 +1412,13 @@ class MainActivity : AppCompatActivity(), TabHost {
         notice(if (t.personality.isDesktop) "Desktop site: this tab now asks for desktop pages" else "Phone site: this tab now asks for mobile pages")
     }
     private lateinit var devKeys: DevKeys
+    private lateinit var gameKeys: GameKeys
+    private fun toggleGameKeys() {
+        val on = !GameKeys.enabled(this); GameKeys.setEnabled(this, on)
+        gameKeys.view.visibility = if (on) View.VISIBLE else View.GONE
+        if (on) { tab()?.view?.let { v -> v.isFocusableInTouchMode = true; v.requestFocus() }; hideKeyboard(urlBar) }
+        notice(if (on) "Gaming keyboard on. Hold keys as on a PC keyboard; tap the game first if it doesn't respond." else "Gaming keyboard off")
+    }
     private fun toggleDevKeys() {
         val on = !DevKeys.enabled(this); DevKeys.setEnabled(this, on)
         devKeys.view.visibility = if (on) View.VISIBLE else View.GONE
@@ -1723,7 +1735,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             "Network Tools" -> linkedMapOf("This network" to listOf("Identify network", "Speed test"),
                 "Reach a host" to listOf("Ping", "Traceroute", "DNS lookup", "Port check"),
                 "HTTP" to listOf("HTTP timing", "HTTP client"), "Watch" to listOf("Traffic capture")) to null
-            "Toolbox" -> linkedMapOf("Keyboard" to listOf("Developer keyboard"), "Scan" to listOf("Barcode & QR scanner"), "Convert" to listOf("Encode / Decode", "Crypto", "Data"), "Design" to listOf("Design")) to null
+            "Toolbox" -> linkedMapOf("Keyboard" to listOf("Gaming keyboard", "Developer keyboard"), "Scan" to listOf("Barcode & QR scanner"), "Convert" to listOf("Encode / Decode", "Crypto", "Data"), "Design" to listOf("Design")) to null
             "Settings & Help" -> linkedMapOf("Look" to listOf("Theme", "App icon", "Menu button icon", "Tab bar colour", "Toolbar buttons…"),
                 "Browsing" to listOf("Home page", "Search engine", "Desktop sites by default", "Spell check in pages"),
                 "About" to listOf("Help & guide", "About Firmament", "Buy me a coffee")) to null
@@ -1915,6 +1927,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Clone a Git repository…", icon = "\uf0ed") { start(GitActivity::class.java, "clone") },
             )),
             MenuCategory("\uf552", "Toolbox", listOf(
+                MenuEntry("Gaming keyboard", icon = "\uf11b", hint = "WASD · Space · Shift · arrows", toggle = { GameKeys.enabled(this) }) { toggleGameKeys() },
                 MenuEntry("Developer keyboard", icon = "\uf11c", hint = "Ctrl · Alt · Esc · F1–F12 · arrows", toggle = { DevKeys.enabled(this) }) { toggleDevKeys() },
                 MenuEntry("Barcode & QR scanner", icon = "\uf02a") { start(ScannerActivity::class.java) },
                 MenuEntry("Encode / Decode", icon = "\uf362", choices = { listOf(MenuChoice("Base64", icon = "\uf362", action = tool("b64")), MenuChoice("URL", icon = "\uf0c1", action = tool("url")),

@@ -376,12 +376,59 @@ ${code}
     /** Track an add-on's toolbar action and show its popup when tapped. */
     fun watch(ext: WebExtension) {
         runCatching { ext.tabDelegate = tabDelegate }
+        runCatching { ext.setDownloadDelegate(downloadDelegate) }
         ext.setActionDelegate(object : WebExtension.ActionDelegate {
             override fun onBrowserAction(e: WebExtension, s: GeckoSession?, action: WebExtension.Action) { if (s == null) actions[e.id] = e to action }
             override fun onPageAction(e: WebExtension, s: GeckoSession?, action: WebExtension.Action) { if (s == null && !actions.containsKey(e.id)) actions[e.id] = e to action }
             override fun onTogglePopup(e: WebExtension, action: WebExtension.Action): GeckoResult<GeckoSession>? = popup(e)
             override fun onOpenPopup(e: WebExtension, action: WebExtension.Action): GeckoResult<GeckoSession>? = popup(e)
         })
+    }
+
+    /**
+     * Add-ons that save files (downloads.download: Video DownloadHelper and the like): Android's
+     * download manager fetches them into Downloads, with the add-on's request headers.
+     */
+    private var nextDownload = 1
+    private val downloadDelegate = object : WebExtension.DownloadDelegate {
+        override fun onDownload(source: WebExtension, request: WebExtension.DownloadRequest): GeckoResult<WebExtension.DownloadInitData>? {
+            val ctx = top ?: return null
+            val url = request.request.uri
+            val name = (request.filename?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+                ?: android.webkit.URLUtil.guessFileName(url, null, null)).replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            val result = GeckoResult<WebExtension.DownloadInitData>()
+            val id = nextDownload++
+            ctx.runOnUiThread {
+                runCatching {
+                    if (url.startsWith("data:")) {
+                        val bytes = android.util.Base64.decode(url.substringAfter(","), android.util.Base64.DEFAULT)
+                        val f = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), name)
+                        f.writeBytes(bytes)
+                    } else {
+                        require(url.startsWith("http")) { "This add-on tried to save a page-made file (blob:), which Android can't download." }
+                        val r = android.app.DownloadManager.Request(android.net.Uri.parse(url)).setTitle(name)
+                            .setDescription("From ${source.metaData.name ?: "an add-on"}")
+                            .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                            .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, name)
+                        request.request.headers.forEach { (k, v) -> if (!k.equals("host", true)) runCatching { r.addRequestHeader(k, v) } }
+                        if (request.request.headers.keys.none { it.equals("user-agent", true) })
+                            r.addRequestHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:${org.mozilla.geckoview.BuildConfig.MOZILLA_VERSION.substringBefore('.')}.0) Gecko/20100101 Firefox/${org.mozilla.geckoview.BuildConfig.MOZILLA_VERSION.substringBefore('.')}.0")
+                        (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager).enqueue(r)
+                    }
+                    val dl = GeckoTab.runtime(ctx).webExtensionController.createDownload(id)
+                    val now = System.currentTimeMillis()
+                    val info = object : WebExtension.Download.Info {
+                        override fun filename() = name
+                        override fun startTime() = now
+                        override fun state() = WebExtension.Download.STATE_IN_PROGRESS
+                        override fun fileExists() = false
+                    }
+                    ctx.notice("Downloading $name (see your notifications)")
+                    result.complete(WebExtension.DownloadInitData(dl, info))
+                }.onFailure { e -> ctx.notice("Couldn't download: ${e.message}", true); result.completeExceptionally(e) }
+            }
+            return result
+        }
     }
 
     /** Add-ons that open tabs (tabs.create, the options page) get real Gecko tabs. */
