@@ -127,8 +127,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         intent.dataString?.let { newTab(it, newSession = false) }
     }
 
-    override fun onPause() { super.onPause(); saveTabs(); History.save() }
-    override fun onResume() { super.onResume(); Extensions.top = this; (tab() as? GeckoTab)?.resumed(); (splitOther as? GeckoTab)?.resumed(); Playback.stop(this) }
+    override fun onPause() { isResumedNow = false; super.onPause(); saveTabs(); History.save() }
+    override fun onResume() { super.onResume(); isResumedNow = true; tab()?.let { if (Notifier.unseen.remove(it.id) != null) renderTabs() }; Extensions.top = this; (tab() as? GeckoTab)?.resumed(); (splitOther as? GeckoTab)?.resumed(); Playback.stop(this) }
 
     /** System light/dark changed (or the Theme setting): redraw in the right Breeze palette, keeping tabs. */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -607,6 +607,32 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun chipText(t: BrowserTab) = (if (t === splitOther) "◫ " else "") + (if (t.isPrivate) "🕶 " else "") + (if (t.engine == Engine.GECKO) "🦊 " else "") +
         (if (t.screen != FakeScreen.OFF) "🖥 " else "") + (if (McpServer.controlledTabId == t.id) "🤖 " else "") + t.title
 
+    fun refreshTabStrip() = renderTabs()
+    @Volatile var isResumedNow = false; private set
+
+    /**
+     * New-item count for a tab: website notifications it sent while you were away, or the number
+     * sites put in their title, like "(3) Facebook" or "Inbox (12) - Gmail".
+     */
+    private fun unread(t: BrowserTab): Int {
+        val fromTitle = Regex("""\((\d{1,3})\+?\)""").find(t.title)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        return maxOf(fromTitle, Notifier.unseen[t.id] ?: 0)
+    }
+    /** A small round badge with a count; [fill] null = the theme's accent. */
+    private fun badge(n: Int, fill: Int? = null) = TextView(this).apply {
+        text = if (n > 99) "99+" else "$n"; textSize = 9.5f; gravity = Gravity.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD
+        setTextColor(if (fill == null) pal.accentText else 0xFFFFFFFF.toInt())
+        background = GradientDrawable().apply { setColor(fill ?: pal.accent); cornerRadius = dp(9).toFloat(); setStroke(dp(1), pal.window) }
+        setPadding(dp(4), 0, dp(4), 0); minWidth = dp(17); includeFontPadding = false
+    }
+    /** The edge of a tab peeking out from behind a group's tab, in the group's colour. */
+    private fun stackEdge(color: Int): android.graphics.drawable.Drawable {
+        val r = dp(6).toFloat(); val top = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+        val edge = GradientDrawable().apply { setColor((color and 0x00FFFFFF) or 0xC0000000.toInt()); cornerRadii = top }
+        val fill = GradientDrawable().apply { setColor(stripColor()); cornerRadii = top }
+        return android.graphics.drawable.LayerDrawable(arrayOf(edge, fill)).apply { setLayerInset(0, 0, 0, 0, dp(1)); setLayerInset(1, dp(1), dp(1), dp(1), dp(1)) }
+    }
+
     private fun renderTabs() {
         tabRow.removeAllViews()
         val shown = HashSet<String>(); var curChip: View? = null
@@ -645,17 +671,16 @@ class MainActivity : AppCompatActivity(), TabHost {
                 maxWidth = dp(if (g != null) 170 else 150); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
             })
             if (g != null) {
-                // Count and a caret: this tab opens a list.
-                chip.addView(TextView(this).apply {
-                    text = "${members.size}"; textSize = 10f; gravity = Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt())
-                    background = GradientDrawable().apply { setColor(groups[g]!!.color); cornerRadius = dp(8).toFloat() }
-                    setPadding(dp(5), 0, dp(5), 0); minWidth = dp(16)
-                }, LinearLayout.LayoutParams(WRAP_CONTENT, dp(16)).apply { marginStart = dp(6) })
+                // New items across the group's tabs (emails, messages…), then a caret: this tab opens a list.
+                members.sumOf { unread(it) }.takeIf { it > 0 }?.let { n ->
+                    chip.addView(badge(n), LinearLayout.LayoutParams(WRAP_CONTENT, dp(17)).apply { marginStart = dp(6) })
+                }
                 chip.addView(TextView(this).apply {
                     text = "\uf078"; typeface = Fa.font(this@MainActivity); textSize = 9f; gravity = Gravity.CENTER
                     setTextColor(if (active) pal.muted else onStrip(true)); setPadding(dp(8), 0, dp(10), 0)
                 }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
             } else {
+                unread(t).takeIf { it > 0 }?.let { n -> chip.addView(badge(n), LinearLayout.LayoutParams(WRAP_CONTENT, dp(17)).apply { marginStart = dp(6) }) }
                 // Sound: a speaker that drops down a volume slider with mute.
                 if (Playback.isPlaying(t.id) || t.muted || t.volume < 1f) chip.addView(TextView(this).apply {
                     text = if (t.muted || t.volume == 0f) "\uf6a9" else if (t.volume < 0.5f) "\uf027" else "\uf028"
@@ -674,8 +699,30 @@ class MainActivity : AppCompatActivity(), TabHost {
                     setOnClickListener { closeTab(t) }
                     foreground = android.util.TypedValue().let { tv -> theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true); getDrawable(tv.resourceId) }
                 }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
-            tabRow.addView(chip, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginEnd = dp(2) })
-            if (active) curChip = chip
+            var item: View = chip
+            if (g != null && members.size > 1) {
+                // A stack: one edge peeks out behind for 2 tabs, two for 3 or more, and past 3 a
+                // circle in the group's colour sits on the edges with how many tabs it holds.
+                val color = groups[g]!!.color
+                val layers = minOf(members.size - 1, 2)
+                val counted = members.size > 3
+                val base = dp(4) * layers + (if (counted) dp(4) else 0)
+                item = android.widget.FrameLayout(this).apply {
+                    clipChildren = false; clipToPadding = false
+                    for (k in layers downTo 1) addView(View(this@MainActivity).apply { background = stackEdge(color) },
+                        android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { leftMargin = base - dp(4) * k; topMargin = dp(2) * k })
+                    addView(chip, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { leftMargin = base })
+                    if (counted) addView(TextView(this@MainActivity).apply {
+                        text = if (members.size > 99) "99+" else "${members.size}"; textSize = 9f; gravity = Gravity.CENTER
+                        typeface = android.graphics.Typeface.DEFAULT_BOLD; setTextColor(0xFFFFFFFF.toInt()); includeFontPadding = false
+                        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color); setStroke(dp(1), pal.window) }
+                        contentDescription = "${members.size} tabs"
+                        setOnClickListener { v -> showGroup(g, v) }
+                    }, android.widget.FrameLayout.LayoutParams(dp(17), dp(17), Gravity.START or Gravity.CENTER_VERTICAL).apply { topMargin = dp(2) })
+                }
+            }
+            tabRow.addView(item, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginEnd = dp(2) })
+            if (active) curChip = item
         }
         // Bring the open tab into view, if it's still there when this runs (the strip may have been
         // redrawn in the meantime, which crashed with "must be a descendant of this view").
@@ -1724,6 +1771,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     fun switchTo(i: Int) {
         if (i !in tabs.indices) return
+        Notifier.unseen.remove(tabs[i].id)
         if (splitOther != null && tabs[i] === splitOther) { activatePane(otherPane); return }
         // A picture of the tab we're leaving, for the tab overview.
         tabs.getOrNull(current)?.takeIf { it !== tabs[i] }?.let { snapThumb(it) }

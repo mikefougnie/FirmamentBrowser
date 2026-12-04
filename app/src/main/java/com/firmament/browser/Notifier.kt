@@ -22,6 +22,8 @@ object Notifier {
     /** Gecko notifications, so a tap can be passed back. */
     val gecko = ConcurrentHashMap<Int, org.mozilla.geckoview.WebNotification>()
     private val byTag = ConcurrentHashMap<String, Int>()
+    /** Website notifications each tab sent while you weren't looking at it (shown as a badge on the tab). */
+    val unseen = ConcurrentHashMap<String, Int>()
 
     private fun channel(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
@@ -37,6 +39,9 @@ object Notifier {
         val id = (if (key.isNotEmpty()) byTag[key] else null) ?: next.incrementAndGet()
         if (key.isNotEmpty()) byTag[key] = id
         sent[id] = tabId to pageId
+        MainActivity.instance?.let { m ->
+            if (tabId.isNotBlank() && (m.tab()?.id != tabId || !m.isResumedNow)) { unseen.merge(tabId, 1, Int::plus); m.runOnUiThread { m.refreshTabStrip() } }
+        }
         val open = PendingIntent.getActivity(c, id, Intent(c, MainActivity::class.java).setAction(ACTION_CLICK).putExtra("nid", id)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notify)
