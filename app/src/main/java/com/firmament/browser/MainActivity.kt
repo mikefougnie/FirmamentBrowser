@@ -126,7 +126,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     override fun onPause() { super.onPause(); saveTabs(); History.save() }
-    override fun onResume() { super.onResume(); Extensions.top = this }
+    override fun onResume() { super.onResume(); Extensions.top = this; (tab() as? GeckoTab)?.resumed(); (splitOther as? GeckoTab)?.resumed(); Playback.stop(this) }
 
     /** System light/dark changed (or the Theme setting): redraw in the right Breeze palette, keeping tabs. */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -817,7 +817,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 Extensions.installChrome(this, bytes, "https://chromewebstore.google.com/detail/$id")
             }
             runOnUiThread {
-                r.onSuccess { j -> notice("Installed ${j.optString("name", "the extension")}. It runs in Blink tabs; manage it in F › App › Extensions.", true) }
+                r.onSuccess { j -> notice("Installed ${j.optString("name", "the extension")}. Open it from F › App › Extensions (it runs in Blink tabs).", true) }
                  .onFailure { e -> notice("Couldn't install it: " + (e.message ?: e.toString()), true) }
             }
         }
@@ -1505,6 +1505,30 @@ class MainActivity : AppCompatActivity(), TabHost {
         return t
     }
 
+    /** A Blink tab's page process died: put a fresh view in its place and reload. */
+    fun replaceDeadTab(dead: BlinkTab) = runOnUiThread {
+        val i = tabs.indexOf(dead); if (i < 0) return@runOnUiThread
+        val t = BlinkTab(this, dead.id + "r", dead.session)
+        t.personality = dead.personality; t.screen = dead.screen; t.scrolled = dead.scrolled; t.group = dead.group
+        tabs[i] = t
+        if (splitOther === dead) splitOther = t
+        (dead.view.parent as? android.view.ViewGroup)?.let { p -> val at = p.indexOfChild(dead.view); p.removeView(dead.view); if (p === frame || p === otherPane) p.addView(t.view, at.coerceAtLeast(0)) }
+        runCatching { dead.destroy() }
+        t.applySettings(); if (dead.url.isNotEmpty()) t.load(dead.url)
+        if (i == current) { current = -1; switchTo(i) } else renderTabs()
+        notice("Android closed a page to save memory; reloaded it.")
+    }
+
+    /** A Gecko tab whose session GeckoView opens (an add-on's tabs.create). */
+    fun newExtensionTab(): GeckoTab {
+        val prev = tab()
+        val t = GeckoTab(this, "t${nextTabId++}", prev?.session?.takeIf { !it.startsWith("p") } ?: "${nextSession++}", deferOpen = true)
+        t.personality = Personality.FIREFOX
+        tabs.add(t); switchTo(tabs.lastIndex)
+        runCatching { t.applySettings() }
+        return t
+    }
+
     override fun openPopup(from: BrowserTab): BlinkTab {
         val t = BlinkTab(this, "t${nextTabId++}", from.session)
         t.personality = from.personality; t.screen = from.screen; t.scrolled = from.scrolled
@@ -1795,6 +1819,9 @@ class MainActivity : AppCompatActivity(), TabHost {
                     if (tab()?.engine != Engine.GECKO) notice("Firefox add-ons act on Gecko tabs")
                     act.click()
                 }
+            } + Extensions.chromeWithPages(this).map { x ->
+                // Each Chrome extension with its own pages: tap = its popup, its action, or its page.
+                MenuEntry(x.optString("name"), icon = "\uf12e", hint = "Chrome extension") { ChromeExt.action(this, x.getString("id")) }
             }),
             MenuCategory("\uf084", "Passwords", listOf(
                 MenuEntry("Fill login on this page", icon = "\uf084", hint = if (savedFor(t).isEmpty()) "none saved here" else null) {

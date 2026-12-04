@@ -21,11 +21,13 @@ import java.io.File
  * NOTE: GeckoView's API shifts between releases; if this file fails to compile after
  * a version bump, it's almost always a renamed delegate method.
  */
-class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id, session) {
+class GeckoTab(host: TabHost, id: String, session: String, deferOpen: Boolean = false) : BrowserTab(host, id, session) {
     override val engine = Engine.GECKO
     private val gv = GeckoView(host.activity)
     override val view: View get() = gv
     private val gs: GeckoSession
+    /** The GeckoSession (for add-ons that open tabs: GeckoView opens it itself). */
+    val geckoSession: GeckoSession get() = gs
     private var port: WebExtension.Port? = null
     private var pendingSources: ((List<SourceEntry>) -> Unit)? = null
 
@@ -64,10 +66,25 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
                 }
             }
         }
+        gs.mediaSessionDelegate = object : org.mozilla.geckoview.MediaSession.Delegate {
+            private var title = ""
+            private fun site() = runCatching { android.net.Uri.parse(url).host }.getOrNull() ?: ""
+            override fun onActivated(session: GeckoSession, ms: org.mozilla.geckoview.MediaSession) { Playback.gecko[id] = ms }
+            override fun onDeactivated(session: GeckoSession, ms: org.mozilla.geckoview.MediaSession) { Playback.update(activity, id, false, title, site()) }
+            override fun onMetadata(session: GeckoSession, ms: org.mozilla.geckoview.MediaSession, meta: org.mozilla.geckoview.MediaSession.Metadata) {
+                title = meta.title ?: ""; Playback.gecko[id] = ms }
+            override fun onPlay(session: GeckoSession, ms: org.mozilla.geckoview.MediaSession) { Playback.gecko[id] = ms; Playback.update(activity, id, true, title.ifBlank { this@GeckoTab.title }, site()) }
+            override fun onPause(session: GeckoSession, ms: org.mozilla.geckoview.MediaSession) { Playback.update(activity, id, false, title, site()) }
+            override fun onStop(session: GeckoSession, ms: org.mozilla.geckoview.MediaSession) { Playback.update(activity, id, false, title, site()) }
+        }
         gs.contentBlockingDelegate = object : org.mozilla.geckoview.ContentBlocking.Delegate {
             override fun onContentBlocked(session: GeckoSession, event: org.mozilla.geckoview.ContentBlocking.BlockEvent) { Blocker.bump(id) }
         }
         gs.contentDelegate = object : GeckoSession.ContentDelegate {
+            // Android may stop the page's process while Firmament is in the background (memory);
+            // the page would stay black. Start it again and reload where it was.
+            override fun onKill(session: GeckoSession) { revive("Android closed this page to save memory; reloaded it.") }
+            override fun onCrash(session: GeckoSession) { revive("The page crashed; reloaded it.") }
             override fun onTitleChange(session: GeckoSession, t: String?) { title = t ?: title; changed() }
             // A Firefox add-on link (addons.mozilla.org "Add to Firefox"): install it.
             override fun onExternalResponse(session: GeckoSession, response: org.mozilla.geckoview.WebResponse) {
@@ -94,9 +111,13 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             }
             override fun onPageStop(session: GeckoSession, success: Boolean) { changed() }
         }
-        gs.open(runtime(host.activity))
+        if (!deferOpen) { gs.open(runtime(host.activity)); gv.setSession(gs) }
+        else {
+            // An add-on's tabs.create: GeckoView opens this session itself; show it once it's open.
+            val h = android.os.Handler(android.os.Looper.getMainLooper())
+            h.post(object : Runnable { var n = 0; override fun run() { if (gs.isOpen) runCatching { gv.setSession(gs) } else if (n++ < 100) h.postDelayed(this, 50) } })
+        }
         Extensions.setupGecko(host.activity)
-        gv.setSession(gs)
         whenExtensionReady { ext ->
             gs.webExtensionController.setMessageDelegate(ext, object : WebExtension.MessageDelegate {
                 override fun onConnect(p: WebExtension.Port) {
@@ -204,7 +225,18 @@ class GeckoTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     /** Tell add-ons which tab is in front (tabs.query({active: true}) and toolbar actions use it). */
     fun setActive(on: Boolean) { runCatching { runtime(activity).webExtensionController.setTabActive(gs, on) } }
 
-    override fun destroy() { gs.close() }
+    override fun destroy() { Playback.forget(activity, id); gs.close() }
+
+    private var revived = 0L
+    private fun revive(why: String) = activity.runOnUiThread {
+        val now = System.currentTimeMillis(); if (now - revived < 3000) return@runOnUiThread; revived = now
+        runCatching { gv.releaseSession() }
+        runCatching { if (gs.isOpen) gs.close() }
+        runCatching { gs.open(runtime(activity)); gv.setSession(gs); if (url.isNotEmpty()) gs.loadUri(url) }
+        activity.notice(why)
+    }
+    /** Called when Firmament comes back to the front: make sure the page draws again. */
+    fun resumed() { runCatching { if (!gs.isOpen) revive("Reloaded the page") else { gs.setActive(true); gs.setFocused(true) } } }
 
     companion object {
         private var rt: GeckoRuntime? = null

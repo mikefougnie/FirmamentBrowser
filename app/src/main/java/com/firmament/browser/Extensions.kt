@@ -57,7 +57,11 @@ object Extensions {
 
     @Synchronized fun blinkList(ctx: Context): JSONArray { init(ctx); return JSONArray(items.map { JSONObject(it.json.toString()).apply { remove("code"); remove("css") } }) }
     @Synchronized fun setEnabled(ctx: Context, id: String, on: Boolean) { init(ctx); items.firstOrNull { it.id == id }?.json?.put("enabled", on); save() }
-    @Synchronized fun remove(ctx: Context, id: String) { init(ctx); items.removeAll { it.id == id }; File(dir, "$id.js").delete(); save() }
+    @Synchronized fun remove(ctx: Context, id: String) { init(ctx); items.removeAll { it.id == id }; File(dir, "$id.js").delete(); File(dir, id).deleteRecursively(); ChromeExt.stop(id); save() }
+    /** A Chrome extension's record (null if not installed). */
+    @Synchronized fun chromeItem(ctx: Context, id: String): JSONObject? { init(ctx); return items.firstOrNull { it.id == id && it.kind == "chrome" }?.json }
+    @Synchronized fun chromeWithPages(ctx: Context): List<JSONObject> { init(ctx); return items.filter { it.kind == "chrome" && it.enabled && it.json.has("pages") }.map { it.json } }
+    fun extDir(ctx: Context, id: String): File { init(ctx); return File(dir, id) }
     fun source(ctx: Context, id: String): String { init(ctx); return File(dir, "$id.js").takeIf { it.exists() }?.readText() ?: "" }
 
     /** Blink tabs register so they pick up changes on their next page load. */
@@ -141,9 +145,20 @@ object Extensions {
             messages.keys().asSequence().firstOrNull { it.equals(r.groupValues[1], true) }?.let { messages.getJSONObject(it).optString("message") } ?: r.value }
         val name = msg(manifest.optString("name", "Extension"))
         val cs = manifest.optJSONArray("content_scripts") ?: JSONArray()
-        require(cs.length() > 0) { "\"$name\" has no content scripts, so it can't run in Blink tabs (its features need a background page or popup). Use a Gecko tab with the Firefox version of it instead." }
         val extId = "cx_" + Integer.toHexString((name + manifest.optString("version")).hashCode()).replace("-", "n")
         val msgs = JSONObject(); messages.keys().forEach { k -> msgs.put(k.lowercase(), messages.getJSONObject(k).optString("message")) }
+        // Its own pages (popup, options, new tab, background) run from its files: see ChromeExt.
+        val act = manifest.optJSONObject("action") ?: manifest.optJSONObject("browser_action") ?: manifest.optJSONObject("page_action")
+        val bg = manifest.optJSONObject("background")
+        val pages = JSONObject()
+            .put("popup", act?.optString("default_popup") ?: "")
+            .put("options", manifest.optJSONObject("options_ui")?.optString("page") ?: manifest.optString("options_page"))
+            .put("newtab", manifest.optJSONObject("chrome_url_overrides")?.optString("newtab") ?: "")
+            .put("bgWorker", bg?.optString("service_worker") ?: "").put("bgModule", bg?.optString("type") == "module")
+            .put("bgScripts", bg?.optJSONArray("scripts") ?: JSONArray()).put("bgPage", bg?.optString("page") ?: "")
+            .put("hasAction", act != null)
+        val hasPages = listOf("popup", "options", "newtab", "bgWorker", "bgPage").any { pages.optString(it).isNotBlank() } || pages.getJSONArray("bgScripts").length() > 0
+        require(cs.length() > 0 || hasPages) { "\"$name\" has nothing Firmament can run (no pages or page scripts)." }
         val out = JSONObject().put("id", extId).put("kind", "chrome").put("name", name)
             .put("version", manifest.optString("version")).put("description", msg(manifest.optString("description")))
             .put("source", source).put("enabled", true).put("installed", System.currentTimeMillis())
@@ -161,9 +176,13 @@ object Extensions {
                 .put("allFrames", c.optBoolean("all_frames", false)).put("messages", msgs)
             parts.append(buildScript(info, js.toString(), css.toString())).append("\n"); n++
         }
-        require(n > 0) { "\"$name\"'s content scripts are empty" }
-        out.put("matches", allMatches).put("parts", n)
+        require(n > 0 || hasPages) { "\"$name\"'s content scripts are empty" }
+        out.put("matches", allMatches).put("parts", n).put("pages", pages)
         File(dir, "$extId.js").writeText(parts.toString())
+        // Keep all its files, for its pages.
+        val fdir = File(dir, extId); fdir.deleteRecursively(); fdir.mkdirs()
+        files.forEach { (k, v) -> if (k.startsWith(base)) { val f = File(fdir, k.removePrefix(base)); if (f.canonicalPath.startsWith(fdir.canonicalPath)) { f.parentFile?.mkdirs(); f.writeBytes(v) } } }
+        File(fdir, "__messages.json").writeText(msgs.toString())
         synchronized(this) { items.removeAll { it.id == extId }; items += Item(out); save() }
         return out
     }
@@ -356,12 +375,25 @@ ${code}
 
     /** Track an add-on's toolbar action and show its popup when tapped. */
     fun watch(ext: WebExtension) {
+        runCatching { ext.tabDelegate = tabDelegate }
         ext.setActionDelegate(object : WebExtension.ActionDelegate {
             override fun onBrowserAction(e: WebExtension, s: GeckoSession?, action: WebExtension.Action) { if (s == null) actions[e.id] = e to action }
             override fun onPageAction(e: WebExtension, s: GeckoSession?, action: WebExtension.Action) { if (s == null && !actions.containsKey(e.id)) actions[e.id] = e to action }
             override fun onTogglePopup(e: WebExtension, action: WebExtension.Action): GeckoResult<GeckoSession>? = popup(e)
             override fun onOpenPopup(e: WebExtension, action: WebExtension.Action): GeckoResult<GeckoSession>? = popup(e)
         })
+    }
+
+    /** Add-ons that open tabs (tabs.create, the options page) get real Gecko tabs. */
+    private val tabDelegate = object : WebExtension.TabDelegate {
+        override fun onNewTab(source: WebExtension, details: WebExtension.CreateTabDetails): GeckoResult<GeckoSession>? {
+            val m = MainActivity.instance ?: return null
+            return GeckoResult.fromValue(m.newExtensionTab().geckoSession)
+        }
+        override fun onOpenOptionsPage(source: WebExtension) {
+            val u = source.metaData.optionsPageUrl ?: return
+            MainActivity.instance?.let { m -> m.runOnUiThread { m.newTab(u, false, Engine.GECKO) } }
+        }
     }
 
     private fun popup(e: WebExtension): GeckoResult<GeckoSession>? {

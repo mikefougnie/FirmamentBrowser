@@ -92,6 +92,14 @@
 </ul>
 </section>
 
+<section id="bgplay" data-title="Background playback and pages that went black">
+<h2>Background playback</h2>
+<ul>
+  <li>Videos and music keep playing when you leave Firmament or turn the screen off. Sites like YouTube are told they're still on screen. While something plays, a media notification with Play/Pause and Close keeps Firmament running.</li>
+  <li>If Android stops a page to save memory while Firmament is in the background, Firmament now reloads it when you come back instead of showing a black page.</li>
+</ul>
+</section>
+
 <section id="fullscreen" data-title="Full screen (F11), desktop site, text size">
 <h2>Full screen, desktop site, text size</h2>
 <ul>
@@ -110,7 +118,8 @@
       <li>Firefox add-ons (addons.mozilla.org) open in Gecko as desktop Firefox, so the full desktop catalogue shows.</li>
       <li>The Chrome Web Store opens in Blink as desktop Chrome, so it no longer says it's desktop-only.</li>
       <li>On an extension's page, an <b>Install in Firmament</b> bar appears. Tap it to install.</li>
-      <li>Firefox add-ons run with full WebExtension support in Gecko tabs. Chrome extensions run their page scripts in Blink tabs.</li>
+      <li>Firefox add-ons run with full WebExtension support in Gecko tabs. Their buttons are under F › App › Extensions. An add-on that opens its own page (a game or a dashboard, say) opens it in a new Gecko tab.</li>
+      <li>Chrome extensions run in Blink tabs. Their page scripts run on the sites they're made for. Their own pages also work, such as popups, options, games and new-tab pages, with a background page for their logic. Tap one under F › App › Extensions. Most common chrome.* features work: storage, tabs, messages, alarms, notifications and translations. Features that need deeper access to the browser, like blocking requests or reading other tabs, don't.</li>
     </ul>
   </li>
   <li><b>Developer keyboard</b> (F › Developer › Utilities › Toolbox, or a toolbar button): two rows of keys phones don't have, shown above your keyboard.

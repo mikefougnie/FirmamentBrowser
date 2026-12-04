@@ -90,6 +90,17 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         web.addJavascriptInterface(Dial.Bridge(this), "FmDial")   // answers only while this tab shows the Speed Dial
         // Web notifications (WebView has none): the page's Notification comes from shared/notify.js.
         web.addJavascriptInterface(NotifyBridge(), "FmNotify")
+        // chrome.* for Chrome extension pages opened in this tab (answers only on their origin).
+        web.addJavascriptInterface(ChromeExt.Bridge(activity, web) { ChromeExt.idOf(runCatching { android.net.Uri.parse(url).host }.getOrNull()) }, "FmExt")
+        // Background playback: pages stay "visible", and play/pause drives the media notification.
+        web.addJavascriptInterface(object {
+            @android.webkit.JavascriptInterface fun state(playing: Boolean, title: String) {
+                if (isPrivate && !playing) return
+                Playback.update(activity, id, playing, title, runCatching { android.net.Uri.parse(url).host }.getOrNull() ?: "")
+            }
+        }, "FmMedia")
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
+            runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/bgplay.js"), setOf("https://*", "http://*")) }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
             runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/notify.js"), setOf("https://*", "http://*")) }
         setupPasswords()
@@ -119,6 +130,8 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): android.webkit.WebResourceResponse? {
                 // The app's own pages (Speed Dial, reader view…) come from its assets.
                 if (r.url.host == "appassets.androidplatform.net") return assetLoader.shouldInterceptRequest(r.url)
+                // A Chrome extension's own pages (popup, options, games…) come from its files.
+                ChromeExt.serve(activity, r.url)?.let { return it }
                 // Ad & tracker blocker: known ad/tracking hosts get an empty answer.
                 if (r.isForMainFrame) Blocker.reset(id)
                 else if (Blocker.shouldBlock(activity, r.url.host, runCatching { android.net.Uri.parse(url).host }.getOrNull())) {
@@ -129,6 +142,12 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
                 if (com.firmament.browser.net.NetLog.observing && cdp?.connected != true)
                     com.firmament.browser.net.NetLog.onBasic(id, r.method, r.url.toString(), r.requestHeaders ?: emptyMap())
                 return null
+            }
+            // The page's process was stopped (memory) or crashed: replace this tab's view instead of
+            // letting the whole app close, and reload the page.
+            override fun onRenderProcessGone(v: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                (host as? MainActivity)?.replaceDeadTab(this@BlinkTab)
+                return true
             }
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 val s = r.url.scheme ?: return false
@@ -512,6 +531,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     }
 
     override fun destroy() {
+        Playback.forget(activity, id)
         Extensions.detach(this); cdp?.close(); web.stopLoading(); web.destroy()
         // Private tab: wipe its cookie jar and storage once no other tab uses that session.
         if (isPrivate && profilesSupported && (host as? MainActivity)?.sessionInUse(session) != true)
