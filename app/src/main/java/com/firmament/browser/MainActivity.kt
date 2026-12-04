@@ -83,10 +83,15 @@ class MainActivity : AppCompatActivity(), TabHost {
         Breeze.applyNightMode(this)
         super.onCreate(savedInstanceState)
         Premium.init(application)
-        // Someone who picked an icon before Orbit existed keeps theirs: hide the new default entry.
-        getSharedPreferences("prefs", MODE_PRIVATE).getString("appIcon", null)?.takeIf { it != "orbit" }?.let {
-            runCatching { packageManager.setComponentEnabledSetting(android.content.ComponentName(this, "$packageName.IconOrbit"),
-                android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP) }
+        // Someone who picked an icon earlier keeps it: make sure only that launcher entry is on.
+        getSharedPreferences("prefs", MODE_PRIVATE).getString("appIcon", null)?.let { saved ->
+            val want = appIconColor()
+            if (saved == "orbit") getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("appIcon", want).apply()
+            ICON_KEYS.forEach { key ->
+                val cn = android.content.ComponentName(this, aliasOf(key))
+                val st = if (key == want) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                runCatching { if (packageManager.getComponentEnabledSetting(cn) != st) packageManager.setComponentEnabledSetting(cn, st, android.content.pm.PackageManager.DONT_KILL_APP) }
+            }
         }
         instance = this
         TextStore.init(this)
@@ -388,14 +393,21 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     // ---------------- App icon background colour ----------------
-    private val ICON_COLORS = listOf(Triple("orbit", "Orbit (default)", "#050712"), Triple("white", "White", "#FFFFFF"),Triple("sky", "Sky", "#DCEEFF"),Triple("navy", "Navy", "#041239"),Triple("midnight", "Midnight", "#101418"),Triple("purple", "Purple", "#2B1055"),Triple("gold", "Gold", "#F6C945"),Triple("crimson", "Crimson", "#7F1D1D"),Triple("rich", "Full space logo (HTML · CSS · JS · PHP · SQL)", "#3DAEE9"))
-    private fun appIconColor() = getSharedPreferences("prefs", MODE_PRIVATE).getString("appIcon", "orbit") ?: "orbit"
+    /** App icon = an F symbol (light: the glassy orbit F; dark: the original blue F) on a background colour. */
+    private val ICON_BGS = listOf(Triple("midnight", "Midnight", "#101418"), Triple("navy", "Navy", "#041239"), Triple("purple", "Purple", "#2B1055"),
+        Triple("crimson", "Crimson", "#7F1D1D"), Triple("gold", "Gold", "#F6C945"), Triple("sky", "Sky", "#DCEEFF"), Triple("white", "White", "#FFFFFF"))
+    /** Launcher keys: dark F = the colour name (as before), light F = "light_<colour>", plus the full space logo. */
+    private val ICON_KEYS: List<String> get() = ICON_BGS.map { "light_${it.first}" } + ICON_BGS.map { it.first } + "rich"
+    private fun aliasOf(key: String) = "$packageName.Icon" + key.split('_').joinToString("") { it.replaceFirstChar { c -> c.uppercase() } }
+    private fun iconSymbol(k: String = appIconColor()) = when { k == "rich" -> "rich"; k.startsWith("light_") -> "light"; else -> "dark" }
+    private fun iconBg(k: String = appIconColor()) = k.removePrefix("light_").takeIf { b -> ICON_BGS.any { it.first == b } } ?: "midnight"
+    private fun appIconColor() = getSharedPreferences("prefs", MODE_PRIVATE).getString("appIcon", null)?.let { if (it == "orbit") "light_midnight" else it } ?: "light_midnight"
     /** Switch the launcher icon by enabling one colour's launcher entry and disabling the rest. */
     private fun setAppIconColor(k: String) {
         if (k == appIconColor()) return
         val pm = packageManager
-        ICON_COLORS.forEach { (key, _, _) ->
-            pm.setComponentEnabledSetting(android.content.ComponentName(this, "$packageName.Icon${key.replaceFirstChar { it.uppercase() }}"),
+        ICON_KEYS.forEach { key ->
+            pm.setComponentEnabledSetting(android.content.ComponentName(this, aliasOf(key)),
                 if (key == k) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                 android.content.pm.PackageManager.DONT_KILL_APP)
         }
@@ -608,8 +620,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun restartAfterImport() {
         // The app icon is a launcher setting, so apply the imported choice now.
         val k = appIconColor()
-        ICON_COLORS.forEach { (key, _, _) ->
-            runCatching { packageManager.setComponentEnabledSetting(android.content.ComponentName(this, "$packageName.Icon${key.replaceFirstChar { it.uppercase() }}"),
+        ICON_KEYS.forEach { key ->
+            runCatching { packageManager.setComponentEnabledSetting(android.content.ComponentName(this, aliasOf(key)),
                 if (key == k) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                 android.content.pm.PackageManager.DONT_KILL_APP) }
         }
@@ -2383,12 +2395,20 @@ class MainActivity : AppCompatActivity(), TabHost {
                     val cur = getSharedPreferences("prefs", MODE_PRIVATE).getString("menuIcon", "rich")
                     listOf("rich" to "Full logo (default)", "simple" to "Simple F").map { (k, l) -> MenuChoice(l, cur == k) { getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("menuIcon", k).apply(); applyTheme() } }
                 }),
-                MenuEntry("App icon", icon = "\uf5fd", value = { ICON_COLORS.firstOrNull { it.first == appIconColor() }?.second }, choices = {
-                    ICON_COLORS.map { (k, label, hex) ->
-                        // The real launcher icon, masked to this phone's icon shape like on the home screen.
-                        val img = runCatching { androidx.core.content.ContextCompat.getDrawable(this, resources.getIdentifier("ic_launcher_$k", "mipmap", packageName)) }.getOrNull()
-                        MenuChoice(label, appIconColor() == k, "\uf111", iconColor = android.graphics.Color.parseColor(hex), image = img) { setAppIconColor(k) }
-                    }
+                MenuEntry("App icon", icon = "\uf5fd", value = {
+                    if (iconSymbol() == "rich") "Full space logo" else (if (iconSymbol() == "light") "Light F" else "Blue F") + " on " + (ICON_BGS.firstOrNull { it.first == iconBg() }?.second ?: "")
+                }, choices = {
+                    // The real launcher icons, masked to this phone's icon shape, as on the home screen.
+                    fun img(k: String) = runCatching { androidx.core.content.ContextCompat.getDrawable(this, resources.getIdentifier("ic_launcher_$k", "mipmap", packageName)) }.getOrNull()
+                    val sym = iconSymbol().let { if (it == "rich") "light" else it }; val bg = iconBg()
+                    fun key(s2: String, b: String) = if (s2 == "light") "light_$b" else b
+                    listOf("light" to "Light F (glassy, with ring)", "dark" to "Blue F (original)").map { (s2, label) ->
+                        MenuChoice(label, iconSymbol() == s2, "\uf111", image = img(key(s2, bg))) { setAppIconColor(key(s2, bg)) }
+                    } +
+                    ICON_BGS.map { (b, label, hex) ->
+                        MenuChoice("$label background", iconSymbol() != "rich" && bg == b, "\uf111", iconColor = android.graphics.Color.parseColor(hex), image = img(key(sym, b))) { setAppIconColor(key(sym, b)) }
+                    } +
+                    MenuChoice("Full space logo (HTML · CSS · JS · PHP · SQL)", iconSymbol() == "rich", "\uf111", image = img("rich")) { setAppIconColor("rich") }
                 }),
                 MenuEntry("Tab bar colour", icon = "\uf1fc", value = {
                     when (val m = tabBarMode()) { "theme" -> "Theme"; "accent" -> "Accent"; "page" -> "Page"; else -> TAB_COLORS.entries.firstOrNull { it.value == m }?.key ?: "Custom" }
