@@ -6,6 +6,7 @@
 <title>Bookmarks</title>
 <link rel="stylesheet" href="../shared/tool.css">
 <script src="../shared/theme.js"></script>
+<script src="../shared/sortable.js"></script>
 <style>
   @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
   .fa { font-family: FA; font-style: normal; font-weight: 900; }
@@ -165,6 +166,11 @@
     if (folder) { var d = JSON.parse(Fm.list(folder)); go(d.path.length > 1 ? d.path[d.path.length - 2].id : 0); return 'stay'; }
     return 'close';
   };
+  // Hold a bookmark or folder: let go for its options, or drag it up or down to reorder.
+  FmSort($('list'), { items: '.item', scroller: $('list'),
+    enabled: function () { return !$('q').value.trim(); },
+    onHold: function (el) { var i = +el.dataset.i; options(items[i], i); },
+    onDrop: function (from, to) { Fm.move(items[from].id, folder, to > from ? to + 1 : to); render(); } });
   window.addEventListener('focus', render);
   render();
 </script>

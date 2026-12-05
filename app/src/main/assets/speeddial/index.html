@@ -88,6 +88,7 @@
   <div id="featWrap"><h2>Firmament</h2><div class="grid" id="feats"></div></div>
   <div id="recWrap"><h2>Recently visited</h2><div class="recent" id="recent"></div></div>
 </main>
+<script src="../shared/sortable.js"></script>
 <script>
   var B = window.FmDial, D = {};
   function showTier() {
@@ -120,14 +121,6 @@
   }
   function save() { if (B) B.saveTiles(JSON.stringify(D.tiles)); }
 
-  // long press → a Breeze dropdown
-  function hold(node, fn) {
-    var t = null, fired = false;
-    node.addEventListener('pointerdown', function (e) { fired = false; t = setTimeout(function () { fired = true; t = null; if (navigator.vibrate) navigator.vibrate(12); fn(); }, 480); });
-    ['pointerup', 'pointercancel', 'pointerleave', 'pointermove'].forEach(function (ev) { node.addEventListener(ev, function (e) { if (ev === 'pointermove' && e.movementX * e.movementX + e.movementY * e.movementY < 30) return; if (t) { clearTimeout(t); t = null; } }); });
-    node.addEventListener('click', function (e) { if (fired) { e.preventDefault(); fired = false; } });
-    node.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-  }
   function dropdown(anchor, title, items) {
     var bg = el('div', { className: 'ddBg' }), m = el('div', { className: 'dd' });
     m.appendChild(el('div', { className: 'ddH', textContent: title }));
@@ -160,7 +153,7 @@
       s.appendChild(el('label', { textContent: 'Firmament tiles' }));
       D.features.forEach(function (f) {
         var on = D.shown.indexOf(f.id) >= 0, c = el('input', { type: 'checkbox', checked: on });
-        c.onchange = function () { D.shown = D.features.map(function (x) { return x.id; }).filter(function (id) { return id === f.id ? c.checked : D.shown.indexOf(id) >= 0; }); if (B) B.saveFeatures(JSON.stringify(D.shown)); render(); };
+        c.onchange = function () { D.shown = D.shown.filter(function (id) { return id !== f.id; }); if (c.checked) D.shown.push(f.id); if (B) B.saveFeatures(JSON.stringify(D.shown)); render(); };
         s.appendChild(el('label', { className: 'chk' }, [el('span', { className: 'fa', textContent: f.glyph }), el('span', { textContent: f.title }), c]));
       });
       var rc = el('input', { type: 'checkbox', checked: D.showRecent !== false });
@@ -187,21 +180,18 @@
     D.tiles.forEach(function (t, i) {
       var sq = el('div', { className: 'sq' }); iconFor(t.url, sq);
       var a = el('a', { className: 'tile', href: t.url }, [sq, el('div', { className: 't', textContent: t.title || host(t.url) })]);
-      hold(a, function () { dropdown(a, t.title || host(t.url), [
-        ['', 'Edit', function () { editTile(i); }],
-        ['', 'Move left', function () { if (i > 0) { D.tiles.splice(i - 1, 0, D.tiles.splice(i, 1)[0]); save(); render(); } }],
-        ['', 'Move right', function () { if (i < D.tiles.length - 1) { D.tiles.splice(i + 1, 0, D.tiles.splice(i, 1)[0]); save(); render(); } }],
-        ['', 'Remove', function () { D.tiles.splice(i, 1); save(); render(); }, true]]); });
+      a.dataset.i = i;
       g.appendChild(a);
     });
     var add = el('a', { className: 'tile add', href: '#' }, [el('div', { className: 'sq' }, el('span', { className: 'fa', textContent: '' })), el('div', { className: 't', textContent: 'Add' })]);
     add.onclick = function (e) { e.preventDefault(); editTile(null); }; g.appendChild(add);
 
     var f = $('feats'); f.innerHTML = '';
-    var shown = D.features.filter(function (x) { return D.shown.indexOf(x.id) >= 0; });
+    // in your order (drag to rearrange)
+    var shown = D.shown.map(function (id) { return D.features.filter(function (x) { return x.id === id; })[0]; }).filter(Boolean);
     $('featWrap').style.display = shown.length ? '' : 'none';
     shown.forEach(function (x) {
-      var a = el('a', { className: 'tile feat', href: '#' }, [el('div', { className: 'sq' }, el('span', { className: 'fa', textContent: x.glyph })), el('div', { className: 't', textContent: x.title })]);
+      var a = el('a', { className: 'tile feat', href: '#', 'data-id': x.id }, [el('div', { className: 'sq' }, el('span', { className: 'fa', textContent: x.glyph })), el('div', { className: 't', textContent: x.title })]);
       a.onclick = function (e) { e.preventDefault(); if (B) B.feature(x.id); };
       f.appendChild(a);
     });
@@ -215,6 +205,18 @@
     });
   }
   $('gear').onclick = settings;
+  // Hold a tile: let go for its menu, or drag it somewhere else.
+  FmSort($('tiles'), { items: '.tile:not(.add)',
+    onHold: function (a) { var i = +a.dataset.i, t = D.tiles[i]; dropdown(a, t.title || host(t.url), [
+      ['', 'Edit', function () { editTile(i); }],
+      ['', 'Remove', function () { D.tiles.splice(i, 1); save(); render(); }, true]]); },
+    onDrop: function (from, to) { D.tiles.splice(to, 0, D.tiles.splice(from, 1)[0]); save(); render(); } });
+  FmSort($('feats'), { items: '.tile',
+    onHold: function (a) { var id = a.dataset.id; dropdown(a, a.textContent.replace(/^[\ue000-\uf8ff]/, ''), [
+      ['\uf070', 'Hide from Speed Dial', function () { D.shown = D.shown.filter(function (x) { return x !== id; }); if (B) B.saveFeatures(JSON.stringify(D.shown)); render(); }]]); },
+    onDrop: function () {
+      var ids = Array.prototype.map.call($('feats').children, function (n) { return n.dataset.id; });
+      D.shown = ids.concat(D.shown.filter(function (x) { return ids.indexOf(x) < 0; })); if (B) B.saveFeatures(JSON.stringify(D.shown)); render(); } });
   function applyWallpaper() {
     document.body.classList.toggle('wp', !!D.wallpaper);
     document.body.style.setProperty('--wp', D.wallpaper ? 'url("' + D.wallpaper + '")' : 'none');
