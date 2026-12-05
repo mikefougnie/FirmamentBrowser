@@ -223,15 +223,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             val fill = android.graphics.drawable.ClipDrawable(tint, Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL).apply { level = 0 }
             loadFill = fill
             background = android.graphics.drawable.LayerDrawable(arrayOf(base, fill))
-            setPadding(dp(30), dp(6), dp(10), dp(6))
-            // Reading: the address runs under the frosted buttons. Typing: it stops before them.
-            setOnFocusChangeListener { v, has -> v.setPadding(v.paddingLeft, v.paddingTop, if (has) dp(if (keyIcon.visibility == View.VISIBLE) 96 else 68) else dp(10), v.paddingBottom); glass?.invalidate() }
-            addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun onTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun afterTextChanged(e: android.text.Editable?) { glass?.invalidate() }
-            })
-            setOnScrollChangeListener { _, _, _, _, _ -> glass?.invalidate() }
+            setPadding(dp(30), dp(6), dp(62), dp(6))
             setSelectAllOnFocus(true)
             setOnEditorActionListener { _, a, e ->
                 if (a == EditorInfo.IME_ACTION_GO || e?.keyCode == KeyEvent.KEYCODE_ENTER) { go(text.toString()); true } else false
@@ -246,35 +238,30 @@ class MainActivity : AppCompatActivity(), TabHost {
         // Star at the end of the address: filled when this page is bookmarked.
         starIcon = TextView(this).apply {
             text = "\uf005"; typeface = Fa.font(this@MainActivity); textSize = 14f; gravity = Gravity.CENTER
-            setPadding(dp(7), 0, dp(7), 0); setTextColor(p.muted); contentDescription = "Bookmark this page"
-            setShadowLayer(dp(3).toFloat(), 0f, 0f, p.view)
+            setPadding(dp(8), 0, dp(10), 0); setTextColor(p.muted); alpha = 0.55f; contentDescription = "Bookmark this page"
             setOnClickListener { toggleBookmark() }
             setOnLongClickListener { start(BookmarksActivity::class.java); true }
         }
         // Key: shown when this page has a login form and a saved login for its site. Tap to fill.
         keyIcon = TextView(this).apply {
             text = "\uf084"; typeface = Fa.font(this@MainActivity); textSize = 14f; gravity = Gravity.CENTER
-            setPadding(dp(7), 0, dp(7), 0); setTextColor(p.accent); visibility = View.GONE; contentDescription = "Fill saved login"
-            setShadowLayer(dp(3).toFloat(), 0f, 0f, p.view)
+            setPadding(dp(8), 0, dp(4), 0); setTextColor(p.accent); visibility = View.GONE; contentDescription = "Fill saved login"
             setOnClickListener { fillLoginMenu() }
             setOnLongClickListener { start(PasswordsActivity::class.java); true }
         }
         // Reload, inside the address bar at the end (long-press: hard reload, keeping logins).
         val reloadIcon = TextView(this).apply {
             text = "\uf2f9"; typeface = Fa.font(this@MainActivity); textSize = 15f; gravity = Gravity.CENTER
-            setPadding(dp(7), 0, dp(7), 0); setTextColor(p.text); contentDescription = "Reload"
-            setShadowLayer(dp(3).toFloat(), 0f, 0f, p.view)
+            setPadding(dp(6), 0, dp(10), 0); setTextColor(p.text); contentDescription = "Reload"
             setOnClickListener { tab()?.reload(hard = false) }
             setOnLongClickListener { tab()?.reload(hard = true); notice("Hard reload (logins kept)"); true }
         }
         val urlBox = FrameLayout(this).apply {
             addView(urlBar, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
             addView(lockIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL))
-            // Aero-style glass over the end of the address: the text runs underneath, blurred.
-            addView(GlassView(context, urlBar, p.view).also { glass = it }, FrameLayout.LayoutParams(dp(66), MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { topMargin = dp(1); bottomMargin = dp(1); marginEnd = dp(1) })
-            addView(reloadIcon, FrameLayout.LayoutParams(dp(28), dp(26), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(4) })
-            addView(starIcon, FrameLayout.LayoutParams(dp(28), dp(26), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(34) })
-            addView(keyIcon, FrameLayout.LayoutParams(dp(28), dp(26), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(64) })
+            addView(reloadIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL))
+            addView(starIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(31) })
+            addView(keyIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(61) })
         }
         // Your toolbar shortcuts (F › Settings & Help › Toolbar buttons, or long-press one):
         // the ones placed before the address bar go on its left, the rest on its right.
@@ -736,75 +723,6 @@ class MainActivity : AppCompatActivity(), TabHost {
         override fun setAlpha(a: Int) { pFill.alpha = a; pLine.alpha = a }
         override fun setColorFilter(cf: android.graphics.ColorFilter?) { pFill.colorFilter = cf; pLine.colorFilter = cf }
         @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
-    }
-
-    private var glass: GlassView? = null
-
-    /**
-     * Glass like Windows Aero: a real Gaussian-style blur of the address box behind the buttons
-     * (drawn from the address itself, shrunk, blurred and scaled back up), lightly tinted so the
-     * icons read clearly, and feathered at its left edge so the sharp text melts into it.
-     */
-    class GlassView(c: android.content.Context, private val source: View, private val tint: Int) : View(c) {
-        private var small: android.graphics.Bitmap? = null
-        private val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
-        private val tintPaint = android.graphics.Paint()
-        private val featherPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
-        init { isClickable = false; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
-        override fun onDraw(canvas: android.graphics.Canvas) {
-            val w = width; val h = height; if (w <= 0 || h <= 0) return
-            val s = 4 // work at quarter size: cheap, and the scale-up adds softness
-            val bw = maxOf(1, w / s); val bh = maxOf(1, h / s)
-            val bmp = small?.takeIf { it.width == bw && it.height == bh } ?: android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888).also { small = it }
-            bmp.eraseColor(0)
-            val bc = android.graphics.Canvas(bmp)
-            bc.scale(1f / s, 1f / s); bc.translate(-(left - source.left).toFloat(), -(top - source.top).toFloat())
-            bc.translate(-source.scrollX.toFloat(), -source.scrollY.toFloat())
-            runCatching { source.draw(bc) }
-            boxBlur(bmp, 2); boxBlur(bmp, 2); boxBlur(bmp, 2)   // three box blurs ≈ a Gaussian
-            val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
-            canvas.drawBitmap(bmp, null, android.graphics.Rect(0, 0, w, h), paint)
-            tintPaint.color = androidx.core.graphics.ColorUtils.setAlphaComponent(tint, 0x59)
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), tintPaint)
-            // feather the left edge so it fades in
-            val f = minOf(w * 0.3f, 14 * resources.displayMetrics.density)
-            featherPaint.shader = android.graphics.LinearGradient(0f, 0f, f, 0f, 0x00000000, 0xFF000000.toInt(), android.graphics.Shader.TileMode.CLAMP)
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), featherPaint)
-            canvas.restoreToCount(layer)
-        }
-        private fun boxBlur(b: android.graphics.Bitmap, r: Int) {
-            val w = b.width; val h = b.height; val src = IntArray(w * h); b.getPixels(src, 0, w, 0, 0, w, h)
-            val tmp = IntArray(w * h)
-            fun pass(a: IntArray, o: IntArray, len: Int, lines: Int, step: Int, lineStep: Int) {
-                for (l in 0 until lines) {
-                    var sa = 0; var sr = 0; var sg = 0; var sb = 0
-                    val base = l * lineStep
-                    fun px(i: Int) = a[base + i.coerceIn(0, len - 1) * step]
-                    for (i in -r..r) { val c = px(i); sa += c ushr 24; sr += (c shr 16) and 255; sg += (c shr 8) and 255; sb += c and 255 }
-                    val n = 2 * r + 1
-                    for (i in 0 until len) {
-                        o[base + i * step] = ((sa / n) shl 24) or ((sr / n) shl 16) or ((sg / n) shl 8) or (sb / n)
-                        val add = px(i + r + 1); val sub = px(i - r)
-                        sa += (add ushr 24) - (sub ushr 24); sr += ((add shr 16) and 255) - ((sub shr 16) and 255)
-                        sg += ((add shr 8) and 255) - ((sub shr 8) and 255); sb += (add and 255) - (sub and 255)
-                    }
-                }
-            }
-            pass(src, tmp, w, h, 1, w)   // rows
-            pass(tmp, src, h, w, w, 1)   // columns
-            b.setPixels(src, 0, w, 0, 0, w, h)
-        }
-    }
-
-    /**
-     * Frosted glass for the buttons inside the address box: a soft, see-through pill of the box's
-     * own colour, strong enough that the icon reads clearly, light enough that the address text
-     * beneath stays readable. (Android can't blur what's behind a view, so it's a frost.)
-     */
-    private fun frosted(): android.graphics.drawable.Drawable = android.graphics.drawable.GradientDrawable().apply {
-        cornerRadius = dp(8).toFloat()
-        setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(pal.view, 0xA6))
-        setStroke(dp(1), androidx.core.graphics.ColorUtils.setAlphaComponent(pal.text, 0x1F))
     }
 
     /**
@@ -1696,7 +1614,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         loadAnim = android.animation.ValueAnimator.ofInt(from, p * 100).apply {
             duration = if (p >= 100) 180 else 260
             interpolator = android.view.animation.DecelerateInterpolator()
-            addUpdateListener { fill.level = it.animatedValue as Int; glass?.invalidate() }
+            addUpdateListener { fill.level = it.animatedValue as Int }
             if (p >= 100) addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(a: android.animation.Animator) {
                     if (shownProgress < 100) return
@@ -1726,8 +1644,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
             else -> lockIcon.visibility = View.GONE
         }
-        urlBar.setPadding(if (lockIcon.visibility == View.VISIBLE) dp(30) else dp(10), dp(6), if (!urlBar.hasFocus()) dp(10) else if (keyIcon.visibility == View.VISIBLE) dp(96) else dp(68), dp(6))
-        glass?.let { g -> (g.layoutParams as? FrameLayout.LayoutParams)?.let { lp -> val w = if (keyIcon.visibility == View.VISIBLE) dp(96) else dp(66); if (lp.width != w) { lp.width = w; g.layoutParams = lp } }; g.invalidate() }
+        urlBar.setPadding(if (lockIcon.visibility == View.VISIBLE) dp(30) else dp(10), dp(6), if (keyIcon.visibility == View.VISIBLE) dp(88) else dp(62), dp(6))
     }
 
     private val ZOOMS = listOf(50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300)
@@ -1741,7 +1658,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private fun showStar(u: String) {
         val on = u.startsWith("http") && Bookmarks.isBookmarked(u)
-        starIcon.setTextColor(if (on) pal.accent else pal.muted); starIcon.alpha = 1f
+        starIcon.setTextColor(if (on) pal.accent else pal.muted); starIcon.alpha = if (on) 1f else 0.55f
         starIcon.visibility = if (u.startsWith("http") || u.startsWith("file:")) View.VISIBLE else View.GONE
     }
 
