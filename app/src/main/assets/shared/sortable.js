@@ -13,7 +13,8 @@
   var css = '.fm-lift{transition:transform .12s ease,box-shadow .12s ease;position:relative;z-index:50;transform:scale(1.06);' +
     'box-shadow:0 8px 22px rgba(0,0,0,.35);border-radius:12px}' +
     '.fm-drag{transition:none!important;z-index:60;opacity:.92}' +
-    '.fm-sorting *{user-select:none!important;-webkit-user-select:none!important}';
+    '.fm-sorting *{user-select:none!important;-webkit-user-select:none!important}' +
+    '.fm-sortable a,.fm-sortable img{-webkit-user-drag:none;-webkit-touch-callout:none}';
   var st = document.createElement('style'); st.textContent = css; (document.head || document.documentElement).appendChild(st);
 
   window.FmSort = function (box, o) {
@@ -38,10 +39,12 @@
       }, HOLD);
       addEventListener('pointermove', move, { passive: false });
       addEventListener('pointerup', up); addEventListener('pointercancel', cancel);
+      addEventListener('touchmove', tmove, { passive: false }); addEventListener('touchend', tend); addEventListener('touchcancel', tend);
     }
     function move(e) {
       if (!el) return;
-      px = e.clientX; py = e.clientY;
+      var p = e.touches ? e.touches[0] : e; if (!p) return;
+      px = p.clientX; py = p.clientY;
       if (!armed) { if (Math.abs(px - sx) > SLOP || Math.abs(py - sy) > SLOP) end(); return; }   // a scroll, not a hold
       e.preventDefault();
       if (!dragging) {
@@ -89,18 +92,22 @@
       else if (wasArmed && o.onHold) o.onHold(n);
       setTimeout(function () { ate = false; }, 350);
     }
-    function cancel() {
-      if (dragging && el) { var to = list().indexOf(el), f = from; end(); if (to !== f && o.onDrop) o.onDrop(f, to); return; }
-      end();
-    }
+    // Android may cancel the pointer when a long press begins (its own link/image handling). Once an
+    // item is held, carry on with the touch events, which keep coming.
+    function cancel() { if (armed && el) return; end(); }
+    function tmove(e) { if (el && armed) move(e); }
+    function tend() { if (el && armed) up(); }
     function end() {
       clearTimeout(timer); timer = null; cancelAnimationFrame(raf);
       if (el) { el.classList.remove('fm-lift', 'fm-drag'); el.style.transform = ''; }
       document.documentElement.classList.remove('fm-sorting');
       el = null; armed = dragging = false;
       removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', cancel);
+      removeEventListener('touchmove', tmove); removeEventListener('touchend', tend); removeEventListener('touchcancel', tend);
     }
+    box.classList.add('fm-sortable');
     box.addEventListener('pointerdown', down);
+    box.addEventListener('dragstart', function (e) { e.preventDefault(); });
     // keep the page from scrolling under a held item
     box.addEventListener('touchmove', function (e) { if (armed) e.preventDefault(); }, { passive: false });
     box.addEventListener('click', function (e) { if (ate) { e.preventDefault(); e.stopPropagation(); ate = false; } }, true);

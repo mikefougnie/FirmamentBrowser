@@ -72,7 +72,7 @@ object DevServer {
         stamp.writeText(version)
     }
 
-    /** Secret for Firmament's server tools (Adminer…): only links made by the app carry it. */
+    /** Secret for Firmament's server tools (search & replace…): only links made by the app carry it. */
     val toolKey: String get() = app.getSharedPreferences("devserver", Context.MODE_PRIVATE).let { p ->
         p.getString("toolKey", null) ?: java.util.UUID.randomUUID().toString().replace("-", "").also { p.edit().putString("toolKey", it).apply() } }
     /** A link to one of the server's tools, with its key. */

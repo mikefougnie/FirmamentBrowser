@@ -163,7 +163,6 @@
   <div class="btns">
     <button class="go" onclick="stopServer()" id="stopBtn">Stop server</button>
     <button onclick="Fm.openSqlEditor()">SQL Editor</button>
-    <button onclick="tool('adminer')">Adminer</button>
     <button onclick="tool('replace')">Search &amp; replace URLs</button>
     <button onclick="showLogs()">Logs</button>
   </div>
@@ -777,7 +776,6 @@
     if (f.log) return dropdown(anchor, f.name + '  \u00b7  ' + human(f.size), [['f06e', 'View', function () { viewLog(f.name); }]]);
     if (f.db) {
       A.push(['f121', 'Open in SQL Editor', function () { Fm.openSqlEditor(); }]);
-      A.push(['f0ce', 'Open in Adminer', function () { tool('adminer'); }]);
       A.push('-');
       A.push(['f56e', 'Export (.sql)\u2026', function () { call('exportSql', [f.name], function (m) { Fm.toastMsg(m); }); }]);
       A.push(['f56f', 'Import a .sql into it\u2026', function () { call('importSql', [f.name], function (m) { Fm.toastMsg(m, true); go('/databases', true); }); }]);

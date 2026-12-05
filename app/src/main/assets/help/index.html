@@ -563,7 +563,7 @@
 <ul>
   <li>Other ways in: <b>+</b> › <b>New empty site</b>, <b>New sample</b>, <b>New from template</b>, <b>New from a folder</b> or <b>New from files</b>.</li>
   <li><b>Move its contents up here</b> (in a folder's <b>⋯</b>) fixes a site that unpacked into an extra folder. <b>Use as web root</b> serves the site from a subfolder instead.</li>
-  <li>The server button at the top of <code>/www</code> opens <b>Server &amp; databases</b>: start or stop the server, SQL Editor, Adminer, databases, the SQL console and extra database users.</li>
+  <li>The server button at the top of <code>/www</code> opens <b>Server &amp; databases</b>: start or stop the server, SQL Editor, databases, the SQL console and extra database users.</li>
 </ul>
 <h3>Run it</h3>
 <p><b>Open site</b> starts PHP and the database, then opens <code>http://127.0.0.1:8080</code> in a tab. A notification keeps it running, with a <b>Stop</b> button.</p>
@@ -636,7 +636,6 @@
 <h3>⋮ menu</h3>
 <p>New database, import a <code>.sql</code> file (into this database or a new one), export (<code>.sql</code>, or <code>.sqlite</code> for SQLite), add a <code>.sqlite</code>/<code>.db</code> file, create users, edit a remote connection, and drop a database.</p>
 <div class="tip">Dangerous statements ask first: <code>DROP</code>, <code>TRUNCATE</code>, and <code>DELETE</code>/<code>UPDATE</code> without <code>WHERE</code>. Dropping a database makes you type its name.</div>
-<p><b>Adminer</b> (from Projects) is also included as a second, classic database tool for the local server.</p>
 </section>
 
 <section id="deploy" data-title="Deploy to a server (FTP, FTPS, SFTP)">
@@ -913,7 +912,7 @@
 <ul>
   <li><b>On the phone only:</b> history, notes, sites, databases, mail and settings stay on this phone. Firmament has no account and sends nothing about you to its developer. Android backups and phone-to-phone transfer leave Firmament's data out.</li>
   <li><b>Encrypted secrets:</b> saved passwords, AI keys, Git tokens and email passwords are encrypted with a key kept in Android's secure hardware store, which can't be copied off the phone.</li>
-  <li><b>Local server:</b> it only listens on the phone itself (<code>127.0.0.1</code>) and only answers to <code>127.0.0.1</code> and <code>*.localhost</code>, so a website can't trick its way in by renaming itself (DNS rebinding). Adminer, search &amp; replace and phpinfo only open from Firmament's menu, not from other apps or websites, and websites can't flip a site's settings.</li>
+  <li><b>Local server:</b> it only listens on the phone itself (<code>127.0.0.1</code>) and only answers to <code>127.0.0.1</code> and <code>*.localhost</code>, so a website can't trick its way in by renaming itself (DNS rebinding). Search &amp; replace and phpinfo only open from Firmament's menu, not from other apps or websites, and websites can't flip a site's settings.</li>
   <li><b>Mail server:</b> mail leaving the phone, and anything from another device on your Wi-Fi, must sign in with Firmament's SMTP password, so nothing else can send mail as you.</li>
   <li><b>Tools stay tools:</b> Firmament's own screens can't be turned into other sites, and their connection to the app is hidden from any site shown inside them (a local site in the Sandbox's preview, a page in a device preview). Reader view strips scripts and event handlers from articles; email pictures from the internet stay hidden until you ask.</li>
   <li><b>Links from other apps</b> open only if they're web addresses (http or https).</li>

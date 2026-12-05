@@ -26,14 +26,13 @@ jobs:
         with:
           path: build/native
           key: native-runtime-${{ hashFiles('native/**') }}
-      - name: Stage PHP + MariaDB and Adminer
+      - name: Stage PHP + MariaDB
         run: |
           sudo apt-get install -y patchelf zip >/dev/null
           [ -f build/native/assets/runtime-manifest.json ] || native/fetch-termux-runtime.sh build/native
           mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/assets/devserver
           cp build/native/jniLibs/arm64-v8a/* app/src/main/jniLibs/arm64-v8a/
           cp build/native/assets/* app/src/main/assets/devserver/
-          curl -fsSL https://www.adminer.org/latest-mysql-en.php -o app/src/main/assets/devserver/adminer.php
           ls -la app/src/main/assets/devserver
           echo "--- Termux paths compiled into the binaries (must be overridden at runtime) ---"
           for f in libphp_exe.so libmariadbd_exe.so libmariadb_exe.so; do

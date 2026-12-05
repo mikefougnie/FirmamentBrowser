@@ -2624,7 +2624,6 @@ class MainActivity : AppCompatActivity(), TabHost {
             )),
             MenuCategory("\uf1c0", "Database", listOf(
                 MenuEntry("SQL Editor", icon = "\uf0ce", hint = "MariaDB·SQLite·remote") { start(SqlEditorActivity::class.java) },
-                MenuEntry("Adminer", icon = "\uf7d9") { withServer { newTab(DevServer.toolUrl("adminer"), false, Engine.BLINK) } },
                 MenuEntry("Search & replace URLs", icon = "\uf0ec") { withServer { newTab(DevServer.toolUrl("replace"), false, Engine.BLINK) } },
             )),
             MenuCategory("\uf674", "Mail Server", listOf(
@@ -2759,7 +2758,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             .setMessage("A web developer's toolkit in a browser.\n\n" +
                 "Engines: Android System WebView (Blink) and GeckoView (Gecko).\n" +
                 "Local server: PHP and MariaDB from Termux packages.\n" +
-                "Includes Eruda, CodeMirror, Adminer, Apache Commons Net and JSch.\n\n" +
+                "Includes Eruda, CodeMirror, Apache Commons Net and JSch.\n\n" +
                 "Theme: KDE Breeze colours. Icons: Font Awesome Free (CC BY 4.0).\n\nSource: github.com/mikefougnie/FirmamentBrowser")
             .setPositiveButton("OK", null)
             .setNeutralButton("Help & guide") { _, _ -> start(HelpActivity::class.java) }
