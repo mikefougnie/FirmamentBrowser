@@ -56,6 +56,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     private lateinit var lockIcon: TextView
     private lateinit var starIcon: TextView
     private lateinit var keyIcon: TextView
+    private var lockLine: View? = null
+    private var buttonsLine: View? = null
     private var loadFill: android.graphics.drawable.ClipDrawable? = null
     private var loadAnim: android.animation.ValueAnimator? = null
     private var shownProgress = 100
@@ -269,6 +271,10 @@ class MainActivity : AppCompatActivity(), TabHost {
             addView(reloadIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL))
             addView(starIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(31) })
             addView(keyIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(61) })
+            // Thin, faint lines marking where the address ends: after the lock, before the buttons.
+            fun hairline() = View(this@MainActivity).apply { setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(p.text, 0x26)); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+            lockLine = hairline().also { addView(it, FrameLayout.LayoutParams(1, dp(16), Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(27) }) }
+            buttonsLine = hairline().also { addView(it, FrameLayout.LayoutParams(1, dp(16), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(59) }) }
         }
         // Your toolbar shortcuts (F › Settings & Help › Toolbar buttons, or long-press one):
         // the ones placed before the address bar go on its left, the rest on its right.
@@ -1724,6 +1730,8 @@ class MainActivity : AppCompatActivity(), TabHost {
             else -> lockIcon.visibility = View.GONE
         }
         urlBar.setPadding(if (lockIcon.visibility == View.VISIBLE) dp(30) else dp(10), dp(6), if (keyIcon.visibility == View.VISIBLE) dp(88) else dp(62), dp(6))
+        lockLine?.visibility = lockIcon.visibility
+        buttonsLine?.let { l -> (l.layoutParams as? FrameLayout.LayoutParams)?.let { lp -> val m = if (keyIcon.visibility == View.VISIBLE) dp(85) else dp(59); if (lp.marginEnd != m) { lp.marginEnd = m; l.layoutParams = lp } } }
     }
 
     private val ZOOMS = listOf(50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300)
