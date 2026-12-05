@@ -748,12 +748,14 @@
       ['\uf07c Browse files', function () { openFiles(name, ''); }],
       ['\uf56e Export site (.zip' + (p.database ? ' + ' + p.database + '.sql' : '') + ')', function () { exportSite(name, true); }],
       ['\uf1c0 Import database (.sql)…', function () { importSiteSql(name); }],
+      ['\uf0e7 Check database connection', function () { checkSiteDb(name); }],
       ['\uf093 Deploy…', function () { openDeploy(name); }],
       ['\uf304 Rename', function () { renameSite(name); }],
       ['\uf1f8 Delete', function () { if (confirm('Delete /www/' + name + '/ and all its files? This can\'t be undone.')) { Fm.remove(name); reload(); } }, 'danger']
     ]);
   }
   function exportSite(name, withDb) { call('exportSite', [name, withDb], function (m) { Fm.toastMsg(m, true); }); }
+  function checkSiteDb(name) { call('checkSiteDb', [name], function (m) { alert('Database connection\n\n' + m); }); }
   function importSiteSql(name) { call('importSiteSql', [name], function (m) { Fm.toastMsg(m, true); openFiles(cur.name, cur.dir); }); }
   /** The one-step import: the site's .zip and its .sql, picked together. */
   function importSite() {
@@ -789,6 +791,7 @@
       A.push('-');
       A.push(['f56e', 'Export site (.zip' + (f.database ? ' + ' + f.database + '.sql' : '') + ')', function () { exportSite(f.name, true); }]);
       A.push(['f1c0', 'Import database (.sql)\u2026', function () { importSiteSql(f.name); }]);
+      A.push(['f0e7', 'Check database connection', function () { checkSiteDb(f.name); }]);
       A.push(['f093', 'Deploy\u2026', function () { openDeploy(f.name); }]);
       A.push('-');
       A.push(['f304', 'Rename\u2026', function () { renameSite(f.name); }]);
@@ -903,6 +906,7 @@
       ['\uf1c6 Extract .zip here…', function () { pickInto('importZipHere'); }],
       ['\uf0ac Use this folder as web root', setRoot],
       ['\uf1c0 Import database (.sql)…', function () { importSiteSql(cur.name); }],
+      ['\uf0e7 Check database connection', function () { checkSiteDb(cur.name); }],
       ['\uf56e Export site (.zip + .sql)…', function () { exportSite(cur.name, true); }]
     ]);
   }
