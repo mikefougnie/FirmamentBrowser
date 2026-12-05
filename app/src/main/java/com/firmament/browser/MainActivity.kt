@@ -2259,23 +2259,23 @@ class MainActivity : AppCompatActivity(), TabHost {
         toolStrip.removeAllViews()
         val fa = Fa.font(this)
         for (k in 0 until items!!.length()) {
-            val it = items.optJSONObject(k) ?: continue
-            val id = it.optString("id"); val enabled = !it.optBoolean("disabled")
-            val v: View = if (it.has("text")) TextView(this).apply {
+            val item = items.optJSONObject(k) ?: continue
+            val id = item.optString("id"); val enabled = !item.optBoolean("disabled")
+            val v: View = if (item.has("text")) TextView(this).apply {
                 // The title: what the tool is showing (tap for the address bar).
-                text = it.optString("text"); setTextColor(pal.text); textSize = 15f; setTypeface(typeface, android.graphics.Typeface.BOLD)
+                text = item.optString("text"); setTextColor(pal.text); textSize = 15f; setTypeface(typeface, android.graphics.Typeface.BOLD)
                 setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.MIDDLE; gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(8), 0, dp(6), 0); contentDescription = it.optString("label", text.toString())
+                setPadding(dp(8), 0, dp(6), 0); contentDescription = item.optString("label", text.toString())
                 setOnClickListener { showAddressOverTool() }
                 layoutParams = LinearLayout.LayoutParams(0, MATCH_PARENT, 1f)
-            } else iconButton(it.optString("glyph"), it.optString("label")) {
-                tool.web.evaluateJavascript("window.fmToolbar && fmToolbar(${JSONObject.quote(id)})", null)
+            } else iconButton(item.optString("glyph"), item.optString("label")) {
+                tool!!.web.evaluateJavascript("window.fmToolbar && fmToolbar(${JSONObject.quote(id)})", null)
             }.apply {
                 typeface = fa
-                if (it.has("color")) setTextColor(android.graphics.Color.parseColor(it.optString("color")))
-                if (it.optBoolean("on")) setTextColor(pal.accent)
+                if (item.has("color")) setTextColor(android.graphics.Color.parseColor(item.optString("color")))
+                if (item.optBoolean("on")) setTextColor(pal.accent)
                 isEnabled = enabled; alpha = if (enabled) 1f else 0.35f
-                setOnLongClickListener { notice(it.optString("label")); true }
+                setOnLongClickListener { notice(item.optString("label")); true }
             }
             toolStrip.addView(v)
         }

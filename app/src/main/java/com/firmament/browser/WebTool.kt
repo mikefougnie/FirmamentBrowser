@@ -192,11 +192,13 @@ abstract class WebTool(val act: AppCompatActivity) : ContextWrapper(act) {
  * its page is https://appassets.androidplatform.net/assets/projects/index.html.
  */
 object Tools {
-    class Def(val id: String, val title: String, val glyph: String, val page: String, val make: (AppCompatActivity) -> WebTool)
+    class Def(val id: String, val title: String, val glyph: String, val page: String, val cls: Class<*>, val make: (AppCompatActivity) -> WebTool)
     val all: List<Def> = listOf(
-        Def("files", "Server files", "", "projects/index.html") { ProjectsTool(it) },
-        Def("sql", "SQL Editor", "", "sqleditor/index.html") { SqlEditorTool(it) },
+        Def("files", "Server files", "", "projects/index.html", ProjectsActivity::class.java) { ProjectsTool(it) },
+        Def("sql", "SQL Editor", "", "sqleditor/index.html", SqlEditorActivity::class.java) { SqlEditorTool(it) },
     )
+    /** The tool an old activity class stands for. */
+    fun byActivity(c: Class<*>) = all.firstOrNull { it.cls == c }
     private const val BASE = "https://appassets.androidplatform.net/assets/"
     fun byId(id: String) = all.firstOrNull { it.id == id }
     /** The tool a page address belongs to (null for anything else). */
