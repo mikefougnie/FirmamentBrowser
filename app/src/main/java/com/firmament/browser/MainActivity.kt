@@ -734,6 +734,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private var glassBar: View? = null
     private var glassArea: View? = null
     private var glassKey = ""
+    private var openChip: View? = null
     private var blurListener: java.util.function.Consumer<Boolean>? = null
 
     /** The open tab / bar colour: 65% opaque over the blur when the system can blur, else solid. */
@@ -764,7 +765,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun updateGlass() {
         if (!::outerView.isInitialized) return
         val outer = outerView; val sb = stripBg ?: return; val cb = chromeBg ?: return
-        val bar = glassBar; val area = glassArea; val chip = curChip
+        val bar = glassBar; val area = glassArea; val chip = openChip
         fun win(v: View) = IntArray(2).also { v.getLocationInWindow(it) }
         val o = win(outer)
         val barOn = bar != null && bar.isShown && bar.width > 0
@@ -1149,7 +1150,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 }
             }
             tabRow.addView(item, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginEnd = dp(2) })
-            if (active) { curChip = item; item.translationZ = 1f; glassKey = ""; item.post { updateGlass() } }   // its fillets lie over the neighbours
+            if (active) { curChip = item; openChip = item; item.translationZ = 1f; glassKey = ""; item.post { updateGlass() } }   // its fillets lie over the neighbours
         }
         // Bring the open tab into view, if it's still there when this runs (the strip may have been
         // redrawn in the meantime, which crashed with "must be a descendant of this view").
