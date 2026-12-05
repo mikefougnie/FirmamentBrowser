@@ -46,6 +46,7 @@ class MailActivity : WebToolActivity() {
         @JavascriptInterface fun read(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.read(acc, folder, uid).toString().also { MailWatch.recount(this@MailActivity) } }
         @JavascriptInterface fun send(json: String, cb: String) = async(cb) { JSONObject.quote(Mail.send(JSONObject(json))) }
         @JavascriptInterface fun del(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.delete(acc, folder, uid); MailWatch.recount(this@MailActivity); "true" }
+        @JavascriptInterface fun seen(acc: String, folder: String, uid: String, seen: Boolean, cb: String) = async(cb) { Mail.setSeen(acc, folder, uid, seen); MailWatch.recount(this@MailActivity); "true" }
         @JavascriptInterface fun unread(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.markUnread(acc, folder, uid); MailWatch.recount(this@MailActivity); "true" }
         @JavascriptInterface fun attachment(acc: String, folder: String, uid: String, path: String, cb: String) = async(cb) {
             JSONObject.quote(Mail.saveAttachment(acc, folder, uid, path))

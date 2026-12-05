@@ -84,6 +84,24 @@
   .pane .pt { font-size: 17px; font-weight: 700; margin: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pane .pe { color: var(--muted); font-size: 12.5px; margin: 2px 10px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .item.tag { box-shadow: inset 3px 0 0 var(--tag); padding-left: 10px; }
+  /* Long-press options and selecting several messages */
+  .item { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .item .ck { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border); margin-top: 1px; display: none; align-items: center; justify-content: center; font: 900 11px FA; color: var(--on-accent); }
+  body.selecting .item .ck { display: flex; } body.selecting .item .dot { display: none; }
+  .item.picked { background: var(--selected); } .item.picked .ck { background: var(--accent); border-color: var(--accent); }
+  .selbar { position: fixed; left: 10px; right: 10px; bottom: 14px; display: flex; gap: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 8px; box-shadow: 0 4px 18px rgba(0,0,0,.4); z-index: 20; }
+  .selbar button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11.5px; padding: 6px 2px; min-height: 52px; }
+  .selbar .fa { font-size: 17px; }
+  .shBg { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 45; display: flex; align-items: flex-end; }
+  .sheet { width: 100%; background: var(--panel); border-radius: 16px 16px 0 0; padding: 8px 0 14px; animation: shIn .15s ease-out; }
+  @keyframes shIn { from { transform: translateY(30px); opacity: .5 } to { transform: none; opacity: 1 } }
+  .sheet .sh { padding: 10px 18px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+  .sheet .sh b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sheet .sh small { color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sheet .so { display: flex; gap: 14px; align-items: center; padding: 13px 20px; font-size: 15px; }
+  .sheet .so:active { background: var(--panel2); }
+  .sheet .so .fa { width: 20px; text-align: center; color: var(--accent); }
+  .sheet .so.danger, .sheet .so.danger .fa { color: var(--negative); }
   .chipx { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; margin: 4px 4px 0 0; font-size: 13px; }
 </style>
 </head>
@@ -93,7 +111,7 @@
   <button class="fa" id="back" aria-label="Back">&#xf060;</button>
   <button class="title" id="where"><span class="fa">&#xf0e0;</span><span class="t"><span id="heading">Email</span><small id="sub"></small></span></button>
   <button class="fa" id="refresh" aria-label="Refresh">&#xf021;</button>
-  <button class="fa" id="gear" aria-label="Mail server and accounts">&#xf013;</button>
+  <button class="fa" id="gear" aria-label="Accounts and settings">&#xf013;</button>
 </div>
 <main id="main"></main>
 <button class="fab fa" id="compose" aria-label="Write">&#xf304;</button>
@@ -126,11 +144,11 @@ const totalUnread = () => Object.values(counts).reduce((x, y) => x + (y || 0), 0
 try { const s = JSON.parse(localStorage.getItem('mailPlace') || '{}'); if (s.acc) { acc = s.acc; folder = s.folder || 'INBOX'; folderLabel = s.label || 'Inbox'; } } catch (e) {}
 function remember() { try { localStorage.setItem('mailPlace', JSON.stringify({ acc, folder, label: folderLabel })); } catch (e) {} }
 
-function go(v, keep) { if (!keep) stack.push(view); view = v; $('#compose').style.display = v === 'list' ? '' : 'none'; $('#main').scrollTop = 0; }
+function go(v, keep) { if (picked.size) clearPicks(); if (!keep) stack.push(view); view = v; $('#compose').style.display = v === 'list' ? '' : 'none'; $('#main').scrollTop = 0; }
 const VIEWS = { notify: () => showNotify(true), list: () => showList(true), folders: () => showFolders(true), server: () => showServer(true), read: () => showRead(cur) };
 function back() { if (!stack.length) { Fm.close(); return; } const v = stack.pop(); view = v; (VIEWS[v] || VIEWS.list)(); }
-window.onAppBack = () => { if (!closeDrawer()) back(); return 'stay'; };
-$('#back').onclick = back;
+window.onAppBack = () => { if (closeSheet() || closeDrawer()) return 'stay'; if (picked.size) { clearPicks(); return 'stay'; } back(); return 'stay'; };
+$('#back').onclick = () => window.onAppBack();
 
 // ---------------- Message list ----------------
 async function showList(again) {
@@ -168,11 +186,81 @@ function drawList() {
     return;
   }
   const all = acc === 'all';
-  m.innerHTML = msgs.map((x, i) => '<div class="item' + (x.seen ? ' seen' : '') + (all ? ' tag" style="--tag:' + accColor(x.acc) : '') + '" data-i="' + i + '"><div class="dot"></div><div class="body"><div class="top"><div class="who">' +
+  m.innerHTML = msgs.map((x, i) => '<div class="item' + (x.seen ? ' seen' : '') + (all ? ' tag" style="--tag:' + accColor(x.acc) : '') + '" data-i="' + i + '"><div class="ck">&#xf00c;</div><div class="dot"></div><div class="body"><div class="top"><div class="who">' +
     esc(folder === 'Sent' ? 'To: ' + (x.to || '') : x.from || x.fromFull || '(unknown)') + '</div><div class="when">' + esc(ago(x.date)) + '</div></div><div class="sub">' + esc(x.subject) + '</div></div></div>').join('') +
     (msgs.length < total ? '<div class="btns" style="justify-content:center"><button id="more">Show older</button></div>' : '');
-  m.querySelectorAll('.item').forEach(el => el.onclick = () => open(msgs[+el.dataset.i]));
+  m.querySelectorAll('.item').forEach(el => {
+    const x = msgs[+el.dataset.i];
+    if (picked.has(key(x))) el.classList.add('picked');
+    holdItem(el, () => { if (picked.size) togglePick(x, el); else itemMenu(x, el); });
+    el.onclick = () => { if (el.dataset.held) { delete el.dataset.held; return; } if (picked.size) togglePick(x, el); else open(x); };
+  });
   const more = $('#more'); if (more) more.onclick = async () => { if (acc === 'all') { await loadAll(false); drawList(); return; } const r = await call('list', acc, folder, ++page); msgs = msgs.concat(r.items); drawList(); };
+}
+
+// ---------------- Long-press options, selecting ----------------
+const picked = new Map();
+const key = x => (x.acc || acc) + '|' + (x.folder || folder) + '|' + x.uid;
+function holdItem(el, fn) {
+  let t = null, sx = 0, sy = 0;
+  el.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; clearTimeout(t); t = setTimeout(() => { t = null; el.dataset.held = '1'; if (navigator.vibrate) navigator.vibrate(12); fn(); }, 450); });
+  el.addEventListener('pointermove', e => { if (t && (Math.abs(e.clientX - sx) > 8 || Math.abs(e.clientY - sy) > 8)) { clearTimeout(t); t = null; } });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => el.addEventListener(ev, () => { clearTimeout(t); t = null; }));
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+function sheet(title, sub, opts) {
+  const bg = document.createElement('div'); bg.className = 'shBg';
+  bg.innerHTML = '<div class="sheet"><div class="sh"><b>' + esc(title) + '</b><small>' + esc(sub || '') + '</small></div>' +
+    opts.map((o, i) => '<div class="so' + (o[3] ? ' danger' : '') + '" data-o="' + i + '"><span class="fa">' + o[0] + '</span>' + esc(o[1]) + '</div>').join('') + '</div>';
+  bg.onclick = e => { if (e.target === bg) bg.remove(); };
+  bg.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { bg.remove(); opts[+b.dataset.o][2](); });
+  document.body.appendChild(bg);
+}
+function closeSheet() { const s = $('.shBg'); if (s) { s.remove(); return true; } return false; }
+function itemMenu(x, el) {
+  const A = x.acc || acc, F = x.folder || folder;
+  sheet(x.subject || '(no subject)', (F === 'Sent' ? 'To ' + (x.to || '') : x.from || x.fromFull || '') + (acc === 'all' ? ' · ' + accName(A) : ''), [
+    ['&#xf06e;', 'Open', () => open(x)],
+    ['&#xf3e5;', 'Reply', async () => { try { const r = await call('read', A, F, x.uid); x.seen = true; drawList(); compose({ from: A, to: r.replyTo || r.from, subject: /^re:/i.test(r.subject) ? r.subject : 'Re: ' + r.subject, text: '\n\n— On ' + new Date(r.date).toLocaleString() + ', ' + r.from + ' wrote:\n' + (r.text || htmlText(r.html)).split('\n').map(l => '> ' + l).join('\n'), inReplyTo: r.messageId }); } catch (e) { toast(e); } }],
+    x.seen ? ['&#xf2b6;', 'Mark as unread', () => setSeen([x], false)] : ['&#xf0e0;', 'Mark as read', () => setSeen([x], true)],
+    ['&#xf14a;', 'Select', () => togglePick(x, el)],
+    ['&#xf1f8;', F === 'Trash' ? 'Delete forever' : 'Delete', () => removeMsgs([x]), true],
+  ]);
+}
+function togglePick(x, el) {
+  const k = key(x); if (picked.has(k)) picked.delete(k); else picked.set(k, x);
+  if (el) el.classList.toggle('picked', picked.has(k));
+  selBar();
+}
+function selBar() {
+  const on = picked.size > 0; document.body.classList.toggle('selecting', on);
+  let b = $('.selbar'); $('#compose').style.display = on || view !== 'list' ? 'none' : '';
+  if (!on) { if (b) b.remove(); $('#heading').textContent = folderLabel; return; }
+  $('#heading').textContent = picked.size + ' selected';
+  if (!b) { b = document.createElement('div'); b.className = 'selbar'; document.body.appendChild(b); }
+  const xs = [...picked.values()], anyUnread = xs.some(x => !x.seen);
+  b.innerHTML = '<button id="sAll"><span class="fa">&#xf560;</span>All</button>' +
+    '<button id="sRead"><span class="fa">' + (anyUnread ? '&#xf2b6;' : '&#xf0e0;') + '</span>' + (anyUnread ? 'Read' : 'Unread') + '</button>' +
+    '<button id="sDel" style="color:var(--negative)"><span class="fa">&#xf1f8;</span>Delete</button>' +
+    '<button id="sX"><span class="fa">&#xf00d;</span>Cancel</button>';
+  $('#sAll').onclick = () => { msgs.forEach(x => picked.set(key(x), x)); drawList(); selBar(); };
+  $('#sRead').onclick = () => setSeen(xs, anyUnread);
+  $('#sDel').onclick = () => removeMsgs(xs);
+  $('#sX').onclick = clearPicks;
+}
+function clearPicks() { picked.clear(); document.querySelectorAll('.item.picked').forEach(e => e.classList.remove('picked')); selBar(); }
+async function setSeen(xs, seen) {
+  for (const x of xs) { try { await call('seen', x.acc || acc, x.folder || folder, x.uid, seen); x.seen = seen; } catch (e) { toast(e); break; } }
+  picked.clear(); selBar(); drawList();
+}
+async function removeMsgs(xs) {
+  let n = 0;
+  for (const x of xs) {
+    try { await call('del', x.acc || acc, x.folder || folder, x.uid); n++; msgs = msgs.filter(y => y !== x); }
+    catch (e) { toast(e); break; }
+  }
+  total = Math.max(0, total - n); picked.clear(); selBar(); drawList();
+  if (n) toast((n === 1 ? 'Message' : n + ' messages') + ((xs[0].folder || folder) === 'Trash' ? ' deleted' : ' moved to Trash'));
 }
 
 // ---------------- Reading ----------------
@@ -307,14 +395,12 @@ function openDrawer(which) {
       (a.local ? '&#xf233;' : esc(initials(a))) + n(a.id) + '</button>').join('') +
     '<button class="av fa plain" id="dAdd" aria-label="Add an account">&#xf067;</button><div class="sp"></div>' +
     '<button class="av fa plain" id="dNote" aria-label="Notifications" style="border-style:solid">&#xf0f3;</button>' +
-    '<button class="av fa plain" id="dSrv" aria-label="Mail server" style="border-style:solid">&#xf233;</button>' +
     '</div><div class="pane" id="dPane"></div></div>';
   document.body.appendChild(bg);
   bg.onclick = e => { if (e.target === bg) closeDrawer(); };
   bg.querySelectorAll('[data-a]').forEach(b => b.onclick = () => openDrawer(b.dataset.a));
   $('#dAdd').onclick = () => { closeDrawer(); editAccount(null); };
   $('#dNote').onclick = () => { closeDrawer(); showNotify(); };
-  $('#dSrv').onclick = () => { closeDrawer(); showServer(); };
   const pane = $('#dPane');
   const row = (icon, label, count, on, attrs) => '<div class="row' + (on ? ' on' : '') + '" ' + attrs + '><span class="fa">' + icon + '</span><span class="l">' + esc(label) + '</span>' + (count > 0 ? '<span class="n">' + count + '</span>' : '') + '</div>';
   if (drawerAcc === 'all') {
@@ -429,7 +515,7 @@ function showServer(again) {
     toast('Saved'); showServer(true);
   };
 }
-$('#gear').onclick = () => { if (view !== 'server') showServer(); };
+$('#gear').onclick = () => openDrawer();
 $('#refresh').onclick = () => { call('checkNow').then(c => { counts = c; }).catch(() => {}); if (view === 'list') showList(true); else if (view === 'folders') showFolders(true); else if (view === 'server') showServer(true); };
 
 loadAccounts();
@@ -441,7 +527,7 @@ if (start.startsWith('open:') || start.startsWith('inbox:')) {
   const parts = start.split(':'), id = parts[1], uid = parts.slice(2).join(':');
   if (accounts.find(a => a.id === id)) { acc = id; folder = 'INBOX'; folderLabel = 'Inbox'; remember(); }
   showList(true).then(() => { if (uid) open({ uid, acc: id, folder: 'INBOX' }); });
-} else if (start === 'local') { acc = 'local'; folder = 'INBOX'; folderLabel = 'Inbox'; remember(); showList(true); } else if (start === 'server') { stack = ['list']; showServer(true); } else if (start.startsWith('to=')) { showList(true); compose({ to: decodeURIComponent(start.slice(3)) }); } else showList(true);
+} else if (start === 'local') { acc = 'local'; folder = 'INBOX'; folderLabel = 'Inbox'; remember(); showList(true); } else if (start === 'server') { stack = []; showServer(true); } else if (start.startsWith('to=')) { showList(true); compose({ to: decodeURIComponent(start.slice(3)) }); } else showList(true);
 }
 </script>
 </body>

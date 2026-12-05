@@ -296,10 +296,11 @@ object Mail {
         } finally { f?.let { runCatching { it.close(true) } } }
     }
 
-    fun markUnread(id: String, folder: String, uid: String) {
-        if (id == LOCAL) { setLocalSeen(folder, uid, false); return }
+    fun markUnread(id: String, folder: String, uid: String) = setSeen(id, folder, uid, false)
+    fun setSeen(id: String, folder: String, uid: String, seen: Boolean) {
+        if (id == LOCAL) { setLocalSeen(folder, uid, seen); return }
         val (m, f) = open(id, folder, uid, true)
-        try { m.setFlag(Flags.Flag.SEEN, false) } finally { f?.let { runCatching { it.close(false) } } }
+        try { m.setFlag(Flags.Flag.SEEN, seen) } finally { f?.let { runCatching { it.close(false) } } }
     }
 
     // ---------------- Sending ----------------
