@@ -753,7 +753,13 @@ class MainActivity : AppCompatActivity(), TabHost {
         init { isClickable = false; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
         override fun onDraw(canvas: android.graphics.Canvas) {
             val w = width; val h = height; if (w <= 0 || h <= 0) return
-            val s = 4 // work at quarter size: cheap, and the scale-up adds softness
+            // Stay inside the address box: clip to its inner edge (inside its 1dp border, rounded end).
+            val d = resources.displayMetrics.density
+            val clip = android.graphics.RectF(0f, (source.top - top + d), minOf(w.toFloat(), source.right - left - d), (source.bottom - top - d))
+            if (clip.height() <= 0f || clip.width() <= 0f) return
+            canvas.save()
+            canvas.clipPath(android.graphics.Path().apply { addRoundRect(clip, 2 * d, 2 * d, android.graphics.Path.Direction.CW) })
+            val s = 2 // half size: light softening, so the address stays faintly readable
             val bw = maxOf(1, w / s); val bh = maxOf(1, h / s)
             val bmp = small?.takeIf { it.width == bw && it.height == bh } ?: android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888).also { small = it }
             bmp.eraseColor(0)
@@ -761,16 +767,17 @@ class MainActivity : AppCompatActivity(), TabHost {
             bc.scale(1f / s, 1f / s); bc.translate(-(left - source.left).toFloat(), -(top - source.top).toFloat())
             bc.translate(-source.scrollX.toFloat(), -source.scrollY.toFloat())
             runCatching { source.draw(bc) }
-            boxBlur(bmp, 2); boxBlur(bmp, 2); boxBlur(bmp, 2)   // three box blurs ≈ a Gaussian
+            boxBlur(bmp, 1); boxBlur(bmp, 1); boxBlur(bmp, 1)   // three small box blurs ≈ a light Gaussian
             val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
             canvas.drawBitmap(bmp, null, android.graphics.Rect(0, 0, w, h), paint)
-            tintPaint.color = androidx.core.graphics.ColorUtils.setAlphaComponent(tint, 0x59)
+            tintPaint.color = androidx.core.graphics.ColorUtils.setAlphaComponent(tint, 0x33)
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), tintPaint)
             // feather the left edge so it fades in
             val f = minOf(w * 0.3f, 14 * resources.displayMetrics.density)
             featherPaint.shader = android.graphics.LinearGradient(0f, 0f, f, 0f, 0x00000000, 0xFF000000.toInt(), android.graphics.Shader.TileMode.CLAMP)
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), featherPaint)
             canvas.restoreToCount(layer)
+            canvas.restore()
         }
         private fun boxBlur(b: android.graphics.Bitmap, r: Int) {
             val w = b.width; val h = b.height; val src = IntArray(w * h); b.getPixels(src, 0, w, 0, 0, w, h)
@@ -816,8 +823,10 @@ class MainActivity : AppCompatActivity(), TabHost {
         orientation = LinearLayout.HORIZONTAL
         // Solid backing with the bar's own bottom line, so a tab sliding underneath (even the open
         // tab, with its fillets) is fully hidden and the line under the buttons stays unbroken.
-        background = android.graphics.drawable.LayerDrawable(arrayOf(android.graphics.drawable.ColorDrawable(pal.border), android.graphics.drawable.ColorDrawable(stripColor()))).apply { setLayerInset(1, 0, 0, 0, dp(1)) }
-        setPadding(dp(6), 0, 0, 0)
+        // Only the bar's bottom line sits behind it, so the tab meets the tabs directly (no gap) and
+        // the line under the buttons stays unbroken when the open tab slides underneath.
+        background = android.graphics.drawable.LayerDrawable(arrayOf(android.graphics.drawable.ColorDrawable(pal.border))).apply {
+            setLayerGravity(0, Gravity.BOTTOM or Gravity.FILL_HORIZONTAL); setLayerHeight(0, dp(1)) }
         val tab = LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = tabBackground(false)
             addView(newTabPart(false, "New tab, same logins") { newTab(home, newSession = false) })
