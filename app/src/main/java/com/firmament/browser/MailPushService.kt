@@ -56,7 +56,7 @@ class MailPushService : Service() {
         // Watch every account (started again after accounts change: new ones join, removed ones stop).
         val ids = Mail.accountIds().toSet()
         threads.keys.filter { it !in ids }.forEach { threads.remove(it)?.interrupt() }
-        ids.filter { it !in threads }.forEach { id -> threads[id] = Thread({ watch(id) }, "mail-push-$id").apply { isDaemon = true; start() } }
+        ids.filter { !threads.containsKey(it) }.forEach { id -> threads[id] = Thread({ watch(id) }, "mail-push-$id").apply { isDaemon = true; start() } }
         return START_STICKY
     }
 
