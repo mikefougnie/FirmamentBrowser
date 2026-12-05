@@ -2193,6 +2193,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (prev != null) { t.personality = prev.personality; t.screen = prev.screen; t.scrolled = prev.scrolled }
         if (t.personality.engine != t.engine) t.personality = if (t.personality.isDesktop) desktopFor(t.engine) else phoneFor(t.engine)
         if (desktopDefault() && !t.personality.isDesktop) t.personality = desktopFor(t.engine)
+        if (toolDef != null) { t.screen = FakeScreen.OFF; t.scrolled = false }   // a tool fills the phone, never a fake screen
         if (toolDef != null && t is BlinkTab) attachTool(t, toolDef, url!!)
         tabs.add(t); switchTo(tabs.lastIndex)
         t.applySettings()
