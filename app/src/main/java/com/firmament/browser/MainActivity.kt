@@ -2275,12 +2275,14 @@ class MainActivity : AppCompatActivity(), TabHost {
             urlBar.clearFocus(); hideKeyboard(urlBar)
             tab()?.let { viewSource(it, s.substring("view-source:".length).trim()) }; return
         }
-        val url = when {
-            s.matches(Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")) && !s.contains(' ') -> s
+        val url0 = when {
+            s.matches(Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")) && !s.contains(' ') && !s.matches(Regex("(?i)^[^/:]+\\.localhost:\\d+.*")) -> s
+            Regex("(?i)^([^/:]+\\.)?localhost([:/].*)?$").matches(s) || s.startsWith("127.0.0.1") -> "http://$s"
             s.contains('.') && !s.contains(' ') -> "https://$s"
             s.startsWith("localhost") -> "http://$s"
             else -> Settings.searchUrl(this, s)
         }
+        val url = DevServer.localHttp(url0) ?: url0
         // Gecko can't show app pages: the Speed Dial opens in a Blink tab with the same login.
         if (Dial.isDial(url) && tab()?.engine == Engine.GECKO) newTab(url, false, Engine.BLINK, tab()?.session)
         else tab()?.load(url)
@@ -2382,7 +2384,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             "Display" -> linkedMapOf("Engine" to listOf("Rendering engine", "Browser identity"),
                 "Screen" to listOf("Fake screen", "View mode", "Frame", "Precise mode"), "Page" to listOf("Text size", "Force dark pages")) to null
             "Build Website" -> linkedMapOf("Build" to listOf("Full Stack Sandbox", "Site Builder", "Design tools"), "Blank pages" to listOf("Blank page · code editor", "Scratchpad")) to null
-            "Local Server" -> linkedMapOf("Sites" to listOf("Sites", "App installer", "New site from template", "Legacy PHP", "Show PHP warnings in pages"), "Server" to listOf("Server", "Server logs")) to "Server"
+            "Local Server" -> linkedMapOf("Sites" to listOf("Sites", "App installer", "New site from template", "Legacy PHP", "Pretend HTTPS", "Show PHP warnings in pages"), "Server" to listOf("Server", "Server logs")) to "Server"
             "Network Tools" -> linkedMapOf("This network" to listOf("Identify network", "Speed test"),
                 "Reach a host" to listOf("Ping", "Traceroute", "DNS lookup", "Port check"),
                 "HTTP" to listOf("HTTP timing", "HTTP client"), "Watch" to listOf("Traffic capture")) to null
@@ -2598,6 +2600,15 @@ class MainActivity : AppCompatActivity(), TabHost {
                         MenuChoice(site, on, icon = "\uf1da") {
                             runCatching { DevServer.saveSettings(site, DevServer.settings(site).put("legacyPhp", !on)) }
                             notice(if (!on) "Legacy PHP on for $site: removed functions (mysql_*, ereg, each…) and old syntax work again" else "Legacy PHP off for $site")
+                        }
+                    }.ifEmpty { listOf(MenuChoice("No sites yet", icon = "\uf05a") {}) }
+                }),
+                MenuEntry("Pretend HTTPS", icon = "\uf023", hint = "site sees HTTPS; served over http", choices = {
+                    DevServer.projects().filter { !it.startsWith(".") }.map { site ->
+                        val on = runCatching { DevServer.settings(site).optBoolean("https", true) }.getOrDefault(true)
+                        MenuChoice(site, on, icon = "\uf023") {
+                            runCatching { DevServer.saveSettings(site, DevServer.settings(site).put("https", !on)) }
+                            notice(if (!on) "$site now sees every request as HTTPS, like at its host" else "$site now sees plain HTTP")
                         }
                     }.ifEmpty { listOf(MenuChoice("No sites yet", icon = "\uf05a") {}) }
                 }),

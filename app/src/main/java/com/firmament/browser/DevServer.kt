@@ -376,6 +376,17 @@ object DevServer {
 
     fun projects(): List<String> = projectsDir.listFiles { f -> f.isDirectory }?.map { it.name }?.sorted() ?: emptyList()
 
+    /**
+     * Pretend HTTPS: the local server speaks plain HTTP, so an https:// address on this phone
+     * (127.0.0.1, localhost, *.localhost) is loaded over http:// instead. The site itself is told
+     * it's on HTTPS (see router.php), so its HTTPS code runs as it does at the host.
+     */
+    fun localHttp(u: String): String? {
+        val m = Regex("^https://(127\\.0\\.0\\.1|localhost|[^/:?#]+\\.localhost)(:(\\d+))?([/?#].*)?$", RegexOption.IGNORE_CASE).find(u) ?: return null
+        val port = m.groupValues[3].toIntOrNull()?.takeIf { it != 443 } ?: WEB_PORT
+        return "http://${m.groupValues[1]}:$port${m.groupValues[4].ifEmpty { "/" }}"
+    }
+
     fun settings(name: String): JSONObject =
         File(projectDir(name), ".firmament.json").takeIf { it.exists() }?.let { JSONObject(it.readText()) } ?: JSONObject()
 

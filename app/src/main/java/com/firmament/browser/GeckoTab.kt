@@ -101,6 +101,12 @@ class GeckoTab(host: TabHost, id: String, session: String, deferOpen: Boolean = 
         gs.navigationDelegate = object : GeckoSession.NavigationDelegate {
             override fun onCanGoBack(session: GeckoSession, can: Boolean) { canBack = can; changed() }
             override fun onCanGoForward(session: GeckoSession, can: Boolean) { canFwd = can; changed() }
+            // Pretend HTTPS on this phone's own server: https:// local pages load over http.
+            override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): org.mozilla.geckoview.GeckoResult<org.mozilla.geckoview.AllowOrDeny>? {
+                val http = DevServer.localHttp(request.uri) ?: return null
+                session.loadUri(http)
+                return org.mozilla.geckoview.GeckoResult.fromValue(org.mozilla.geckoview.AllowOrDeny.DENY)
+            }
         }
         gs.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onProgressChange(session: GeckoSession, p: Int) { progress = p; changed() }

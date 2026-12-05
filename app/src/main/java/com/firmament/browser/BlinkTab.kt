@@ -138,6 +138,8 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): android.webkit.WebResourceResponse? {
                 // The app's own pages (Speed Dial, reader view…) come from its assets.
                 if (r.url.host == "appassets.androidplatform.net") return assetLoader.shouldInterceptRequest(r.url)
+                // Pretend HTTPS: a local page's https:// images, styles and scripts come over http.
+                if (r.url.scheme == "https" && !r.isForMainFrame && r.method == "GET") DevServer.localHttp(r.url.toString())?.let { return localFetch(it, r) }
                 // A Chrome extension's own pages (popup, options, games…) come from its files.
                 ChromeExt.serve(activity, r.url)?.let { return it }
                 // Ad & tracker blocker: known ad/tracking hosts get an empty answer.
@@ -163,6 +165,8 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
                 if ((s == "http" || s == "https") && r.isForMainFrame && r.url.path?.endsWith(".user.js") == true) {
                     Extensions.offerUserscript(activity, r.url.toString()); return true
                 }
+                // Pretend HTTPS on this phone's own server: load https:// local pages over http.
+                if (s == "https" && r.isForMainFrame) DevServer.localHttp(r.url.toString())?.let { v.loadUrl(it); return true }
                 if (s == "view-source") { host.viewSource(this@BlinkTab, r.url.toString().removePrefix("view-source:")); return true }
                 if (s == "http" || s == "https" || s == "about" || s == "data" || s == "blob" || s == "javascript") return false
                 // intent:, mailto:, tel:, market: … hand to Android
@@ -250,6 +254,21 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         else CookieManager.getInstance()
 
     override fun load(url: String) = web.loadUrl(url)
+
+    /** Fetch a local http:// address for a page that asked for it over https:// (pretend HTTPS). */
+    private fun localFetch(u: String, r: WebResourceRequest): android.webkit.WebResourceResponse? = runCatching {
+        val c = java.net.URL(u).openConnection() as java.net.HttpURLConnection
+        c.instanceFollowRedirects = true; c.connectTimeout = 10_000; c.readTimeout = 60_000
+        r.requestHeaders.forEach { (k, v) -> if (!k.equals("Host", true)) c.setRequestProperty(k, v) }
+        android.webkit.CookieManager.getInstance().getCookie(u)?.let { c.setRequestProperty("Cookie", it) }
+        val code = c.responseCode
+        val type = (c.contentType ?: "application/octet-stream").split(';')
+        val charset = type.drop(1).map { it.trim() }.firstOrNull { it.startsWith("charset=", true) }?.substringAfter('=')
+        val headers = c.headerFields.filterKeys { it != null && !it.equals("Content-Type", true) && !it.equals("Content-Length", true) }
+            .mapValues { it.value.joinToString(", ") }
+        android.webkit.WebResourceResponse(type[0].trim(), charset, code, c.responseMessage?.ifBlank { null } ?: "OK", headers,
+            if (code >= 400) c.errorStream ?: java.io.ByteArrayInputStream(ByteArray(0)) else c.inputStream)
+    }.getOrNull()
 
     override fun reload(hard: Boolean) {
         if (!hard) { web.reload(); return }

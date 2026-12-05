@@ -55,7 +55,7 @@ function fm_back() { $b = (string)($_GET['back'] ?? '/'); return ($b !== '' && $
 function fm_site_ok($www, $s) { return $s !== '' && $s[0] !== '.' && strpos($s, '/') === false && is_dir("$www/$s"); }
 
 // ---------------- Firmament tools ----------------
-if (strpos($uri, '/__firmament/') === 0 && strpos($uri, '/__firmament/webroot/') !== 0 && strpos($uri, '/__firmament/legacy/') !== 0 && strpos($uri, '/__firmament/errors/') !== 0) {   // webroot/, legacy/ and errors/ are per site: handled below
+if (strpos($uri, '/__firmament/') === 0 && strpos($uri, '/__firmament/webroot/') !== 0 && strpos($uri, '/__firmament/legacy/') !== 0 && strpos($uri, '/__firmament/errors/') !== 0 && strpos($uri, '/__firmament/https/') !== 0) {   // webroot/, legacy/, errors/ and https/ are per site: handled below
     $tool = trim(substr($uri, strlen('/__firmament/')), '/');
     if ($tool === 'pen' || strpos($tool, 'pen/') === 0) {          // playground PHP pen
         $pen = getenv('FM_PEN') . '/index.php';
@@ -111,6 +111,15 @@ if ($site === '') {
 // ---------------- the site's web root ----------------
 $siteDir = "$www/$site";
 $cfg = @json_decode((string)@file_get_contents("$siteDir/.firmament.json"), true) ?: [];
+// Pretend HTTPS (on unless switched off for this site): the site sees an HTTPS request, as at its
+// host, while Firmament carries it over plain HTTP on the phone. /__firmament/https/on|off switches it.
+if (preg_match('#^/__firmament/https/(on|off)#', $uri, $hm)) {
+    if (!fm_cross_site()) { $cfg['https'] = $hm[1] === 'on'; @file_put_contents("$siteDir/.firmament.json", json_encode($cfg, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)); }
+    header('Location: ' . fm_back()); return true;
+}
+if ($cfg['https'] ?? true) {
+    $_SERVER['HTTPS'] = 'on'; $_SERVER['REQUEST_SCHEME'] = 'https'; $_SERVER['HTTP_X_FORWARDED_PROTO'] = 'https';
+}
 // /__firmament/webroot/<folder> (from the 404 page below): serve this site from that folder.
 if (strpos($uri, '/__firmament/') === 0 && fm_cross_site()) { http_response_code(403); echo 'Not from another website.'; return true; }
 if (strpos($uri, '/__firmament/webroot/') === 0) {
