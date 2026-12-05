@@ -73,6 +73,18 @@ object Dial {
     /** The start screen's picture (a data: URL), or "" for none. */
     fun wallpaperFile(c: Context) = java.io.File(c.filesDir, "dial-wallpaper.jpg")
     /** "custom" (a picked picture), "default" (Firmament's space picture) or "none". */
+    /** Add a page to Speed Dial (at the end); false if it's already there. */
+    fun addTile(c: Context, title: String, url: String): Boolean {
+        val p = c.getSharedPreferences("dial", Context.MODE_PRIVATE)
+        val tiles = p.getString("tiles", null)?.let { runCatching { JSONArray(it) }.getOrNull() }
+            ?: JSONArray(DEFAULT_TILES.map { (t, u) -> JSONObject().put("title", t).put("url", u) })
+        val norm = { u: String -> u.trimEnd('/').removePrefix("https://").removePrefix("http://").removePrefix("www.") }
+        if ((0 until tiles.length()).any { norm(tiles.getJSONObject(it).optString("url")) == norm(url) }) return false
+        tiles.put(JSONObject().put("title", title.ifBlank { android.net.Uri.parse(url).host ?: url }.take(40)).put("url", url))
+        p.edit().putString("tiles", tiles.toString()).apply()
+        return true
+    }
+
     fun wallpaperKind(c: Context) = when {
         wallpaperFile(c).isFile -> "custom"
         c.getSharedPreferences("dial", Context.MODE_PRIVATE).getBoolean("wallpaperOff", false) -> "none"

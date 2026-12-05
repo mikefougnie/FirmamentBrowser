@@ -198,7 +198,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             setPadding(dp(4), dp(4), dp(2), 0)
         }
         tabScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(dp(4), 0, dp(4), 0) }
         tabScroll.addView(tabRow)
         strip.addView(tabScroll, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         // New tab buttons, shaped like tabs: same logins as this tab / a fresh, logged-out session
@@ -670,29 +670,36 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     /** Tab background: border on top and sides with rounded top corners. The open tab is the
      *  address bar's colour and covers the strip's bottom line; the others stop above it. */
-    private fun tabBackground(open: Boolean): android.graphics.drawable.Drawable =
-        TabShape(if (open) pal.window else stripColor(), pal.border, dp(1).toFloat(), dp(6).toFloat(), dp(4).toFloat(), open)
+    private fun tabBackground(open: Boolean): android.graphics.drawable.Drawable {
+        if (open) return TabShape(pal.window, pal.border, dp(1).toFloat(), dp(6).toFloat(), dp(4).toFloat())
+        val p = pal; val r = dp(6).toFloat()
+        val top = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+        val edge = android.graphics.drawable.GradientDrawable().apply { setColor(p.border); cornerRadii = top }
+        val fill = android.graphics.drawable.GradientDrawable().apply { setColor(stripColor()); cornerRadii = top }
+        return android.graphics.drawable.LayerDrawable(arrayOf(edge, fill)).apply { setLayerInset(0, 0, 0, 0, dp(1)); setLayerInset(1, dp(1), dp(1), dp(1), dp(1)) }
+    }
 
     /**
      * A tab: rounded top corners, and at the bottom a small fillet that flares out into the tab
      * bar's line, like desktop browsers. The open tab has no bottom edge, so it flows into the page.
      */
-    private class TabShape(private val fill: Int, private val stroke: Int, private val sw: Float, private val r: Float, private val f: Float, private val open: Boolean) : android.graphics.drawable.Drawable() {
+    private class TabShape(private val fill: Int, private val stroke: Int, private val sw: Float, private val r: Float, private val f: Float) : android.graphics.drawable.Drawable() {
         private val pFill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = fill; style = android.graphics.Paint.Style.FILL }
         private val pLine = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = stroke; style = android.graphics.Paint.Style.STROKE; strokeWidth = sw }
         override fun draw(c: android.graphics.Canvas) {
             val b = bounds; val w = b.width().toFloat(); val h = b.height().toFloat(); val h2 = sw / 2
-            val bottom = if (open) h else h - sw   // a closed tab leaves the bar's line showing beneath it
+            val bottom = h
+            // The tab keeps its full width; the fillets flare out past its sides, over the neighbours.
             fun outline(close: Boolean) = android.graphics.Path().apply {
-                moveTo(0f, bottom)
-                arcTo(android.graphics.RectF(-f + h2, bottom - 2 * f, f + h2, bottom), 90f, -90f)
-                lineTo(f + h2, r + h2)
-                arcTo(android.graphics.RectF(f + h2, h2, f + h2 + 2 * r, h2 + 2 * r), 180f, 90f)
-                lineTo(w - f - h2 - r, h2)
-                arcTo(android.graphics.RectF(w - f - h2 - 2 * r, h2, w - f - h2, h2 + 2 * r), 270f, 90f)
-                lineTo(w - f - h2, bottom - f)
-                arcTo(android.graphics.RectF(w - f - h2, bottom - 2 * f, w + f - h2, bottom), 180f, -90f)
-                if (close) { lineTo(w, bottom); lineTo(0f, bottom); close() }
+                moveTo(-f, bottom)
+                arcTo(android.graphics.RectF(-2 * f + h2, bottom - 2 * f, h2, bottom), 90f, -90f)
+                lineTo(h2, r + h2)
+                arcTo(android.graphics.RectF(h2, h2, h2 + 2 * r, h2 + 2 * r), 180f, 90f)
+                lineTo(w - h2 - r, h2)
+                arcTo(android.graphics.RectF(w - h2 - 2 * r, h2, w - h2, h2 + 2 * r), 270f, 90f)
+                lineTo(w - h2, bottom - f)
+                arcTo(android.graphics.RectF(w - h2, bottom - 2 * f, w + 2 * f - h2, bottom), 180f, -90f)
+                if (close) { lineTo(w + f, bottom); lineTo(-f, bottom); close() }
             }
             c.save(); c.translate(b.left.toFloat(), b.top.toFloat())
             c.drawPath(outline(true), pFill)
@@ -1022,7 +1029,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 }
             }
             tabRow.addView(item, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginEnd = dp(2) })
-            if (active) curChip = item
+            if (active) { curChip = item; item.translationZ = 1f }   // its fillets lie over the neighbours
         }
         // Bring the open tab into view, if it's still there when this runs (the strip may have been
         // redrawn in the meantime, which crashed with "must be a descendant of this view").
@@ -2246,7 +2253,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 "Library" to listOf("Reading list", "Notes", "Feeds", "Saved sessions"),
                 "Protection" to listOf("Block ads & trackers") + listOfNotNull(pageHost()?.let { "Allow ads on $it" }) + "Site settings",
                 "Elsewhere" to listOf("Downloads", "Open in installed browser")) to null
-            "Bookmarks" -> linkedMapOf("This page" to listOf("Edit this bookmark", "Bookmark this page"), "Manage" to listOf("Manage bookmarks")) to "Your bookmarks"
+            "Bookmarks" -> linkedMapOf("This page" to listOf("Edit this bookmark", "Bookmark this page", "Add to Speed Dial"), "Manage" to listOf("Manage bookmarks")) to "Your bookmarks"
             "Extensions" -> linkedMapOf("Manage" to listOf("Manage extensions", "Get Firefox add-ons", "Get Chrome extensions", "Get userscripts")) to "Add-on buttons"
             "Passwords" -> linkedMapOf("This page" to listOf("Fill login on this page"), "Manage" to listOf("Saved passwords", "Password maker"),
                 "Options" to listOf("Offer to save passwords")) to null
@@ -2330,6 +2337,10 @@ class MainActivity : AppCompatActivity(), TabHost {
                     if (Bookmarks.isBookmarked(u)) MenuEntry("Edit this bookmark", icon = "\uf005") { Bookmarks.findByUrl(u)?.let { editBookmark(it) } }
                     else MenuEntry("Bookmark this page", icon = "\uf005") { toggleBookmark() }
                 } ?: MenuEntry("Bookmark this page", icon = "\uf005", hint = "open a page first") {},
+                MenuEntry("Add to Speed Dial", icon = "\uf009", hint = if (tab()?.url?.startsWith("http") == true) null else "open a page first") {
+                    val t = tab(); val u = t?.url?.takeIf { it.startsWith("http") } ?: return@MenuEntry
+                    notice(if (Dial.addTile(this, t.title, u)) "Added to Speed Dial" else "Already on Speed Dial"); refreshDials()
+                },
                 MenuEntry("Manage bookmarks", icon = "\uf03a") { start(BookmarksActivity::class.java) },
             ) + Bookmarks.children(Bookmarks.ROOT).take(40).map { n ->
                 if (n.isFolder) MenuEntry(n.title, icon = "\uf07b", choices = { bookmarkChoices(n.id) })
