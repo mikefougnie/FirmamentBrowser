@@ -8,6 +8,7 @@
 <script src="../shared/theme.js"></script>
 <style>
   body { display: block; overflow-y: auto; }
+  body > .bar { position: sticky; top: 0; z-index: 6; }
   main { padding: 10px; }
   h2 { font-size: 15px; margin: 18px 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
   .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 8px; }
@@ -455,9 +456,21 @@
     document.getElementById('fwdBtn').disabled = fv.hi >= fv.hist.length - 1;
     document.getElementById('siteBtn').style.display = cur.area === 'site' ? '' : 'none';
   }
+  // The file manager sits right under the header. Keep it there whenever the header changes size
+  // (fonts loading, the status text, rotation) so the server buttons beneath never peek through.
+  function fitHeader() {
+    var bar = document.querySelector('body > .bar'); if (!bar) return;
+    document.getElementById('filesView').style.setProperty('--hdr', Math.round(bar.getBoundingClientRect().height) + 'px');
+  }
+  (function () {
+    var bar = document.querySelector('body > .bar');
+    if (bar && window.ResizeObserver) new ResizeObserver(fitHeader).observe(bar);
+    addEventListener('resize', fitHeader);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHeader);
+  })();
   function chrome() {
     show('filesView');
-    document.getElementById('filesView').style.setProperty('--hdr', document.querySelector('body > .bar').getBoundingClientRect().bottom + 'px');
+    fitHeader();
     endSelect(true); closeMenus(); endEdit();
     document.getElementById('mpQ').value = ''; document.getElementById('mpQx').classList.add('hidden');
     fv.sites = JSON.parse(Fm.list());
