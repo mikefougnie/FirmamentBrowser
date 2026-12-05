@@ -223,6 +223,8 @@ class MainActivity : AppCompatActivity(), TabHost {
             loadFill = fill
             background = android.graphics.drawable.LayerDrawable(arrayOf(base, fill))
             setPadding(dp(30), dp(6), dp(10), dp(6))
+            // Reading: the address runs under the frosted buttons. Typing: it stops before them.
+            setOnFocusChangeListener { v, has -> v.setPadding(v.paddingLeft, v.paddingTop, if (has) dp(68) else dp(10), v.paddingBottom) }
             setSelectAllOnFocus(true)
             setOnEditorActionListener { _, a, e ->
                 if (a == EditorInfo.IME_ACTION_GO || e?.keyCode == KeyEvent.KEYCODE_ENTER) { go(text.toString()); true } else false
@@ -237,30 +239,34 @@ class MainActivity : AppCompatActivity(), TabHost {
         // Star at the end of the address: filled when this page is bookmarked.
         starIcon = TextView(this).apply {
             text = "\uf005"; typeface = Fa.font(this@MainActivity); textSize = 14f; gravity = Gravity.CENTER
-            setPadding(dp(8), 0, dp(10), 0); setTextColor(p.muted); alpha = 0.55f; contentDescription = "Bookmark this page"
+            setPadding(dp(7), 0, dp(7), 0); setTextColor(p.muted); contentDescription = "Bookmark this page"
+            background = frosted(); setShadowLayer(dp(2).toFloat(), 0f, 0f, p.view)
             setOnClickListener { toggleBookmark() }
             setOnLongClickListener { start(BookmarksActivity::class.java); true }
         }
         // Key: shown when this page has a login form and a saved login for its site. Tap to fill.
         keyIcon = TextView(this).apply {
             text = "\uf084"; typeface = Fa.font(this@MainActivity); textSize = 14f; gravity = Gravity.CENTER
-            setPadding(dp(8), 0, dp(4), 0); setTextColor(p.accent); visibility = View.GONE; contentDescription = "Fill saved login"
+            setPadding(dp(7), 0, dp(7), 0); setTextColor(p.accent); visibility = View.GONE; contentDescription = "Fill saved login"
+            background = frosted(); setShadowLayer(dp(2).toFloat(), 0f, 0f, p.view)
             setOnClickListener { fillLoginMenu() }
             setOnLongClickListener { start(PasswordsActivity::class.java); true }
         }
         // Reload, inside the address bar at the end (long-press: hard reload, keeping logins).
         val reloadIcon = TextView(this).apply {
             text = "\uf2f9"; typeface = Fa.font(this@MainActivity); textSize = 15f; gravity = Gravity.CENTER
-            setPadding(dp(6), 0, dp(10), 0); setTextColor(p.text); contentDescription = "Reload"
+            setPadding(dp(7), 0, dp(7), 0); setTextColor(p.text); contentDescription = "Reload"
+            background = frosted(); setShadowLayer(dp(2).toFloat(), 0f, 0f, p.view)
             setOnClickListener { tab()?.reload(hard = false) }
             setOnLongClickListener { tab()?.reload(hard = true); notice("Hard reload (logins kept)"); true }
         }
         val urlBox = FrameLayout(this).apply {
             addView(urlBar, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
             addView(lockIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL))
-            addView(reloadIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL))
-            addView(starIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(31) })
-            addView(keyIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(61) })
+            // Frosted buttons over the end of the address: the text runs underneath and stays readable.
+            addView(reloadIcon, FrameLayout.LayoutParams(dp(28), dp(26), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(4) })
+            addView(starIcon, FrameLayout.LayoutParams(dp(28), dp(26), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(34) })
+            addView(keyIcon, FrameLayout.LayoutParams(dp(28), dp(26), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(64) })
         }
         // Your toolbar shortcuts (F › Settings & Help › Toolbar buttons, or long-press one):
         // the ones placed before the address bar go on its left, the rest on its right.
@@ -269,6 +275,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val split = layout.indexOf(ADDR)
         fun addTool(id: String) {
             val it = TOOLBAR[id] ?: return
+            if (narrowScreen() && id in narrowHidden()) return
             val b = iconButton(it.glyph, it.label) { it.action() }
             if (id == "sandbox") b.setTextColor(pal.accent)
             if (id == "back") backBtn = b
@@ -591,17 +598,21 @@ class MainActivity : AppCompatActivity(), TabHost {
         return if (ADDR in raw) raw else listOf(ADDR) + raw
     }
     private fun toolbarIds(): List<String> = toolbarLayout().filter { it != ADDR }
+    /** Buttons hidden on narrow screens (a phone held upright), to give the address more room. Forward by default. */
+    private fun narrowHidden(): Set<String> = getSharedPreferences("prefs", MODE_PRIVATE).getString("toolbarNarrow", "forward")!!.split(',').filter { it.isNotBlank() }.toSet()
+    private fun narrowScreen() = resources.configuration.screenWidthDp < 600
 
     /** Choose and order the toolbar shortcuts. */
     private fun customizeToolbar() {
         val p = pal
         val order = (toolbarLayout() + TOOLBAR.keys.filter { it !in toolbarIds() }).toMutableList()
         val on = toolbarIds().toMutableSet()
+        val narrow = narrowHidden().toMutableSet()
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(6), dp(8), dp(6)) }
         lateinit var draw: () -> Unit
         draw = {
             list.removeAllViews()
-            list.addView(TextView(this).apply { text = "Tick the buttons to show and use the arrows to reorder. Buttons above the Address bar row go on its left; buttons below it go on its right. The F menu always stays at the far right."; setTextColor(p.muted); textSize = 12f; setPadding(dp(8), 0, dp(8), dp(8)) })
+            list.addView(TextView(this).apply { text = "Tick the buttons to show and use the arrows to reorder. Buttons above the Address bar row go on its left; buttons below it go on its right. The F menu always stays at the far right.\n\nTap the phone on a button to hide it on narrow screens (a phone held upright) so the address gets more room; it comes back in landscape and on tablets."; setTextColor(p.muted); textSize = 12f; setPadding(dp(8), 0, dp(8), dp(8)) })
             order.forEachIndexed { i, id ->
                 fun arrow(g: String, d: Int) = TextView(this@MainActivity).apply {
                     text = g; typeface = Fa.font(this@MainActivity); textSize = 14f; setTextColor(p.muted); gravity = Gravity.CENTER; setPadding(dp(10), dp(8), dp(10), dp(8))
@@ -623,7 +634,14 @@ class MainActivity : AppCompatActivity(), TabHost {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(44)
                     addView(android.widget.CheckBox(this@MainActivity).apply { isChecked = id in on; setOnCheckedChangeListener { _, c -> if (c) on += id else on -= id } })
                     addView(TextView(this@MainActivity).apply { text = it.glyph; typeface = Fa.font(this@MainActivity); textSize = 16f; setTextColor(p.accent); gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(30), WRAP_CONTENT))
-                    addView(TextView(this@MainActivity).apply { text = it.label; textSize = 15f; setTextColor(p.text); setPadding(dp(8), 0, 0, 0) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                    addView(TextView(this@MainActivity).apply { text = it.label + if (id in narrow) "\nhidden when narrow" else ""; textSize = 15f; setTextColor(p.text); setPadding(dp(8), 0, 0, 0) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                    addView(TextView(this@MainActivity).apply {
+                        text = "\uf3cd"; typeface = Fa.font(this@MainActivity); textSize = 15f; gravity = Gravity.CENTER; setPadding(dp(10), dp(8), dp(10), dp(8))
+                        setTextColor(if (id in narrow) p.muted else p.accent); alpha = if (id in narrow) 0.45f else 1f
+                        foreground = if (id in narrow) SlashDrawable(p.muted, p.window, dp(2).toFloat()) else null
+                        contentDescription = if (id in narrow) "Hidden on narrow screens" else "Shown on narrow screens"
+                        setOnClickListener { if (id in narrow) narrow -= id else narrow += id; draw() }
+                    })
                     addView(arrow("\uf062", -1)); addView(arrow("\uf063", 1))
                 })
             }
@@ -632,10 +650,11 @@ class MainActivity : AppCompatActivity(), TabHost {
         android.app.AlertDialog.Builder(this).setTitle("Toolbar buttons")
             .setView(android.widget.ScrollView(this).apply { addView(list) })
             .setPositiveButton("Save") { _, _ ->
-                getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("toolbar", order.filter { it in on || it == ADDR }.joinToString(",")).apply()
+                getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("toolbar", order.filter { it in on || it == ADDR }.joinToString(","))
+                    .putString("toolbarNarrow", narrow.joinToString(",")).apply()
                 applyTheme()
             }
-            .setNeutralButton("Reset") { _, _ -> getSharedPreferences("prefs", MODE_PRIVATE).edit().remove("toolbar").apply(); applyTheme() }
+            .setNeutralButton("Reset") { _, _ -> getSharedPreferences("prefs", MODE_PRIVATE).edit().remove("toolbar").remove("toolbarNarrow").apply(); applyTheme() }
             .setNegativeButton("Cancel", null).show()
     }
 
@@ -709,6 +728,17 @@ class MainActivity : AppCompatActivity(), TabHost {
         override fun setAlpha(a: Int) { pFill.alpha = a; pLine.alpha = a }
         override fun setColorFilter(cf: android.graphics.ColorFilter?) { pFill.colorFilter = cf; pLine.colorFilter = cf }
         @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+    }
+
+    /**
+     * Frosted glass for the buttons inside the address box: a soft, see-through pill of the box's
+     * own colour, strong enough that the icon reads clearly, light enough that the address text
+     * beneath stays readable. (Android can't blur what's behind a view, so it's a frost.)
+     */
+    private fun frosted(): android.graphics.drawable.Drawable = android.graphics.drawable.GradientDrawable().apply {
+        cornerRadius = dp(8).toFloat()
+        setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(pal.view, 0xA6))
+        setStroke(dp(1), androidx.core.graphics.ColorUtils.setAlphaComponent(pal.text, 0x1F))
     }
 
     /** "+" and a user-lock icon in a tab shape; [crossed] draws a slash over the lock (logged out). */
@@ -1615,7 +1645,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private fun showStar(u: String) {
         val on = u.startsWith("http") && Bookmarks.isBookmarked(u)
-        starIcon.setTextColor(if (on) pal.accent else pal.muted); starIcon.alpha = if (on) 1f else 0.55f
+        starIcon.setTextColor(if (on) pal.accent else pal.muted); starIcon.alpha = 1f
         starIcon.visibility = if (u.startsWith("http") || u.startsWith("file:")) View.VISIBLE else View.GONE
     }
 
