@@ -36,6 +36,8 @@ import java.io.File
 class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id, session) {
     override val engine = Engine.BLINK
     val web = WebView(host.activity)
+    /** Set for a tool tab: return true to stop a main-frame navigation (it was opened elsewhere). */
+    var navGuard: ((String) -> Boolean)? = null
     override val view: View get() = web
 
     /** The page's recent console messages (newest last). */
@@ -160,6 +162,8 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
                 return true
             }
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+                // A tool tab (firmament://…) keeps to its own page; other addresses open elsewhere.
+                if (r.isForMainFrame) navGuard?.let { g -> if (g(r.url.toString())) return true }
                 val s = r.url.scheme ?: return false
                 // A userscript link (Greasy Fork's "Install" button): offer to install it.
                 if ((s == "http" || s == "https") && r.isForMainFrame && r.url.path?.endsWith(".user.js") == true) {

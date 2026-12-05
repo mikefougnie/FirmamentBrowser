@@ -112,6 +112,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 customView != null -> hideCustomView()
                 fullscreen -> setFullscreen(false)
                 findBar.visibility == View.VISIBLE -> hideFind()
+                tab()?.let { tools[it.id] } != null -> { val t = tab()!!; tools[t.id]!!.back { handled -> if (!handled) closeTool(t) } }
                 tab()?.goBack() == true -> {}
                 // Like Vivaldi and Chrome: a tab a page opened goes back to the page that opened it;
                 // otherwise the app steps aside (its tabs stay as they are) instead of quitting.
@@ -128,6 +129,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             incoming != null -> newTab(incoming, newSession = !restored)
             !restored -> newTab(home, newSession = true)
         }
+        intent?.getStringExtra("openTool")?.let { openTool(it, intent.getStringExtra("topic")) }
     }
 
     /** Links other apps hand us: web pages only (no javascript:, file:, content: or app pages). */
@@ -148,11 +150,12 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
             return
         }
+        intent.getStringExtra("openTool")?.let { openTool(it, intent.getStringExtra("topic")); return }
         intent.dataString?.let(::safeIncoming)?.let { newTab(it, newSession = false) }
     }
 
     override fun onPause() { isResumedNow = false; frameHandler.removeCallbacks(mailTick); super.onPause(); saveTabs(); History.save() }
-    override fun onResume() { super.onResume(); isResumedNow = true; frameHandler.removeCallbacks(mailTick); frameHandler.post(mailTick); tab()?.let { if (Notifier.unseen.remove(it.id) != null) renderTabs() }; Extensions.top = this; (tab() as? GeckoTab)?.resumed(); (splitOther as? GeckoTab)?.resumed(); Playback.stop(this) }
+    override fun onResume() { super.onResume(); isResumedNow = true; tab()?.let { tools[it.id] }?.onShown(); frameHandler.removeCallbacks(mailTick); frameHandler.post(mailTick); tab()?.let { if (Notifier.unseen.remove(it.id) != null) renderTabs() }; Extensions.top = this; (tab() as? GeckoTab)?.resumed(); (splitOther as? GeckoTab)?.resumed(); Playback.stop(this) }
 
     /** System light/dark changed (or the Theme setting): redraw in the right Breeze palette, keeping tabs. */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -306,7 +309,12 @@ class MainActivity : AppCompatActivity(), TabHost {
             setOnLongClickListener { customizeToolbar(); true }
             layoutParams = LinearLayout.LayoutParams(dp(46), MATCH_PARENT)
         }
+        // Done with the address over a tool: its own toolbar comes back.
+        urlBar.setOnFocusChangeListener { _, has -> if (!has && addressOverTool) { addressOverTool = false; applyToolStrip() } }
+        toolStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE }
+        bar.addView(toolStrip, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         bar.addView(menuBtn)
+        navBar = bar
         root.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(50)))
         // A 1 dp line under the navigation bar, the same colour as the tabs' outline.
         val barLine = View(this).apply { setBackgroundColor(p.border) }
@@ -1425,7 +1433,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         frame = p
         current = tabs.indexOf(o)
         (o as? GeckoTab)?.setActive(true)
-        if (!urlBar.hasFocus()) urlBar.setText(if (Dial.isDial(o.url)) "" else o.url)
+        if (!urlBar.hasFocus()) urlBar.setText(shownUrl(o.url))
         applyStripColor(); layoutSplit(); onTabChanged(o)
     }
 
@@ -1548,7 +1556,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     // ---------------- Saved sessions ----------------
-    private fun openTabsJson(): JSONArray = JSONArray(tabs.filter { !it.isPrivate && (it.url.startsWith("http") || Dial.isDial(it.url)) }.map { t ->
+    private fun openTabsJson(): JSONArray = JSONArray(tabs.filter { !it.isPrivate && (it.url.startsWith("http") || Dial.isDial(it.url) || Tools.isTool(it.url)) }.map { t ->
         JSONObject().put("url", t.url).put("title", t.title).put("engine", t.engine.name)
             .put("group", t.group?.let { groups[it]?.name } ?: "").put("color", t.group?.let { groups[it]?.color } ?: 0)
     })
@@ -2162,7 +2170,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             else History.title(tab.url, tab.title)
         }
         if (tab === tab()) {
-            if (!urlBar.hasFocus()) urlBar.setText(if (Dial.isDial(tab.url)) "" else tab.url)
+            if (!urlBar.hasFocus()) urlBar.setText(shownUrl(tab.url))
             showProgress(tab.progress)
             if (tab.progress >= 100 && ::refresher.isInitialized) refresher.isRefreshing = false
             showSecurity(tab.url)
@@ -2180,15 +2188,108 @@ class MainActivity : AppCompatActivity(), TabHost {
         val s = session ?: if (newSession || tabs.isEmpty()) "${nextSession++}" else tab()!!.session
         val prev = tab()
         // The Speed Dial is an app page, drawn by Blink.
-        val t = makeTab(if (Dial.isDial(url)) Engine.BLINK else engine ?: prev?.engine ?: Engine.BLINK, s)
+        val toolDef = Tools.forUrl(url)
+        val t = makeTab(if (Dial.isDial(url) || toolDef != null) Engine.BLINK else engine ?: prev?.engine ?: Engine.BLINK, s)
         if (prev != null) { t.personality = prev.personality; t.screen = prev.screen; t.scrolled = prev.scrolled }
         if (t.personality.engine != t.engine) t.personality = if (t.personality.isDesktop) desktopFor(t.engine) else phoneFor(t.engine)
         if (desktopDefault() && !t.personality.isDesktop) t.personality = desktopFor(t.engine)
+        if (toolDef != null && t is BlinkTab) attachTool(t, toolDef, url!!)
         tabs.add(t); switchTo(tabs.lastIndex)
         t.applySettings()
-        if (url != null) t.load(url)
+        if (url != null) t.load(tools[t.id]?.startUrl() ?: url)
         return t
     }
+
+    // ---------------- Tools as tabs (Server files, SQL Editor, …) ----------------
+    /** The tool living in each tool tab, by tab id. */
+    val tools = HashMap<String, WebTool>()
+    private lateinit var toolStrip: LinearLayout
+    private var navBar: LinearLayout? = null
+    /** The address bar is showing over a tool's own toolbar (its title was tapped). */
+    private var addressOverTool = false
+
+    /** Open tool [id] (firmament://id) as a tab, or switch to the one already open. */
+    fun openTool(id: String, topic: String? = null) {
+        val d = Tools.byId(id) ?: return
+        val open = tabs.indexOfFirst { tools[it.id]?.let { t -> Tools.byId(id)?.page == t.page } == true }
+        if (open >= 0 && splitOther !== tabs[open]) {
+            switchTo(open)
+            if (topic != null) tabs[open].load(Tools.pageUrl("firmament://$id#$topic")!!)
+            return
+        }
+        newTab("firmament://${d.id}" + (topic?.let { "#$it" } ?: ""), newSession = false, engine = Engine.BLINK)
+    }
+
+    private fun attachTool(t: BlinkTab, d: Tools.Def, url: String) {
+        val tool = d.make(this)
+        val frag = url.substringAfter('#', "")
+        if (frag.isNotEmpty()) tool.intent = Intent().putExtra("topic", frag)
+        tool.closer = { closeTool(t) }; tool.inTab = true
+        tool.attach(t.web)
+        tools[t.id] = tool
+        // A tool tab stays on Firmament's own page: other addresses open in a tab of their own.
+        t.navGuard = { u ->
+            if (Tools.forUrl(u)?.page == tool.page) false
+            else { runOnUiThread { Tools.forUrl(u)?.let { openTool(it.id, u.substringAfter('#', "").ifEmpty { null }) } ?: newTab(u, newSession = false) }; true }
+        }
+    }
+
+    /** Close a tool's tab and go back to the tab before it. */
+    private fun closeTool(t: BrowserTab) {
+        val i = tabs.indexOf(t); if (i < 0) return
+        closeTab(t)
+    }
+
+    /** The page set its toolbar (or the tab in front changed): show it in place of the navigation bar. */
+    fun toolbarChanged(tool: WebTool) { if (tab()?.let { tools[it.id] } === tool) applyToolStrip() }
+
+    private fun applyToolStrip() {
+        val bar = navBar ?: return
+        val tool = tab()?.let { tools[it.id] }
+        val items = tool?.toolbar
+        val on = items != null && !addressOverTool
+        for (i in 0 until bar.childCount) {
+            val c = bar.getChildAt(i)
+            if (c === menuBtn) continue
+            if (c === toolStrip) { c.visibility = if (on) View.VISIBLE else View.GONE; continue }
+            if (on) { if (c.getTag(R.id.fm_nav_vis) == null) c.setTag(R.id.fm_nav_vis, c.visibility); c.visibility = View.GONE }
+            else (c.getTag(R.id.fm_nav_vis) as? Int)?.let { v -> c.visibility = v; c.setTag(R.id.fm_nav_vis, null) }
+        }
+        if (!on) return
+        toolStrip.removeAllViews()
+        val fa = Fa.font(this)
+        for (k in 0 until items!!.length()) {
+            val it = items.optJSONObject(k) ?: continue
+            val id = it.optString("id"); val enabled = !it.optBoolean("disabled")
+            val v: View = if (it.has("text")) TextView(this).apply {
+                // The title: what the tool is showing (tap for the address bar).
+                text = it.optString("text"); setTextColor(pal.text); textSize = 15f; setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.MIDDLE; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(8), 0, dp(6), 0); contentDescription = it.optString("label", text.toString())
+                setOnClickListener { showAddressOverTool() }
+                layoutParams = LinearLayout.LayoutParams(0, MATCH_PARENT, 1f)
+            } else iconButton(it.optString("glyph"), it.optString("label")) {
+                tool.web.evaluateJavascript("window.fmToolbar && fmToolbar(${JSONObject.quote(id)})", null)
+            }.apply {
+                typeface = fa
+                if (it.has("color")) setTextColor(android.graphics.Color.parseColor(it.optString("color")))
+                if (it.optBoolean("on")) setTextColor(pal.accent)
+                isEnabled = enabled; alpha = if (enabled) 1f else 0.35f
+                setOnLongClickListener { notice(it.optString("label")); true }
+            }
+            toolStrip.addView(v)
+        }
+    }
+
+    /** Tapping a tool's title brings the address bar back until it's done with. */
+    private fun showAddressOverTool() {
+        addressOverTool = true; applyToolStrip()
+        urlBar.requestFocus(); urlBar.selectAll()
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(urlBar, 0)
+    }
+
+    /** What the address bar shows for a page (firmament://files for a tool, blank for Speed Dial). */
+    private fun shownUrl(u: String) = if (Dial.isDial(u)) "" else Tools.display(u)
 
     /** A Blink tab's page process died: put a fresh view in its place and reload. */
     fun replaceDeadTab(dead: BlinkTab) = runOnUiThread {
@@ -2238,9 +2339,11 @@ class MainActivity : AppCompatActivity(), TabHost {
         frame.screen = t.screen; frame.fill = t.scrolled || Settings.fillPhone(this)
         (t.view.parent as? android.view.ViewGroup)?.removeView(t.view)
         frame.addView(t.view)
-        urlBar.setText(if (Dial.isDial(t.url)) "" else t.url)
+        urlBar.setText(shownUrl(t.url))
         onTabChanged(t)
         updateFrameWidth()
+        tools[t.id]?.onShown()
+        applyToolStrip()
     }
 
     override fun closeTab(tab: BrowserTab) {
@@ -2250,6 +2353,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         tabs.removeAt(i)
         if (!tab.isPrivate) History.closedTab(tab.url, tab.title, tab.session, tab.engine)
         (tab.view.parent as? android.view.ViewGroup)?.removeView(tab.view); tab.destroy()
+        tools.remove(tab.id)?.destroy()
         if (tabs.isEmpty()) { newTab(home, newSession = true); return }
         current = -1
         switchTo(minOf(i, tabs.lastIndex))
@@ -2307,6 +2411,8 @@ class MainActivity : AppCompatActivity(), TabHost {
             else -> Settings.searchUrl(this, s)
         }
         val url = DevServer.localHttp(url0) ?: url0
+        // firmament://files and friends: Firmament's own tools, as tabs.
+        Tools.forUrl(url)?.let { d -> urlBar.clearFocus(); hideKeyboard(urlBar); openTool(d.id, url.substringAfter('#', "").ifEmpty { null }); return }
         // Gecko can't show app pages: the Speed Dial opens in a Blink tab with the same login.
         if (Dial.isDial(url) && tab()?.engine == Engine.GECKO) newTab(url, false, Engine.BLINK, tab()?.session)
         else tab()?.load(url)
@@ -2334,8 +2440,10 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private fun versionName(): String = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
 
-    private fun start(cls: Class<*>, topic: String? = null) =
+    private fun start(cls: Class<*>, topic: String? = null) {
+        Tools.byActivity(cls)?.let { openTool(it.id, topic); return }
         startActivity(Intent(this, cls).apply { if (topic != null) putExtra("topic", topic) })
+    }
 
     /** Make sure the local server is up (off the UI thread), then run [then] on the UI thread. */
     private fun withServer(then: () -> Unit) {

@@ -126,7 +126,7 @@ object Dial {
         @JavascriptInterface fun feature(id: String) {
             if (!ok()) return
             val f = FEATURES[id] ?: return
-            a.runOnUiThread { runCatching { a.startActivity(Intent(a, f.third)) } }
+            a.runOnUiThread { Tools.byActivity(f.third)?.let { t -> ToolActivity.open(a, t.id) } ?: runCatching { a.startActivity(Intent(a, f.third)) } }
         }
         /** The site's cached icon, as a data: URL ("" if none yet). */
         @JavascriptInterface fun icon(url: String): String = safe("") {

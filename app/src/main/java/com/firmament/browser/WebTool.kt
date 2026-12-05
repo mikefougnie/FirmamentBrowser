@@ -1,0 +1,277 @@
+package com.firmament.browser
+
+import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * One of Firmament's own tools (Server files, SQL Editor, …) as a page that can live in a browser
+ * tab, so the browser, IDE, mail and server tools are all tabs in one window.
+ *
+ * A tool is a Context (it wraps the browser's activity), so its code reads the same as before:
+ * contentResolver, startActivity, runOnUiThread, toast… Its page loads from
+ * https://appassets.androidplatform.net/assets/[page] and reaches Kotlin through window.Fm.
+ * The same tool can also run in its own window ([ToolActivity]) when it's opened to pick
+ * something for another tool.
+ */
+abstract class WebTool(val act: AppCompatActivity) : ContextWrapper(act) {
+    lateinit var web: WebView
+    val hasWeb get() = ::web.isInitialized
+    /** The page under assets/. */
+    abstract val page: String
+    /** Extras it was opened with (e.g. "topic"). */
+    var intent: Intent = Intent()
+    /** Closes the tab or window. */
+    var closer: () -> Unit = {}
+    /** Set by a window host: hand a result back to the tool that opened this one. */
+    var resultSink: ((Intent) -> Unit)? = null
+
+    /**
+     * The tool's own toolbar, shown in place of the navigation bar while its tab is in front
+     * (null = the normal bar). Items: {id, glyph, label, disabled?, on?, color?} or {text} for
+     * the title. Taps call window.fmToolbar(id) in the page.
+     */
+    @Volatile var toolbar: org.json.JSONArray? = null
+    /** Running as a browser tab (not a window of its own). */
+    var inTab = false
+
+    /** The page has a web view (before it loads). */
+    open fun onAttached() {}
+    /** The tool came to the front (its tab was switched to, or the app came back). */
+    open fun onShown() {}
+    open fun bridge(): Any = BaseBridge()
+
+    fun runOnUiThread(r: () -> Unit) = act.runOnUiThread(r)
+    fun finish() = act.runOnUiThread { closer() }
+    fun setResultAndFinish(data: Intent) { resultSink?.invoke(data); finish() }
+    fun toast(s: String) = act.notice(s)
+    fun notice(s: String, long: Boolean = false) = act.notice(s, long)
+
+    /** Run [work] off the UI thread, then call window.fmDone(cbId, {ok, value|error}) in the page. */
+    fun async(cb: String, work: () -> Any?) = kotlin.concurrent.thread {
+        val res = try { JSONObject().put("ok", true).put("value", work() ?: JSONObject.NULL) }
+                  catch (e: Throwable) { JSONObject().put("ok", false).put("error", e.message ?: e.toString()) }
+        runOnUiThread { if (hasWeb) web.evaluateJavascript("fmDone(${JSONObject.quote(cb)}, $res)", null) }
+    }
+    fun cancelled(cb: String) = web.evaluateJavascript("fmDone(${JSONObject.quote(cb)}, {ok:false,error:'Cancelled'})", null)
+
+    // ---- Pickers: registered on the activity's result registry (works for a tab or a window) ----
+    private val launchers = mutableListOf<ActivityResultLauncher<*>>()
+    fun <I, O> registerForActivityResult(contract: ActivityResultContract<I, O>, cb: (O) -> Unit): ActivityResultLauncher<I> =
+        act.activityResultRegistry.register("tool-" + java.util.UUID.randomUUID(), contract) { cb(it) }.also { launchers += it }
+
+    private var manyCb: ((List<Uri>) -> Unit)? = null
+    private var treeCb: ((Uri?) -> Unit)? = null
+    private var saveCb: ((Uri?) -> Unit)? = null
+    private val manyLauncher by lazy { registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { manyCb?.invoke(it); manyCb = null } }
+    private val saveLauncher by lazy { registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { val f = saveCb; saveCb = null; f?.invoke(it) } }
+    private val treeLauncher by lazy { registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeCb?.invoke(it); treeCb = null } }
+    fun saveAs(name: String, cb: (Uri?) -> Unit) { saveCb = cb; saveLauncher.launch(name) }
+    fun pickMany(mimes: Array<String> = arrayOf("*/*"), cb: (List<Uri>) -> Unit) { manyCb = cb; manyLauncher.launch(mimes) }
+    fun pickTree(cb: (Uri?) -> Unit) { treeCb = cb; treeLauncher.launch(null) }
+    fun nameOf(u: Uri): String =
+        contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null } ?: (u.lastPathSegment?.substringAfterLast('/') ?: "file")
+
+    /** Copy a picked folder (Storage Access Framework tree) into [dest], recursively. Returns files copied. */
+    fun copyTree(tree: Uri, dest: File): Int {
+        var n = 0
+        fun walk(d: androidx.documentfile.provider.DocumentFile, to: File) {
+            to.mkdirs()
+            for (c in d.listFiles()) {
+                val name = c.name ?: continue
+                if (c.isDirectory) walk(c, File(to, name))
+                else { contentResolver.openInputStream(c.uri)?.use { i -> File(to, name).outputStream().use { i.copyTo(it) } }; n++ }
+            }
+        }
+        walk(androidx.documentfile.provider.DocumentFile.fromTreeUri(this, tree) ?: return 0, dest)
+        return n
+    }
+
+    private var pendingSaveText: String? = null
+    private var openCallback: String? = null
+    private val createDoc by lazy { registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+        val t = pendingSaveText; pendingSaveText = null
+        if (uri != null && t != null) { contentResolver.openOutputStream(uri, "wt")?.use { it.write(t.toByteArray()) }; toast("Saved") }
+    } }
+    private val openDoc by lazy { registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val cb = openCallback; openCallback = null
+        if (uri != null && cb != null) {
+            incoming = contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+            web.evaluateJavascript("$cb(${JSONObject.quote(uri.lastPathSegment?.substringAfterLast('/') ?: "file")})", null)
+        }
+    } }
+    /** Text handed to JS by pull (Fm.incoming()) so it never goes through a JS string literal. */
+    @Volatile private var incoming: String = ""
+
+    /**
+     * Give [w] this tool's bridge (before its page loads). A Java bridge is visible to every frame,
+     * so under a random name a script hands it to Firmament's own pages as "Fm" and removes it
+     * from any other frame (a local site in a preview, ads…).
+     */
+    fun attach(w: WebView) {
+        web = w
+        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            val name = "Fm_" + java.util.UUID.randomUUID().toString().replace("-", "")
+            w.addJavascriptInterface(bridge(), name)
+            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(w,
+                "(function(){var n='$name',o=window[n];try{delete window[n]}catch(e){}" +
+                "if(window[n])try{Object.defineProperty(window,n,{value:undefined})}catch(e){}" +
+                "if(o&&location.origin==='https://appassets.androidplatform.net')window.Fm=o;})();", setOf("*"))
+        } else w.addJavascriptInterface(bridge(), "Fm")
+        onAttached()
+    }
+
+    /** The page's address, with the "topic" it was opened at. */
+    fun startUrl() = "https://appassets.androidplatform.net/assets/$page" + (intent.getStringExtra("topic")?.let { "#$it" } ?: "")
+
+    /** Ask the page to handle Back; [done] gets true if it did (false = close the tool). */
+    fun back(done: (Boolean) -> Unit) {
+        if (!hasWeb) return done(false)
+        web.evaluateJavascript("window.onAppBack ? onAppBack() : 'close'") { r -> done(r != "\"close\"") }
+    }
+
+    open fun destroy() { launchers.forEach { runCatching { it.unregister() } }; launchers.clear() }
+
+    open inner class BaseBridge {
+        /** True in a browser tab: the page drops its own title bar and uses [setToolbar]. */
+        @JavascriptInterface fun inTab(): Boolean = inTab
+        @JavascriptInterface fun setToolbar(json: String) {
+            toolbar = runCatching { if (json.isBlank() || json == "null") null else org.json.JSONArray(json) }.getOrNull()
+            runOnUiThread { MainActivity.instance?.toolbarChanged(this@WebTool) }
+        }
+        @JavascriptInterface fun scratchGet(): String = TextStore.scratchpad
+        @JavascriptInterface fun scratchSet(text: String) { TextStore.scratchpad = text; toast("Copied to scratchpad (${text.length / 1024} KB)") }
+        @JavascriptInterface fun incoming(): String = incoming.also { incoming = "" }
+        @JavascriptInterface fun toastMsg(s: String) = toast(s)
+        @JavascriptInterface fun toastMsg(s: String, long: Boolean) = runOnUiThread { notice(s, long) }
+        @JavascriptInterface fun close() = finish()
+        @JavascriptInterface fun theme(): String = if (Breeze.isDark(act)) "dark" else "light"
+        @JavascriptInterface fun help(topic: String) = runOnUiThread { startActivity(Intent(act, HelpActivity::class.java).putExtra("topic", topic)) }
+        @JavascriptInterface fun copyText(text: String, sensitive: Boolean) = runOnUiThread {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val clip = android.content.ClipData.newPlainText(if (sensitive) "password" else "text", text)
+            if (sensitive) clip.description.extras = android.os.PersistableBundle().apply {
+                putBoolean(if (android.os.Build.VERSION.SDK_INT >= 33) android.content.ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE", true) }
+            cm.setPrimaryClip(clip)
+            if (android.os.Build.VERSION.SDK_INT < 33) toast("Copied")
+        }
+        @JavascriptInterface fun savePassword(site: String, user: String, pass: String): String = runCatching {
+            Passwords.init(act)
+            val origin = Passwords.originOf(if ("://" in site) site else "https://${site.trim()}")
+            require(origin.isNotEmpty()) { "Enter the site's address" }
+            Passwords.save(origin, user, pass)
+        }.getOrElse { "error: " + it.message }
+        @JavascriptInterface fun secureGet(name: String): String = runCatching { Passwords.getBlob(act, name) }.getOrDefault("")
+        @JavascriptInterface fun securePut(name: String, text: String): Boolean = runCatching { Passwords.putBlob(act, name, text) }.isSuccess
+        @JavascriptInterface fun openColors() = runOnUiThread { startActivity(Intent(act, ColorStudioActivity::class.java)) }
+        @JavascriptInterface fun browserUrl(): String = MainActivity.instance?.let { m -> m.tabs.lastOrNull { !Tools.isTool(it.url) && it.url.startsWith("http") }?.url } ?: ""
+        @JavascriptInterface fun saveFile(name: String, text: String) = runOnUiThread { pendingSaveText = text; createDoc.launch(name) }
+        @JavascriptInterface fun openFile(callback: String) = runOnUiThread { openCallback = callback; openDoc.launch(arrayOf("*/*")) }
+        @JavascriptInterface fun shareFile(name: String, text: String) = runOnUiThread {
+            val dir = File(cacheDir, "share").apply { mkdirs() }
+            val f = File(dir, name.ifBlank { "source.txt" }); f.writeText(text)
+            val uri: Uri = FileProvider.getUriForFile(act, "$packageName.files", f)
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share $name"))
+        }
+    }
+}
+
+/**
+ * The tools that open as tabs, by their firmament:// name. A tab shows "firmament://files" while
+ * its page is https://appassets.androidplatform.net/assets/projects/index.html.
+ */
+object Tools {
+    class Def(val id: String, val title: String, val glyph: String, val page: String, val make: (AppCompatActivity) -> WebTool)
+    val all: List<Def> = listOf(
+        Def("files", "Server files", "", "projects/index.html") { ProjectsTool(it) },
+        Def("sql", "SQL Editor", "", "sqleditor/index.html") { SqlEditorTool(it) },
+    )
+    private const val BASE = "https://appassets.androidplatform.net/assets/"
+    fun byId(id: String) = all.firstOrNull { it.id == id }
+    /** The tool a page address belongs to (null for anything else). */
+    fun forUrl(u: String?): Def? {
+        if (u == null) return null
+        if (u.startsWith("firmament://")) return byId(u.removePrefix("firmament://").substringBefore('#').substringBefore('/').substringBefore('?'))
+        if (!u.startsWith(BASE)) return null
+        val path = u.removePrefix(BASE).substringBefore('#').substringBefore('?')
+        return all.firstOrNull { it.page == path }
+    }
+    fun isTool(u: String?) = forUrl(u) != null
+    /** What the address bar shows: firmament://files#path=… */
+    fun display(u: String): String {
+        val d = forUrl(u) ?: return u
+        val frag = u.substringAfter('#', "")
+        return "firmament://${d.id}" + (if (frag.isNotEmpty()) "#$frag" else "")
+    }
+    /** firmament://files#x → the page address. */
+    fun pageUrl(u: String): String? {
+        val d = forUrl(u) ?: return null
+        val frag = u.substringAfter('#', "")
+        return BASE + d.page + (if (frag.isNotEmpty()) "#$frag" else "")
+    }
+}
+
+/**
+ * The old way into a tool (an Intent to ProjectsActivity…): opens it as a tab in the browser.
+ * Only when another tool asks it to pick something ("pick=…", for a result) does it run in a
+ * window of its own, which closes with the answer.
+ */
+@android.annotation.SuppressLint("SetJavaScriptEnabled")
+open class ToolActivity(private val toolId: String) : AppCompatActivity() {
+    companion object {
+        /** Open (or switch to) tool [id] as a browser tab. */
+        fun open(from: android.content.Context, id: String, topic: String? = null) {
+            val m = MainActivity.instance
+            if (m != null && !m.isFinishing && !m.isDestroyed) {
+                m.runOnUiThread { m.openTool(id, topic) }
+                if (from !== m) from.startActivity(Intent(from, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                    (if (from is android.app.Activity) 0 else Intent.FLAG_ACTIVITY_NEW_TASK)))
+            } else from.startActivity(Intent(from, MainActivity::class.java).putExtra("openTool", id).putExtra("topic", topic)
+                .addFlags(if (from is android.app.Activity) 0 else Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+    private var tool: WebTool? = null
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        Breeze.applyNightMode(this)
+        super.onCreate(savedInstanceState)
+        val topic = intent.getStringExtra("topic")
+        val def = Tools.byId(toolId)
+        if (def == null || topic?.startsWith("pick=") != true) { open(this, toolId, topic); finish(); return }
+        // Picking for another tool: a window of its own.
+        TextStore.init(this)
+        val t = def.make(this).also { tool = it }
+        t.intent = intent; t.closer = { finish() }; t.resultSink = { setResult(RESULT_OK, it) }
+        val loader = androidx.webkit.WebViewAssetLoader.Builder().addPathHandler("/assets/", androidx.webkit.WebViewAssetLoader.AssetsPathHandler(this)).build()
+        val w = android.webkit.WebView(this)
+        w.settings.javaScriptEnabled = true; w.settings.domStorageEnabled = true
+        w.webViewClient = object : android.webkit.WebViewClient() {
+            override fun shouldInterceptRequest(v: android.webkit.WebView, r: android.webkit.WebResourceRequest) = loader.shouldInterceptRequest(r.url)
+            override fun shouldOverrideUrlLoading(v: android.webkit.WebView, r: android.webkit.WebResourceRequest) =
+                r.isForMainFrame && r.url.host != "appassets.androidplatform.net"
+        }
+        t.attach(w)
+        val root = android.widget.FrameLayout(this).apply { setBackgroundColor(Breeze.pal(this@ToolActivity).window) }
+        w.setBackgroundColor(Breeze.pal(this).window)
+        Breeze.systemBars(this)
+        root.addView(w, android.widget.FrameLayout.LayoutParams(-1, -1))
+        setContentView(root); applySystemInsets(root)
+        w.loadUrl(t.startUrl())
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { t.back { handled -> if (!handled) finish() } }
+        })
+    }
+    override fun onResume() { super.onResume(); tool?.onShown() }
+    override fun onDestroy() { tool?.let { t -> t.destroy(); if (t.hasWeb) runCatching { t.web.destroy() } }; super.onDestroy() }
+}

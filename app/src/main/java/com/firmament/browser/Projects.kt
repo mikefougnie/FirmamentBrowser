@@ -47,7 +47,8 @@ class DevServerService : Service() {
 }
 
 /** Projects: local PHP/MariaDB sites, their files and databases. */
-open class ProjectsActivity : WebToolActivity() {
+/** Server files (the file manager for /www, databases and logs), as a tab. */
+open class ProjectsTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page: String get() = "projects/index.html"
 
     private var onOpened: ((Uri?) -> Unit)? = null
@@ -55,12 +56,9 @@ open class ProjectsActivity : WebToolActivity() {
     private val openAny = registerForActivityResult(ActivityResultContracts.OpenDocument()) { val f = onOpened; onOpened = null; f?.invoke(it) }
     private val createAny = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { val f = onCreated; onCreated = null; f?.invoke(it) }
 
-    override fun onCreate(savedInstanceState: android.os.Bundle?) {
-        DevServer.init(this)
-        super.onCreate(savedInstanceState)
-    }
+    override fun onAttached() { DevServer.init(this) }
 
-    override fun onResume() { super.onResume(); if (hasWeb) web.evaluateJavascript("window.refresh && refresh()", null) }
+    override fun onShown() { if (hasWeb) web.evaluateJavascript("window.refresh && refresh()", null) }
 
     override fun bridge(): Any = ProjectsBridge()
 
@@ -74,7 +72,7 @@ open class ProjectsActivity : WebToolActivity() {
     private fun openTab(url: String) {
         val m = MainActivity.instance ?: return toast("Open the browser first")
         m.runOnUiThread { m.newTab(url, newSession = false, engine = Engine.BLINK) }
-        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        if (act !== m) startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
     }
 
     inner class ProjectsBridge : BaseBridge() {
@@ -103,25 +101,25 @@ open class ProjectsActivity : WebToolActivity() {
 
         @JavascriptInterface fun create(name: String): String { val n = DevServer.freeName(name); DevServer.createProject(n); return n }
         @JavascriptInterface fun renameSite(old: String, new: String, cb: String) = async(cb) {
-            val n = DevServer.renameProject(old, new); Deploy.renameProject(this@ProjectsActivity, old, n); n
+            val n = DevServer.renameProject(old, new); Deploy.renameProject(this@ProjectsTool, old, n); n
         }
         @JavascriptInterface fun suggestName(template: String): String = DevServer.freeName(DevServer.defaultSiteName(template))
         @JavascriptInterface fun templates(): String = JSONObject(DevServer.TEMPLATES as Map<*, *>).toString()
         @JavascriptInterface fun createFromTemplate(name: String, template: String, cb: String) = async(cb) {
             val n = DevServer.freeName(name.ifBlank { DevServer.defaultSiteName(template) })
             DevServer.createFromTemplate(n, template)
-            runOnUiThread { DevServerService.ensure(this@ProjectsActivity) }
+            runOnUiThread { DevServerService.ensure(this@ProjectsTool) }
             n
         }
         @JavascriptInterface fun remove(name: String) { DevServer.projectDir(name).deleteRecursively() }
 
         @JavascriptInterface fun start(name: String, cb: String) = async(cb) {
-            DevServer.start(name); runOnUiThread { DevServerService.ensure(this@ProjectsActivity) }; "Serving $name"
+            DevServer.start(name); runOnUiThread { DevServerService.ensure(this@ProjectsTool) }; "Serving $name"
         }
-        @JavascriptInterface fun stop(cb: String) = async(cb) { DevServer.stop(); runOnUiThread { DevServerService.stop(this@ProjectsActivity) }; "Stopped" }
+        @JavascriptInterface fun stop(cb: String) = async(cb) { DevServer.stop(); runOnUiThread { DevServerService.stop(this@ProjectsTool) }; "Stopped" }
 
         @JavascriptInterface fun openSite(name: String, cb: String) = async(cb) {
-            DevServer.start(name); runOnUiThread { DevServerService.ensure(this@ProjectsActivity); openTab("http://127.0.0.1:${DevServer.WEB_PORT}/") }; null
+            DevServer.start(name); runOnUiThread { DevServerService.ensure(this@ProjectsTool); openTab("http://127.0.0.1:${DevServer.WEB_PORT}/") }; null
         }
         /** Open one file or folder of a site in a browser tab (it must be inside the web root). */
         @JavascriptInterface fun openPage(name: String, rel: String, cb: String) = async(cb) {
@@ -129,10 +127,10 @@ open class ProjectsActivity : WebToolActivity() {
             require(f == root || f.path.startsWith(root.path + java.io.File.separator)) { "${f.name} is outside the web root (/${root.relativeTo(DevServer.projectDir(name).canonicalFile).path}), so the server can't show it" }
             val path = f.relativeTo(root).path.split(java.io.File.separatorChar).filter { it.isNotEmpty() }
                 .joinToString("/") { android.net.Uri.encode(it) } + if (f.isDirectory && f != root) "/" else ""
-            DevServer.start(name); runOnUiThread { DevServerService.ensure(this@ProjectsActivity); openTab("http://127.0.0.1:${DevServer.WEB_PORT}/$path") }; null
+            DevServer.start(name); runOnUiThread { DevServerService.ensure(this@ProjectsTool); openTab("http://127.0.0.1:${DevServer.WEB_PORT}/$path") }; null
         }
         @JavascriptInterface fun openTool(tool: String, cb: String) = async(cb) {
-            DevServer.ensureWeb(); runOnUiThread { DevServerService.ensure(this@ProjectsActivity); openTab(DevServer.toolUrl(tool)) }; null
+            DevServer.ensureWeb(); runOnUiThread { DevServerService.ensure(this@ProjectsTool); openTab(DevServer.toolUrl(tool)) }; null
         }
 
         // ---- files ----
@@ -178,7 +176,7 @@ open class ProjectsActivity : WebToolActivity() {
             if (f.length() > 20_000_000) return toast("File is too big to edit here")
             val id = TextStore.put(TextStore.Doc(f.name, f.readText(), "http://127.0.0.1:${DevServer.WEB_PORT}/$rel",
                 mode = TextStore.Mode.FILE, path = f.absolutePath))
-            startActivity(Intent(this@ProjectsActivity, EditorActivity::class.java).putExtra(EditorActivity.EXTRA_DOC, id))
+            startActivity(Intent(this@ProjectsTool, EditorActivity::class.java).putExtra(EditorActivity.EXTRA_DOC, id))
         }
         @JavascriptInterface fun newFile(name: String, rel: String, dir: Boolean) {
             val f = DevServer.projectFile(name, rel)
@@ -261,7 +259,7 @@ open class ProjectsActivity : WebToolActivity() {
         /** Pick a folder on the phone and copy it (with subfolders) into project/rel. */
         @JavascriptInterface fun importFolderHere(name: String, rel: String, cb: String) = runOnUiThread {
             pickTree { t -> if (t == null) cancelled(cb) else async(cb) {
-                val label = androidx.documentfile.provider.DocumentFile.fromTreeUri(this@ProjectsActivity, t)?.name ?: "folder"
+                val label = androidx.documentfile.provider.DocumentFile.fromTreeUri(this@ProjectsTool, t)?.name ?: "folder"
                 val n = copyTree(t, java.io.File(DevServer.projectFile(name, rel), safeFileName(label)))
                 "Imported $n file(s) into $label/"
             } }
@@ -277,7 +275,7 @@ open class ProjectsActivity : WebToolActivity() {
         /** New project from a folder on the phone. */
         @JavascriptInterface fun importFolder(cb: String) = runOnUiThread {
             pickTree { t -> if (t == null) cancelled(cb) else async(cb) {
-                val label = androidx.documentfile.provider.DocumentFile.fromTreeUri(this@ProjectsActivity, t)?.name ?: "site"
+                val label = androidx.documentfile.provider.DocumentFile.fromTreeUri(this@ProjectsTool, t)?.name ?: "site"
                 val n = copyTree(t, DevServer.projectDir(label)); "$label ($n files)"
             } }
         }
@@ -314,8 +312,8 @@ open class ProjectsActivity : WebToolActivity() {
         @JavascriptInterface fun query(db: String, sql: String, cb: String) = async(cb) { DevServer.query(sql, db) }
         /** Results as MariaDB XML (keeps NULLs and special characters exact). Up to 8 MB. */
         @JavascriptInterface fun queryXml(db: String, sql: String, cb: String) = async(cb) { DevServer.query(sql, db.ifBlank { null }, 8_000_000, xml = true) }
-        @JavascriptInterface fun startDb(cb: String) = async(cb) { DevServer.start(null); runOnUiThread { DevServerService.ensure(this@ProjectsActivity) }; "Database running" }
-        @JavascriptInterface fun openSqlEditor() = runOnUiThread { startActivity(Intent(this@ProjectsActivity, SqlEditorActivity::class.java)) }
+        @JavascriptInterface fun startDb(cb: String) = async(cb) { DevServer.start(null); runOnUiThread { DevServerService.ensure(this@ProjectsTool) }; "Database running" }
+        @JavascriptInterface fun openSqlEditor() = runOnUiThread { ToolActivity.open(act, "sql") }
         @JavascriptInterface fun importSql(db: String, cb: String) = runOnUiThread {
             onOpened = { u ->
                 if (u == null) cancelled(cb)
@@ -435,12 +433,12 @@ open class ProjectsActivity : WebToolActivity() {
             createAny.launch("$name.zip")
         }
         // ---- SQL Editor engines (local MariaDB / SQLite / remote MySQL) ----
-        @JavascriptInterface fun connections(): String = Connections.list(this@ProjectsActivity)
-        @JavascriptInterface fun saveConnection(json: String): String = Connections.save(this@ProjectsActivity, json)
-        @JavascriptInterface fun deleteConnection(id: String) = Connections.delete(this@ProjectsActivity, id)
+        @JavascriptInterface fun connections(): String = Connections.list(this@ProjectsTool)
+        @JavascriptInterface fun saveConnection(json: String): String = Connections.save(this@ProjectsTool, json)
+        @JavascriptInterface fun deleteConnection(id: String) = Connections.delete(this@ProjectsTool, id)
         /** Run SQL on a connection; value = dbq JSON string. */
         @JavascriptInterface fun dbRun(connId: String, db: String, sql: String, cb: String) = async(cb) {
-            DevServer.dbq(Connections.get(this@ProjectsActivity, connId), db, sql)
+            DevServer.dbq(Connections.get(this@ProjectsTool, connId), db, sql)
         }
         /** Pick a .sql file and run it on a connection (SQLite / remote). */
         @JavascriptInterface fun dbRunFile(connId: String, db: String, cb: String) = runOnUiThread {
@@ -448,7 +446,7 @@ open class ProjectsActivity : WebToolActivity() {
                 if (u == null) cancelled(cb) else async(cb) {
                     val tmp = java.io.File(cacheDir, "run-${System.nanoTime()}.sql")
                     contentResolver.openInputStream(u)!!.use { i -> tmp.outputStream().use { i.copyTo(it) } }
-                    try { DevServer.dbq(Connections.get(this@ProjectsActivity, connId), db, null, tmp) } finally { tmp.delete() }
+                    try { DevServer.dbq(Connections.get(this@ProjectsTool, connId), db, null, tmp) } finally { tmp.delete() }
                 }
             }
             openAny.launch(arrayOf("*/*"))
@@ -474,22 +472,22 @@ open class ProjectsActivity : WebToolActivity() {
         }
 
         // ---- deploy (FTP / FTPS / SFTP) ----
-        @JavascriptInterface fun deployProfiles(project: String): String = Deploy.profiles(this@ProjectsActivity, project)
-        @JavascriptInterface fun deploySave(project: String, json: String): String = Deploy.save(this@ProjectsActivity, project, json)
-        @JavascriptInterface fun deployDelete(project: String, id: String) = Deploy.delete(this@ProjectsActivity, project, id)
-        @JavascriptInterface fun deployTest(project: String, id: String, cb: String) = async(cb) { Deploy.test(this@ProjectsActivity, project, id) }
+        @JavascriptInterface fun deployProfiles(project: String): String = Deploy.profiles(this@ProjectsTool, project)
+        @JavascriptInterface fun deploySave(project: String, json: String): String = Deploy.save(this@ProjectsTool, project, json)
+        @JavascriptInterface fun deployDelete(project: String, id: String) = Deploy.delete(this@ProjectsTool, project, id)
+        @JavascriptInterface fun deployTest(project: String, id: String, cb: String) = async(cb) { Deploy.test(this@ProjectsTool, project, id) }
         @JavascriptInterface fun deployCancel() { Deploy.cancelled = true }
         @JavascriptInterface fun deployRun(project: String, id: String, all: Boolean, cb: String) = async(cb) {
-            Deploy.sync(this@ProjectsActivity, project, id, all) { d, t, f ->
+            Deploy.sync(this@ProjectsTool, project, id, all) { d, t, f ->
                 runOnUiThread { web.evaluateJavascript("deployProgress($d,$t,${JSONObject.quote(f)})", null) }
             }
         }
         /** Pick files on the phone and upload them straight to the profile's remote folder. */
         @JavascriptInterface fun deployPicked(project: String, id: String, cb: String) = runOnUiThread {
             pickMany { uris -> if (uris.isEmpty()) cancelled(cb) else async(cb) {
-                val p = Deploy.profile(this@ProjectsActivity, project, id)
+                val p = Deploy.profile(this@ProjectsTool, project, id)
                 val root = p.optString("remotePath").trimEnd('/').ifBlank { "." }
-                Deploy.open(this@ProjectsActivity, p).use { r ->
+                Deploy.open(this@ProjectsTool, p).use { r ->
                     r.mkdirs(root)
                     uris.forEachIndexed { i, u ->
                         val n = safeFileName(nameOf(u))
@@ -503,7 +501,7 @@ open class ProjectsActivity : WebToolActivity() {
 
         /** Pick mode (opened from the Sandbox): hand the tapped file back and close. */
         @JavascriptInterface fun pickFile(site: String, rel: String) = runOnUiThread {
-            setResult(RESULT_OK, Intent().putExtra("site", site).putExtra("rel", rel)); finish()
+            setResultAndFinish(Intent().putExtra("site", site).putExtra("rel", rel))
         }
         @JavascriptInterface fun log(which: String): String = DevServer.log(which)
         /** For the server file view: free space, the log files, and each database's size and table count. */
@@ -535,7 +533,11 @@ open class ProjectsActivity : WebToolActivity() {
     }
 }
 
-/** phpMyAdmin-style SQL Editor: same bridge as Projects, different page. */
-class SqlEditorActivity : ProjectsActivity() {
+/** phpMyAdmin-style SQL Editor: same bridge as Server files, different page. */
+class SqlEditorTool(act: androidx.appcompat.app.AppCompatActivity) : ProjectsTool(act) {
     override val page: String get() = "sqleditor/index.html"
 }
+
+/** Old ways in (menus, notifications, other tools) still work: they open the tab. */
+class ProjectsActivity : ToolActivity("files")
+class SqlEditorActivity : ToolActivity("sql")
