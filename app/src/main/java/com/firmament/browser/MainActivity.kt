@@ -200,10 +200,11 @@ class MainActivity : AppCompatActivity(), TabHost {
         tabScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(dp(4), 0, dp(4), 0) }
         tabScroll.addView(tabRow)
-        strip.addView(tabScroll, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-        // New tab buttons, shaped like tabs: same logins as this tab / a fresh, logged-out session
-        strip.addView(newTabButton(crossed = false, "New tab, same logins") { newTab(home, newSession = false) })
-        strip.addView(newTabButton(crossed = true, "New tab, logged out (separate session)") { newTab(home, newSession = true) })
+        // The new-tab buttons sit over the end of the tab row, so tabs slide behind them.
+        val tabArea = FrameLayout(this)
+        tabArea.addView(tabScroll, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        tabArea.addView(newTabGroup(), FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END))
+        strip.addView(tabArea, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         root.addView(strip, LinearLayout.LayoutParams(MATCH_PARENT, dp(40)))
         chromeViews.clear(); chromeViews += strip
 
@@ -806,11 +807,39 @@ class MainActivity : AppCompatActivity(), TabHost {
         setStroke(dp(1), androidx.core.graphics.ColorUtils.setAlphaComponent(pal.text, 0x1F))
     }
 
-    /** "+" and a user-lock icon in a tab shape; [crossed] draws a slash over the lock (logged out). */
-    private fun newTabButton(crossed: Boolean, label: String, onClick: () -> Unit): LinearLayout = LinearLayout(this).apply {
-        tag = crossed to (label to onClick); newTabBtns += this
+    /**
+     * The two new-tab buttons as one tab, split by a thin line: "+ person" (same logins) and
+     * "+ crossed-out person" (a fresh, logged-out session). A soft fade on its left lets the tabs
+     * slide behind it.
+     */
+    private fun newTabGroup(): LinearLayout = LinearLayout(this).apply {
+        newTabBtns += this
+        orientation = LinearLayout.HORIZONTAL
+        val c = stripColor()
+        addView(View(this@MainActivity).apply {
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(c and 0x00FFFFFF, c)).apply { }
+        }, LinearLayout.LayoutParams(dp(12), MATCH_PARENT).apply { bottomMargin = dp(1) })
+        val tab = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = tabBackground(false)
+            addView(newTabPart(false, "New tab, same logins") { newTab(home, newSession = false) })
+            addView(View(this@MainActivity).apply { setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(onStrip(false), 0x55)) },
+                LinearLayout.LayoutParams(dp(1), dp(18)))
+            addView(newTabPart(true, "New tab, logged out (separate session)") { newTab(home, newSession = true) })
+        }
+        addView(tab, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+        // Keep the last tab reachable: the row scrolls far enough to clear this group.
+        addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            val pad = v.width + dp(2)
+            if (::tabRow.isInitialized && tabRow.paddingRight != pad) tabRow.post { tabRow.setPadding(tabRow.paddingLeft, 0, pad, 0) }
+        }
+    }
+
+    /** One half of the new-tab tab: "+" and a person; [crossed] draws a slash over the person (logged out). */
+    private fun newTabPart(crossed: Boolean, label: String, onClick: () -> Unit): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-        setPadding(dp(9), 0, dp(9), 0); background = tabBackground(false); contentDescription = label
+        setPadding(dp(9), 0, dp(9), 0); contentDescription = label
+        background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(androidx.core.graphics.ColorUtils.setAlphaComponent(onStrip(false), 0x33)), null, null)
         val fa = Fa.font(this@MainActivity)
         addView(TextView(this@MainActivity).apply { text = "\uf067"; typeface = fa; textSize = 10f; setTextColor(if (tabBarMode() == "theme") pal.accent else onStrip(false)) })
         addView(TextView(this@MainActivity).apply {
@@ -819,7 +848,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         setOnClickListener { onClick() }
         setOnLongClickListener { v -> if (crossed) toast(label) else personaPopup(v) { s -> newTab(home, false, session = s) }; true }
-        layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginStart = dp(2) }
+        layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT)
     }
 
     /** A Font Awesome-style "slash": a diagonal line with a gap around it in the background colour. */
@@ -1132,7 +1161,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         tabRow.post {
             val c = chipNow ?: return@post
             if (c.parent !== tabRow || tabRow.parent !== tabScroll) return@post
-            val l = c.left; val r = c.right; val sx = tabScroll.scrollX; val w = tabScroll.width
+            val l = c.left; val r = c.right; val sx = tabScroll.scrollX
+            val w = tabScroll.width - (tabRow.paddingRight - dp(4)).coerceAtLeast(0)   // the new-tab buttons cover the end
             if (l < sx) tabScroll.smoothScrollTo(l, 0) else if (r > sx + w) tabScroll.smoothScrollTo(r - w, 0)
         }
     }
@@ -2087,10 +2117,9 @@ class MainActivity : AppCompatActivity(), TabHost {
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = isLight(c)
         // New-tab buttons: rebuild in place with the new colours.
         newTabBtns.toList().forEach { b ->
-            @Suppress("UNCHECKED_CAST") val (crossed, rest) = b.tag as Pair<Boolean, Pair<String, () -> Unit>>
-            val parent = b.parent as? LinearLayout ?: return@forEach
-            val idx = parent.indexOfChild(b); parent.removeView(b); newTabBtns.remove(b)
-            parent.addView(newTabButton(crossed, rest.first, rest.second), idx)
+            val parent = b.parent as? FrameLayout ?: return@forEach
+            val lp = b.layoutParams; val idx = parent.indexOfChild(b); parent.removeView(b); newTabBtns.remove(b)
+            parent.addView(newTabGroup(), idx, lp)
         }
         renderTabs()
     }
