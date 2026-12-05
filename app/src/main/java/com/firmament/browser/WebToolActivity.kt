@@ -370,7 +370,8 @@ class PlaygroundActivity : WebToolActivity() {
             DevServer.init(this@PlaygroundActivity)
             DevServer.start(name)
             runOnUiThread { DevServerService.ensure(this@PlaygroundActivity) }
-            JSONObject().put("url", "http://127.0.0.1:${DevServer.WEB_PORT}/")
+            val db = runCatching { DevServer.checkSiteDb(name) }.getOrElse { false to "Database check failed: ${it.message}" }
+            JSONObject().put("url", "http://127.0.0.1:${DevServer.WEB_PORT}/").put("dbOk", db.first).put("db", db.second)
                 .put("docroot", DevServer.docRoot(name).relativeTo(DevServer.projectDir(name)).invariantSeparatorsPath.let { if (it == ".") "" else it })
         }
         /** Editable files in a project (relative paths), skipping big and binary ones. */

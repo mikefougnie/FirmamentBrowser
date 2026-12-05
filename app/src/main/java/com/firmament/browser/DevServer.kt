@@ -377,6 +377,45 @@ object DevServer {
     fun projects(): List<String> = projectsDir.listFiles { f -> f.isDirectory }?.map { it.name }?.sorted() ?: emptyList()
 
     /**
+     * Sign in to the site's database exactly as its config says (PDO to "localhost"), repairing
+     * the user if that fails. Returns (all good, a report).
+     */
+    fun checkSiteDb(name: String): Pair<Boolean, String> {
+        start(null)
+        val found = DbConfig.detect(projectDir(name))
+        val linked = settings(name).optString("database").ifBlank { null }
+        if (found.isEmpty()) return true to "No database login was found in the site's config files.\n\nIf it signs in with its own user, add it under Server › Server tools › Database user." +
+            (linked?.let { "\n\nLinked database: $it" } ?: "")
+        fun b64(v: String) = android.util.Base64.encodeToString(v.toByteArray(), android.util.Base64.NO_WRAP)
+        // Sign in exactly as a PHP site would: PDO to "localhost" (the socket), then 127.0.0.1.
+        fun test(f: DbConfig.Found, db: String): String = runPhp(
+            "\$u=base64_decode('${b64(f.user)}');\$p=base64_decode('${b64(f.pass)}');\$d=base64_decode('${b64(db)}');" +
+            "try{\$x=new PDO('mysql:host=localhost;dbname='.\$d,\$u,\$p,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);" +
+            "echo 'OK '.\$x->query('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()')->fetchColumn();}" +
+            "catch(Throwable \$e){echo 'ERR '.\$e->getMessage();}", name).trim()
+        val out = StringBuilder(); var allOk = true
+        for (f in found) {
+            val db = f.db ?: linked ?: continue
+            var r = test(f, db)
+            var fixed = false
+            if (!r.startsWith("OK")) {
+                runCatching { dbUser(f.user, f.pass, db) }.onFailure { out.append("Couldn't create user ${f.user}: ${it.message}\n") }
+                r = test(f, db); fixed = r.startsWith("OK")
+            }
+            out.append("${f.user} → $db (from ${f.file})\n")
+            out.append(when {
+                r.startsWith("OK") -> {
+                    val n = r.removePrefix("OK ").trim().toIntOrNull() ?: 0
+                    (if (fixed) "Fixed: the user is set up and signs in now." else "Signs in fine.") +
+                        if (n == 0) { allOk = false; " But the database is empty: use Import database (.sql)." } else " $n tables."
+                }
+                else -> { allOk = false; "Still can't sign in: ${r.removePrefix("ERR ").take(300)}" }
+            }).append("\n\n")
+        }
+        if (linked != null && found.none { it.db == linked }) out.append("Linked database: $linked\n")
+        return allOk to out.toString().trim().ifBlank { "Nothing to check." }
+    }
+    /**
      * Pretend HTTPS: the local server speaks plain HTTP, so an https:// address on this phone
      * (127.0.0.1, localhost, *.localhost) is loaded over http:// instead. The site itself is told
      * it's on HTTPS (see router.php), so its HTTPS code runs as it does at the host.

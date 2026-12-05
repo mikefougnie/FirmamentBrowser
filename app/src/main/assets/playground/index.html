@@ -350,6 +350,7 @@
       if (typeof v === 'string') v = JSON.parse(v); projBase = v.url; docroot = v.docroot;
       var host = Fm.siteHostUrl(name);
       log('info', 'Running at ' + projBase + (host ? '  (also ' + host + ')' : ''));
+      if (v.db) v.db.split('\n\n').forEach(function (m) { log(v.dbOk ? 'info' : 'error', 'Database: ' + m.replace(/\n/g, ' · ')); });
       reloadPreview(pendingPath || previewPathFor(curFile) || '/'); pendingPath = '';
     }).catch(function (e) { log('error', 'Server: ' + e.message); });
   }
