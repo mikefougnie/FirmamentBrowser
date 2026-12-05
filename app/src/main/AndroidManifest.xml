@@ -18,6 +18,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Lets us list installed browsers for "Open in…" -->
@@ -420,6 +421,10 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Runs a local PHP and MariaDB development server that the user starts and stops" />
         </service>
+
+        <service android:name=".MailPushService"
+            android:exported="false"
+            android:foregroundServiceType="remoteMessaging" />
 
         <service android:name=".McpService"
             android:exported="false"

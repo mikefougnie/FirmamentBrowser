@@ -97,6 +97,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         TextStore.init(this)
         DevServer.init(this)
         Mail.init(this)
+        runCatching { MailWatch.schedule(this) }
         Bookmarks.init(this)
         History.init(this)
         runCatching { Passwords.init(this) }
@@ -150,8 +151,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         intent.dataString?.let(::safeIncoming)?.let { newTab(it, newSession = false) }
     }
 
-    override fun onPause() { isResumedNow = false; super.onPause(); saveTabs(); History.save() }
-    override fun onResume() { super.onResume(); isResumedNow = true; tab()?.let { if (Notifier.unseen.remove(it.id) != null) renderTabs() }; Extensions.top = this; (tab() as? GeckoTab)?.resumed(); (splitOther as? GeckoTab)?.resumed(); Playback.stop(this) }
+    override fun onPause() { isResumedNow = false; frameHandler.removeCallbacks(mailTick); super.onPause(); saveTabs(); History.save() }
+    override fun onResume() { super.onResume(); isResumedNow = true; frameHandler.removeCallbacks(mailTick); frameHandler.post(mailTick); tab()?.let { if (Notifier.unseen.remove(it.id) != null) renderTabs() }; Extensions.top = this; (tab() as? GeckoTab)?.resumed(); (splitOther as? GeckoTab)?.resumed(); Playback.stop(this) }
 
     /** System light/dark changed (or the Theme setting): redraw in the right Breeze palette, keeping tabs. */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -273,7 +274,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
         // Your toolbar shortcuts (F › Settings & Help › Toolbar buttons, or long-press one):
         // the ones placed before the address bar go on its left, the rest on its right.
-        backBtn = null; fwdBtn = null
+        backBtn = null; fwdBtn = null; mailBadge = null
         val layout = toolbarLayout()
         val split = layout.indexOf(ADDR)
         fun addTool(id: String) {
@@ -284,6 +285,13 @@ class MainActivity : AppCompatActivity(), TabHost {
             if (id == "back") backBtn = b
             if (id == "forward") fwdBtn = b
             b.setOnLongClickListener { customizeToolbar(); true }
+            if (id == "email") {
+                // The Email button carries a badge with the unread count.
+                val holder = FrameLayout(this).apply { layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT) }
+                holder.addView(b, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+                mailBadge = badge(0).also { holder.addView(it, FrameLayout.LayoutParams(WRAP_CONTENT, dp(17), Gravity.TOP or Gravity.END).apply { topMargin = dp(5) }) }
+                bar.addView(holder); mailCountChanged(); return
+            }
             bar.addView(b)
         }
         layout.take(split).forEach(::addTool)
@@ -597,6 +605,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         "toolbox" to ToolItem("\uf7d9", "Toolbox") { start(ToolboxActivity::class.java) },
         "screen" to ToolItem("\uf390", "Fake screen") { if (tab()?.screen == FakeScreen.OFF) setScreen(FakeScreen.PRESETS.first { it != FakeScreen.OFF }) else setScreen(FakeScreen.OFF) },
         "print" to ToolItem("\uf02f", "Print") { tab()?.print() },
+        "email" to ToolItem("\uf0e0", "Email") { start(MailActivity::class.java) },
     ) }
     private val ADDR = "@"
     private val DEFAULT_TOOLBAR = "back,forward,@,sandbox"
@@ -982,6 +991,21 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun unread(t: BrowserTab): Int {
         val fromTitle = Regex("""\((\d{1,3})\+?\)""").find(t.title)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         return maxOf(fromTitle, Notifier.unseen[t.id] ?: 0)
+    }
+    private var mailBadge: TextView? = null
+    private var mailChecked = 0L
+    private val mailTick = object : Runnable { override fun run() { checkMail(); frameHandler.postDelayed(this, 3 * 60_000L) } }
+    private val frameHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    /** Look for new mail now and then while the browser is in use (and on opening it). */
+    private fun checkMail() {
+        if (System.currentTimeMillis() - mailChecked < 60_000L) return
+        mailChecked = System.currentTimeMillis(); MailWatch.checkSoon(this)
+    }
+    /** Unread email changed: the toolbar badge and Speed Dial's Email tile. */
+    fun mailCountChanged() {
+        val n = MailWatch.total(this)
+        mailBadge?.let { b -> b.text = if (n > 99) "99+" else "$n"; b.visibility = if (n > 0) View.VISIBLE else View.GONE }
+        refreshDials()
     }
     /** A small round badge with a count; [fill] null = the theme's accent. */
     private fun badge(n: Int, fill: Int? = null) = TextView(this).apply {
@@ -2529,7 +2553,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                     getSharedPreferences("prefs", MODE_PRIVATE).edit().putBoolean("offerPasswords", Passwords.offerToSave).apply()
                 },
             )),
-            MenuCategory("\uf0e0", "Email", emptyList(), action = { start(MailActivity::class.java) }),
+            MenuCategory("\uf0e0", "Email", emptyList(), action = { start(MailActivity::class.java) }, count = { MailWatch.total(this) }),
             MenuCategory("\uf362", "Send / Receive Files", emptyList(), action = { start(ShareActivity::class.java) }),
             MenuCategory("\uf390", "Display", listOf(
                 MenuEntry("Rendering engine", icon = "\uf085", value = { if (t?.engine == Engine.GECKO) "Gecko" else "Blink" }, choices = {

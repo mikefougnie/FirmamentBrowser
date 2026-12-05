@@ -59,9 +59,12 @@ class MenuCategory(val icon: String, val title: String, val entries: List<MenuEn
                    /** Categories with the same group sit together under a small heading. */
                    val group: String? = null,
                    /** Set for a top-level item that does something directly instead of opening a level. */
-                   val action: (() -> Unit)? = null) {
-    fun inGroup(g: String?) = MenuCategory(icon, title, entries, children, g, action)
-    fun withEntries(e: List<MenuEntry>) = MenuCategory(icon, title, e, children, group, action)
+                   val action: (() -> Unit)? = null,
+                   /** A number shown after the title, e.g. unread email: "Email (4)". */
+                   val count: (() -> Int)? = null) {
+    fun inGroup(g: String?) = MenuCategory(icon, title, entries, children, g, action, count)
+    fun withEntries(e: List<MenuEntry>) = MenuCategory(icon, title, e, children, group, action, count)
+    val shownTitle get() = count?.invoke()?.takeIf { it > 0 }?.let { "$title ($it)" } ?: title
     fun withChildren(c: List<MenuCategory>) = MenuCategory(icon, title, entries, c, group)
 }
 
@@ -212,7 +215,7 @@ object DropdownMenu {
         var query = ""
         fun catRow(c: MenuCategory, parent: String?): Row {
             val path = if (parent == null) c.title else "$parent › ${c.title}"
-            c.action?.let { act -> return Row(c.icon, c.title) { popup.dismiss(); act() } }
+            c.action?.let { act -> return Row(c.icon, c.shownTitle) { popup.dismiss(); act() } }
             return Row(c.icon, c.title, trailing = Fa.MORE) {
                 val kids = c.children
                 if (kids != null) open(Level(path, c.icon) { grouped(kids, { it.group }) { catRow(it, path) } })

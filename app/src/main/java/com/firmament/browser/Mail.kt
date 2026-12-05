@@ -62,7 +62,10 @@ object Mail {
      * can send mail as you. PHP's mail() signs in by itself.
      */
     fun smtpPassword(): String = prefs().getString("smtpPass", null) ?: Passwords.generate(16).replace(Regex("[^A-Za-z0-9]"), "x").also { prefs().edit().putString("smtpPass", it).apply() }
-    fun settings() = JSONObject().put("delivery", delivery()).put("relay", relayAccount()).put("address", localAddress())
+    /** New-mail notifications: "push" (real time, keeps a connection open), "poll" (about every 15 minutes) or "off". */
+    fun notifyMode() = prefs().getString("notify", "poll") ?: "poll"
+    fun setNotifyMode(m: String) { prefs().edit().putString("notify", m).apply(); MailWatch.schedule(app) }
+    fun settings() = JSONObject().put("delivery", delivery()).put("relay", relayAccount()).put("address", localAddress()).put("notify", notifyMode())
         .put("lan", lanAccess()).put("port", SMTP_PORT).put("running", MailServer.running).put("ip", lanIp() ?: "").put("password", smtpPassword())
     fun saveSettings(j: JSONObject) {
         prefs().edit().putString("delivery", j.optString("delivery", "keep")).putString("relay", j.optString("relay"))
@@ -104,6 +107,11 @@ object Mail {
 
     @Synchronized private fun store(id: String): Store {
         stores[id]?.takeIf { it.isConnected }?.let { return it }
+        return openStore(id).also { stores[id] = it }
+    }
+
+    /** A new IMAP connection of its own (the push watcher keeps one open per account). */
+    fun openStore(id: String): Store {
         val a = account(id) ?: throw IllegalStateException("No such account")
         val p = Properties()
         val ssl = a.optString("imapSecurity", "ssl") == "ssl"
@@ -112,8 +120,33 @@ object Mail {
         if (!ssl) p["mail.imap.starttls.enable"] = "true"
         val s = session(p).getStore(proto)
         s.connect(a.optString("imapHost"), a.optInt("imapPort", if (ssl) 993 else 143), a.optString("user").ifBlank { a.optString("email") }, a.optString("password"))
-        stores[id] = s
         return s
+    }
+
+    /** The real (IMAP) accounts' ids. */
+    fun accountIds(): List<String> = accountsJson().let { a -> (0 until a.length()).map { a.getJSONObject(it).optString("id") } }
+
+    /** Unread messages in an account's Inbox (IMAP STATUS: quick, nothing downloaded). */
+    fun inboxUnread(id: String): Int =
+        if (id == LOCAL) localList("INBOX").count { !it.second.optBoolean("seen") }
+        else runCatching { store(id).getFolder("INBOX").unreadMessageCount }.getOrElse { stores.remove(id)?.let { s -> runCatching { s.close() } }; store(id).getFolder("INBOX").unreadMessageCount }
+
+    /**
+     * Unread Inbox messages that arrived after [lastUid], newest last, and the highest UID now.
+     * With [lastUid] 0 (first look) nothing counts as new: only where we are is returned.
+     */
+    fun newSince(id: String, lastUid: Long): Pair<Long, List<JSONObject>> {
+        val f = store(id).getFolder("INBOX"); f.open(Folder.READ_ONLY)
+        try {
+            val uf = f as UIDFolder
+            val next = runCatching { (f as com.sun.mail.imap.IMAPFolder).uidNext }.getOrDefault(-1L)
+            val top = if (next > 0) next - 1 else f.messageCount.takeIf { it > 0 }?.let { uf.getUID(f.getMessage(it)) } ?: 0L
+            if (lastUid <= 0 || top <= lastUid) return top to emptyList()
+            val msgs = uf.getMessagesByUID(lastUid + 1, UIDFolder.LASTUID).filterNotNull().filter { uf.getUID(it) > lastUid }
+            val fp = javax.mail.FetchProfile().apply { add(javax.mail.FetchProfile.Item.ENVELOPE); add(javax.mail.FetchProfile.Item.FLAGS) }
+            f.fetch(msgs.toTypedArray(), fp)
+            return maxOf(top, msgs.maxOfOrNull { uf.getUID(it) } ?: 0L) to msgs.filter { !it.isSet(Flags.Flag.SEEN) }.takeLast(20).map { summary(it, uf.getUID(it).toString()) }
+        } finally { runCatching { f.close(false) } }
     }
 
     fun folders(id: String): JSONArray {

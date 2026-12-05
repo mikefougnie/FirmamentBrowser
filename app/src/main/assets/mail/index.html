@@ -69,6 +69,21 @@
   .log { font-size: 12.5px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
   .log .ok { color: var(--positive); } .log .bad { color: var(--negative); }
   .mono { font-family: "Hack", ui-monospace, monospace; font-size: 13px; }
+  /* Account drawer (like Outlook's): avatars on the left, the chosen account's folders on the right */
+  .dBg { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 40; display: flex; }
+  .drawer { width: min(88vw, 380px); height: 100%; background: var(--bg); display: flex; box-shadow: 6px 0 24px rgba(0,0,0,.4); animation: dIn .16s ease-out; }
+  @keyframes dIn { from { transform: translateX(-40px); opacity: .4 } to { transform: none; opacity: 1 } }
+  .rail { width: 68px; flex: none; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 14px 0; overflow-y: auto; }
+  .rail .sp { flex: 1; }
+  .av { width: 44px; height: 44px; flex: none; border-radius: 50%; border: 0; padding: 0; display: flex; align-items: center; justify-content: center; font: 700 17px "Noto Sans", system-ui, sans-serif; color: #fff; position: relative; }
+  .av.fa { font-family: FA; font-weight: 900; font-size: 17px; }
+  .av.on { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--accent); }
+  .av.plain { background: transparent; color: var(--muted); border: 1px dashed var(--border); }
+  .av .n { position: absolute; top: -5px; right: -8px; font-family: "Noto Sans", system-ui, sans-serif; font-weight: 700; border: 2px solid var(--panel); }
+  .pane { flex: 1; min-width: 0; overflow-y: auto; padding: 14px 4px 20px; }
+  .pane .pt { font-size: 17px; font-weight: 700; margin: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pane .pe { color: var(--muted); font-size: 12.5px; margin: 2px 10px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item.tag { box-shadow: inset 3px 0 0 var(--tag); padding-left: 10px; }
   .chipx { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; margin: 4px 4px 0 0; font-size: 13px; }
 </style>
 </head>
@@ -101,14 +116,20 @@ const size = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n > 1024 ? Ma
 
 let accounts = [], acc = 'local', folder = 'INBOX', folderLabel = 'Inbox', page = 0, msgs = [], total = 0, view = 'list', cur = null, stack = [];
 function loadAccounts() { accounts = JSON.parse(Fm.accounts()); }
-function accName(id) { const a = accounts.find(x => x.id === id); return a ? (a.local ? 'Local mail' : a.email) : ''; }
+function accName(id) { if (id === 'all') return 'All accounts'; const a = accounts.find(x => x.id === id); return a ? (a.local ? 'Local mail' : a.email) : ''; }
+const COLORS = ['#3daee9', '#e67e22', '#27ae60', '#9b59b6', '#e74c3c', '#16a085', '#d4a017', '#5d6d7e'];
+function accColor(id) { if (id === 'local') return '#5d6d7e'; let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) | 0; return COLORS[Math.abs(h) % (COLORS.length - 1)]; }
+function initials(a) { const s = (a.name || a.email || '?').trim(); const p = s.split(/[\s@.]+/).filter(Boolean); return ((p[0] || '?')[0] + (p.length > 1 && a.name ? p[1][0] : '')).toUpperCase(); }
+let counts = {};
+function loadCounts() { try { counts = JSON.parse(Fm.unreadCounts()); } catch (e) { counts = {}; } }
+const totalUnread = () => Object.values(counts).reduce((x, y) => x + (y || 0), 0);
 try { const s = JSON.parse(localStorage.getItem('mailPlace') || '{}'); if (s.acc) { acc = s.acc; folder = s.folder || 'INBOX'; folderLabel = s.label || 'Inbox'; } } catch (e) {}
 function remember() { try { localStorage.setItem('mailPlace', JSON.stringify({ acc, folder, label: folderLabel })); } catch (e) {} }
 
 function go(v, keep) { if (!keep) stack.push(view); view = v; $('#compose').style.display = v === 'list' ? '' : 'none'; $('#main').scrollTop = 0; }
-const VIEWS = { list: () => showList(true), folders: () => showFolders(true), server: () => showServer(true), read: () => showRead(cur) };
+const VIEWS = { notify: () => showNotify(true), list: () => showList(true), folders: () => showFolders(true), server: () => showServer(true), read: () => showRead(cur) };
 function back() { if (!stack.length) { Fm.close(); return; } const v = stack.pop(); view = v; (VIEWS[v] || VIEWS.list)(); }
-window.onAppBack = () => { back(); return 'stay'; };
+window.onAppBack = () => { if (!closeDrawer()) back(); return 'stay'; };
 $('#back').onclick = back;
 
 // ---------------- Message list ----------------
@@ -119,35 +140,53 @@ async function showList(again) {
   const m = $('#main');
   if (!again || !msgs.length) m.innerHTML = '<div class="empty">Loading…</div>';
   try {
+    if (acc === 'all') { await loadAll(true); drawList(); if (!again) Fm.clearNotes('all'); return; }
     const r = await call('list', acc, folder, 0); msgs = r.items; total = r.total; page = 0; drawList();
+    if (folder === 'INBOX') accounts.forEach(a => { if (a.id === acc) Fm.clearNotes(acc); });
   } catch (e) { m.innerHTML = '<div class="empty">Couldn’t load this folder.<br><small>' + esc(e) + '</small><br><br><button id="fix">Check account settings</button></div>'; const b = $('#fix'); if (b) b.onclick = () => editAccount(accounts.find(a => a.id === acc)); }
+}
+// "All inboxes": every account's Inbox, newest first; "Show older" pages each account further.
+let allPages = {};
+async function loadAll(first) {
+  if (first) { allPages = {}; accounts.forEach(a => allPages[a.id] = { page: -1, total: Infinity, items: [] }); }
+  await Promise.all(accounts.map(async a => {
+    const p = allPages[a.id]; if (!p || (p.page >= 0 && p.items.length >= p.total)) return;
+    try { const r = await call('list', a.id, 'INBOX', p.page + 1); p.page++; p.total = r.total; r.items.forEach(x => { x.acc = a.id; x.folder = 'INBOX'; }); p.items = p.items.concat(r.items); }
+    catch (e) { p.total = p.items.length; p.error = String(e); }
+  }));
+  msgs = [].concat(...Object.values(allPages).map(p => p.items)).sort((x, y) => (y.date || 0) - (x.date || 0));
+  total = Object.values(allPages).some(p => p.items.length < p.total) ? msgs.length + 1 : msgs.length;
 }
 function drawList() {
   const m = $('#main');
   if (!msgs.length) {
-    m.innerHTML = acc === 'local' && folder === 'INBOX'
+    m.innerHTML = acc === 'all' ? '<div class="empty"><span class="fa" style="font-size:34px;color:var(--accent)">&#xf01c;</span><br><br>Nothing in your inboxes.<br><br><button id="addAcc">Add an email account</button></div>'
+      : acc === 'local' && folder === 'INBOX'
       ? '<div class="empty"><span class="fa" style="font-size:34px;color:var(--accent)">&#xf01c;</span><br><br>No mail yet.<br>Mail your local sites send (PHP <span class="mono">mail()</span>, or SMTP at <span class="mono">127.0.0.1:2525</span>) lands here.<br><br><button id="addAcc">Add an email account</button></div>'
       : '<div class="empty">Nothing in ' + esc(folderLabel) + '.</div>';
     const b = $('#addAcc'); if (b) b.onclick = () => editAccount(null);
     return;
   }
-  m.innerHTML = msgs.map((x, i) => '<div class="item' + (x.seen ? ' seen' : '') + '" data-i="' + i + '"><div class="dot"></div><div class="body"><div class="top"><div class="who">' +
+  const all = acc === 'all';
+  m.innerHTML = msgs.map((x, i) => '<div class="item' + (x.seen ? ' seen' : '') + (all ? ' tag" style="--tag:' + accColor(x.acc) : '') + '" data-i="' + i + '"><div class="dot"></div><div class="body"><div class="top"><div class="who">' +
     esc(folder === 'Sent' ? 'To: ' + (x.to || '') : x.from || x.fromFull || '(unknown)') + '</div><div class="when">' + esc(ago(x.date)) + '</div></div><div class="sub">' + esc(x.subject) + '</div></div></div>').join('') +
     (msgs.length < total ? '<div class="btns" style="justify-content:center"><button id="more">Show older</button></div>' : '');
   m.querySelectorAll('.item').forEach(el => el.onclick = () => open(msgs[+el.dataset.i]));
-  const more = $('#more'); if (more) more.onclick = async () => { const r = await call('list', acc, folder, ++page); msgs = msgs.concat(r.items); drawList(); };
+  const more = $('#more'); if (more) more.onclick = async () => { if (acc === 'all') { await loadAll(false); drawList(); return; } const r = await call('list', acc, folder, ++page); msgs = msgs.concat(r.items); drawList(); };
 }
 
 // ---------------- Reading ----------------
 async function open(x) {
-  try { const r = await call('read', acc, folder, x.uid); x.seen = true; cur = r; go('read'); showRead(r); }
+  const A = x.acc || acc, F = x.folder || folder;
+  try { const r = await call('read', A, F, x.uid); r.acc = A; r.folder = F; x.seen = true; cur = r; go('read'); showRead(r); }
   catch (e) { toast(e); }
 }
 let allowImages = false;
 function showRead(r, again) {
   if (!r) return showList(true);
   view = 'read'; $('#compose').style.display = 'none';
-  $('#heading').textContent = r.subject; $('#sub').textContent = accName(acc);
+  const A = r.acc || acc, F = r.folder || folder;
+  $('#heading').textContent = r.subject; $('#sub').textContent = accName(A);
   const m = $('#main');
   const remote = r.html && /<img[^>]+src=["']?https?:/i.test(r.html);
   m.innerHTML = '<div class="head"><h2>' + esc(r.subject) + '</h2><div class="m"><b>' + esc(r.from) + '</b><br>To ' + esc(r.to) +
@@ -171,19 +210,19 @@ function showRead(r, again) {
   } else m.querySelectorAll('pre.msg a').forEach(a => a.onclick = e => { e.preventDefault(); Fm.openUrl(a.href); });
   const si = $('#showImg'); if (si) si.onclick = () => { allowImages = true; showRead(r); allowImages = false; };
   m.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
-    try { const p = await call('attachment', acc, folder, r.uid, r.attachments[+b.dataset.a].path); toast('Saved to ' + p); Fm.openSaved(p); } catch (e) { toast(e); }
+    try { const p = await call('attachment', A, F, r.uid, r.attachments[+b.dataset.a].path); toast('Saved to ' + p); Fm.openSaved(p); } catch (e) { toast(e); }
   });
   const quote = () => '\n\n— On ' + new Date(r.date).toLocaleString() + ', ' + r.from + ' wrote:\n' + (r.text || htmlText(r.html)).split('\n').map(l => '> ' + l).join('\n');
   const re = s => /^re:/i.test(s) ? s : 'Re: ' + s;
-  $('#rp').onclick = () => compose({ to: r.replyTo || r.from, subject: re(r.subject), text: quote(), inReplyTo: r.messageId });
+  $('#rp').onclick = () => compose({ from: A, to: r.replyTo || r.from, subject: re(r.subject), text: quote(), inReplyTo: r.messageId });
   $('#ra').onclick = () => {
-    const mine = (accounts.find(a => a.id === acc) || {}).email || '';
+    const mine = (accounts.find(a => a.id === A) || {}).email || '';
     const others = [r.to, r.cc].join(', ').split(',').map(s => s.trim()).filter(s => s && s.indexOf(mine) < 0).join(', ');
-    compose({ to: r.replyTo || r.from, cc: others, subject: re(r.subject), text: quote(), inReplyTo: r.messageId });
+    compose({ from: A, to: r.replyTo || r.from, cc: others, subject: re(r.subject), text: quote(), inReplyTo: r.messageId });
   };
-  $('#fw').onclick = () => compose({ subject: /^fwd?:/i.test(r.subject) ? r.subject : 'Fwd: ' + r.subject, text: '\n\n— Forwarded message —\nFrom: ' + r.from + '\nDate: ' + new Date(r.date).toLocaleString() + '\nSubject: ' + r.subject + '\nTo: ' + r.to + '\n\n' + (r.text || htmlText(r.html)) });
-  $('#ur').onclick = async () => { await call('unread', acc, folder, r.uid); const x = msgs.find(y => y.uid === r.uid); if (x) x.seen = false; back(); };
-  $('#dl').onclick = async () => { try { await call('del', acc, folder, r.uid); msgs = msgs.filter(y => y.uid !== r.uid); toast(folder === 'Trash' ? 'Deleted' : 'Moved to Trash'); stack.pop(); view = 'list'; drawList(); $('#heading').textContent = folderLabel; $('#compose').style.display = ''; } catch (e) { toast(e); } };
+  $('#fw').onclick = () => compose({ from: A, subject: /^fwd?:/i.test(r.subject) ? r.subject : 'Fwd: ' + r.subject, text: '\n\n— Forwarded message —\nFrom: ' + r.from + '\nDate: ' + new Date(r.date).toLocaleString() + '\nSubject: ' + r.subject + '\nTo: ' + r.to + '\n\n' + (r.text || htmlText(r.html)) });
+  $('#ur').onclick = async () => { await call('unread', A, F, r.uid); const x = msgs.find(y => y.uid === r.uid); if (x) x.seen = false; back(); };
+  $('#dl').onclick = async () => { try { await call('del', A, F, r.uid); msgs = msgs.filter(y => !(y.uid === r.uid && (y.acc || acc) === A)); toast(F === 'Trash' ? 'Deleted' : 'Moved to Trash'); stack.pop(); view = 'list'; drawList(); $('#heading').textContent = folderLabel; $('#compose').style.display = ''; } catch (e) { toast(e); } };
 }
 function linkify(s) { return s.replace(/https?:\/\/[^\s<]+/g, u => '<a href="' + u + '">' + u + '</a>'); }
 function htmlText(h) { const d = document.createElement('div'); d.innerHTML = (h || '').replace(/<(script|style)[\s\S]*?<\/\1>/gi, ''); return d.innerText || ''; }
@@ -194,7 +233,8 @@ function compose(pre) {
   pre = pre || {}; attach = []; go('compose');
   $('#heading').textContent = 'New message'; $('#sub').textContent = '';
   const m = $('#main');
-  const from = accounts.map(a => '<option value="' + esc(a.id) + '"' + (a.id === acc ? ' selected' : '') + '>' + esc(a.local ? 'Local mail (' + a.email + ')' : a.email) + '</option>').join('');
+  const fromId = pre.from || (acc === 'all' ? ((accounts.find(a => !a.local) || {}).id || 'local') : acc);
+  const from = accounts.map(a => '<option value="' + esc(a.id) + '"' + (a.id === fromId ? ' selected' : '') + '>' + esc(a.local ? 'Local mail (' + a.email + ')' : a.email) + '</option>').join('');
   m.innerHTML = '<label class="f">From</label><select class="t" id="cFrom">' + from + '</select>' +
     '<label class="f">To</label><input class="t" id="cTo" type="email" multiple autocomplete="email" value="' + esc(pre.to || '') + '">' +
     '<div id="ccRow" style="display:' + (pre.cc ? 'block' : 'none') + '"><label class="f">Cc</label><input class="t" id="cCc" value="' + esc(pre.cc || '') + '"><label class="f">Bcc</label><input class="t" id="cBcc"></div>' +
@@ -249,7 +289,71 @@ async function showFolders(again) {
   add.innerHTML = '<h3>More</h3><div class="row" id="addA"><span class="fa">&#xf067;</span><span class="l">Add an email account</span></div><div class="row" id="srv"><span class="fa">&#xf233;</span><span class="l">Mail server (SMTP) and delivery</span></div>';
   m.appendChild(add); $('#addA').onclick = () => editAccount(null); $('#srv').onclick = () => showServer();
 }
-$('#where').onclick = () => { if (view !== 'folders') showFolders(); };
+// ---------------- Account drawer ----------------
+let drawerAcc = null;
+function closeDrawer() { const d = $('.dBg'); if (d) { d.remove(); return true; } return false; }
+function pick(a, f, l) { acc = a; folder = f; folderLabel = l; remember(); stack = []; msgs = []; closeDrawer(); view = 'list'; showList(true); }
+function openDrawer(which) {
+  loadAccounts(); loadCounts();
+  drawerAcc = which || drawerAcc || acc;
+  if (!accounts.find(a => a.id === drawerAcc)) drawerAcc = 'all';
+  closeDrawer();
+  const bg = document.createElement('div'); bg.className = 'dBg';
+  const n = k => (counts[k] > 0 ? '<span class="n">' + (counts[k] > 99 ? '99+' : counts[k]) + '</span>' : '');
+  const tot = totalUnread();
+  bg.innerHTML = '<div class="drawer"><div class="rail">' +
+    '<button class="av fa' + (drawerAcc === 'all' ? ' on' : '') + '" data-a="all" style="background:var(--accent);color:var(--on-accent)" aria-label="All inboxes">&#xf01c;' + (tot > 0 ? '<span class="n">' + (tot > 99 ? '99+' : tot) + '</span>' : '') + '</button>' +
+    accounts.map(a => '<button class="av' + (a.local ? ' fa' : '') + (drawerAcc === a.id ? ' on' : '') + '" data-a="' + esc(a.id) + '" style="background:' + accColor(a.id) + '" aria-label="' + esc(accName(a.id)) + '">' +
+      (a.local ? '&#xf233;' : esc(initials(a))) + n(a.id) + '</button>').join('') +
+    '<button class="av fa plain" id="dAdd" aria-label="Add an account">&#xf067;</button><div class="sp"></div>' +
+    '<button class="av fa plain" id="dNote" aria-label="Notifications" style="border-style:solid">&#xf0f3;</button>' +
+    '<button class="av fa plain" id="dSrv" aria-label="Mail server" style="border-style:solid">&#xf233;</button>' +
+    '</div><div class="pane" id="dPane"></div></div>';
+  document.body.appendChild(bg);
+  bg.onclick = e => { if (e.target === bg) closeDrawer(); };
+  bg.querySelectorAll('[data-a]').forEach(b => b.onclick = () => openDrawer(b.dataset.a));
+  $('#dAdd').onclick = () => { closeDrawer(); editAccount(null); };
+  $('#dNote').onclick = () => { closeDrawer(); showNotify(); };
+  $('#dSrv').onclick = () => { closeDrawer(); showServer(); };
+  const pane = $('#dPane');
+  const row = (icon, label, count, on, attrs) => '<div class="row' + (on ? ' on' : '') + '" ' + attrs + '><span class="fa">' + icon + '</span><span class="l">' + esc(label) + '</span>' + (count > 0 ? '<span class="n">' + count + '</span>' : '') + '</div>';
+  if (drawerAcc === 'all') {
+    pane.innerHTML = '<div class="pt">All accounts</div><div class="pe">' + (accounts.length - 1) + ' account' + (accounts.length === 2 ? '' : 's') + ' + Local mail</div>' +
+      row('&#xf01c;', 'All inboxes', tot, acc === 'all', 'data-all="1"') + '<h3>Inboxes</h3>' +
+      accounts.map(a => row('<span style="color:' + accColor(a.id) + '">&#xf111;</span>', a.local ? 'Local mail' : (a.name ? a.name + ' · ' : '') + a.email, counts[a.id], acc === a.id && folder === 'INBOX', 'data-in="' + esc(a.id) + '"')).join('');
+    pane.querySelector('[data-all]').onclick = () => pick('all', 'INBOX', 'All inboxes');
+    pane.querySelectorAll('[data-in]').forEach(r => r.onclick = () => pick(r.dataset.in, 'INBOX', 'Inbox'));
+    return;
+  }
+  const a = accounts.find(x => x.id === drawerAcc);
+  pane.innerHTML = '<div class="pt">' + esc(a.local ? 'Local mail' : a.name || a.email) + '</div><div class="pe">' + esc(a.local ? 'What your local sites send' : a.email) + '</div><div class="empty" style="padding:16px">Loading…</div>';
+  call('folders', a.id).then(fs => {
+    if (drawerAcc !== a.id || !$('#dPane')) return;
+    const icon = f => f.name.toUpperCase() === 'INBOX' ? '&#xf01c;' : /sent/i.test(f.name) ? '&#xf1d8;' : /trash|bin|deleted/i.test(f.name) ? '&#xf1f8;' : /spam|junk/i.test(f.name) ? '&#xf05e;' : /draft/i.test(f.name) ? '&#xf15c;' : /star|flag|important/i.test(f.name) ? '&#xf005;' : '&#xf07b;';
+    fs.sort((x, y) => (y.name.toUpperCase() === 'INBOX') - (x.name.toUpperCase() === 'INBOX'));
+    pane.innerHTML = '<div class="pt">' + esc(a.local ? 'Local mail' : a.name || a.email) + '</div><div class="pe">' + esc(a.local ? 'What your local sites send' : a.email) + '</div>' +
+      fs.map(f => row(icon(f), f.label, f.unread, a.id === acc && f.name === folder, 'data-f="' + esc(f.name) + '" data-l="' + esc(f.label) + '"')).join('') +
+      (a.local ? '' : '<h3>Account</h3>' + row('&#xf013;', 'Account settings', 0, false, 'data-edit="1"'));
+    pane.querySelectorAll('[data-f]').forEach(r => r.onclick = () => pick(a.id, r.dataset.f, r.dataset.l));
+    const ed = pane.querySelector('[data-edit]'); if (ed) ed.onclick = () => { closeDrawer(); editAccount(a); };
+  }).catch(e => { if ($('#dPane')) pane.innerHTML = '<div class="pt">' + esc(a.name || a.email) + '</div><div class="pe">' + esc(a.email) + '</div><div class="row" style="color:var(--negative)">' + esc(e) + '</div>' + row('&#xf013;', 'Fix account settings', 0, false, 'id="dFix"'); const fx = $('#dFix'); if (fx) fx.onclick = () => { closeDrawer(); editAccount(a); }; });
+}
+$('#where').onclick = () => openDrawer();
+
+// ---------------- Notifications ----------------
+function showNotify(again) {
+  if (!again) go('notify'); view = 'notify'; $('#compose').style.display = 'none';
+  $('#heading').textContent = 'Notifications'; $('#sub').textContent = 'New email';
+  const s = JSON.parse(Fm.info());
+  const opt = (k, title, text) => '<label class="opt"><input type="radio" name="nm" value="' + k + '"' + (s.notify === k ? ' checked' : '') + '><div><b>' + title + '</b><span>' + text + '</span></div></label>';
+  $('#main').innerHTML = '<div class="note">Firmament tells you about new messages in each account’s Inbox, and the count shows on Email in the F menu, on the Email toolbar button and on Speed Dial.</div>' +
+    opt('push', 'Instantly (push)', 'Keeps a connection to each mail server open, so a message shows up the moment it arrives. Android requires a small “Watching for new email” notification while this runs (you can hide it in Android’s notification settings). Uses a little more battery.') +
+    opt('poll', 'About every 15 minutes', 'Android wakes Firmament now and then to check. Saves battery; new mail can take a while to show up. While Firmament is open it checks every few minutes.') +
+    opt('off', 'Off', 'No notifications. Counts still update while Firmament is open.') +
+    '<div class="btns"><button class="go" id="nSave">Save</button><button id="nNow">Check now</button></div>';
+  $('#nSave').onclick = () => { Fm.setNotify((document.querySelector('input[name=nm]:checked') || {}).value || 'poll'); toast('Saved'); back(); };
+  $('#nNow').onclick = async () => { try { counts = await call('checkNow'); toast(totalUnread() + ' unread'); } catch (e) { toast(e); } };
+}
 
 const PRESETS = {
   Gmail: { imapHost: 'imap.gmail.com', imapPort: 993, imapSecurity: 'ssl', smtpHost: 'smtp.gmail.com', smtpPort: 587, smtpSecurity: 'starttls', tip: 'Gmail needs an <b>app password</b>: Google Account › Security › 2-Step Verification › App passwords. Your normal password won’t work.', link: 'https://myaccount.google.com/apppasswords' },
@@ -289,7 +393,7 @@ function editAccount(a) {
     const id = Fm.saveAccount(JSON.stringify(v)); loadAccounts(); acc = id; folder = 'INBOX'; folderLabel = 'Inbox'; remember(); stack = []; msgs = []; toast('Account saved'); showList(true); view = 'list';
   };
   $('#aTest').onclick = async () => { try { toast(await call('test', JSON.stringify(val()))); } catch (e) { toast('Sign-in failed: ' + e); } };
-  const d = $('#aDel'); if (d) d.onclick = () => { if (d.dataset.sure) { Fm.deleteAccount(x.id); loadAccounts(); if (acc === x.id) { acc = 'local'; folder = 'INBOX'; folderLabel = 'Inbox'; remember(); } stack = []; showFolders(true); } else { d.dataset.sure = 1; d.textContent = 'Tap again to remove'; } };
+  const d = $('#aDel'); if (d) d.onclick = () => { if (d.dataset.sure) { Fm.deleteAccount(x.id); loadAccounts(); if (acc === x.id) { acc = 'all'; folder = 'INBOX'; folderLabel = 'All inboxes'; remember(); } stack = []; view = 'list'; showList(true); } else { d.dataset.sure = 1; d.textContent = 'Tap again to remove'; } };
 }
 let saveAnyway = false;
 function confirmSave(e) { if (saveAnyway) { saveAnyway = false; return true; } toast('Sign-in failed: ' + e + '. Tap Save again to keep these settings anyway.'); saveAnyway = true; return false; }
@@ -326,13 +430,18 @@ function showServer(again) {
   };
 }
 $('#gear').onclick = () => { if (view !== 'server') showServer(); };
-$('#refresh').onclick = () => { if (view === 'list') showList(true); else if (view === 'folders') showFolders(true); else if (view === 'server') showServer(true); };
+$('#refresh').onclick = () => { call('checkNow').then(c => { counts = c; }).catch(() => {}); if (view === 'list') showList(true); else if (view === 'folders') showFolders(true); else if (view === 'server') showServer(true); };
 
 loadAccounts();
-if (!accounts.find(a => a.id === acc)) { acc = 'local'; folder = 'INBOX'; folderLabel = 'Inbox'; }
+if (acc !== 'all' && !accounts.find(a => a.id === acc)) { acc = accounts.length > 1 ? 'all' : 'local'; folder = 'INBOX'; folderLabel = acc === 'all' ? 'All inboxes' : 'Inbox'; }
 const start = Fm.startWith();
 view = 'list';
-if (start === 'local') { acc = 'local'; folder = 'INBOX'; folderLabel = 'Inbox'; remember(); showList(true); } else if (start === 'server') { stack = ['list']; showServer(true); } else if (start.startsWith('to=')) { showList(true); compose({ to: decodeURIComponent(start.slice(3)) }); } else showList(true);
+if (start.startsWith('open:') || start.startsWith('inbox:')) {
+  // From a new-mail notification: that account's Inbox, and the message.
+  const parts = start.split(':'), id = parts[1], uid = parts.slice(2).join(':');
+  if (accounts.find(a => a.id === id)) { acc = id; folder = 'INBOX'; folderLabel = 'Inbox'; remember(); }
+  showList(true).then(() => { if (uid) open({ uid, acc: id, folder: 'INBOX' }); });
+} else if (start === 'local') { acc = 'local'; folder = 'INBOX'; folderLabel = 'Inbox'; remember(); showList(true); } else if (start === 'server') { stack = ['list']; showServer(true); } else if (start.startsWith('to=')) { showList(true); compose({ to: decodeURIComponent(start.slice(3)) }); } else showList(true);
 }
 </script>
 </body>

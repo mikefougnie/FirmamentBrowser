@@ -11,8 +11,8 @@ android {
         applicationId = "com.firmament.browser"
         minSdk = 26
         targetSdk = 36   // Google Play requires 36 for new apps and updates from Aug 31, 2026
-        versionCode = 129
-        versionName = "0.50.0"
+        versionCode = 130
+        versionName = "0.51.0"
         // Modern phones are arm64. Dropping other CPU types cuts GeckoView's size by ~3/4.
         ndk { abiFilters += listOf("arm64-v8a") }
         // "Buy me a coffee" links (gradle.properties); blank both to hide the feature.
@@ -67,7 +67,8 @@ dependencies {
     implementation("com.sun.mail:android-mail:1.6.7")       // Email: IMAP, SMTP and MIME
     implementation("com.sun.mail:android-activation:1.6.7")
     implementation("com.android.billingclient:billing:9.1.0") // Google Play Billing: Premium subscriptions
-    implementation("androidx.media:media:1.7.0")          // media-style notification for background playback
+    implementation("androidx.media:media:1.7.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")  // background checks for new email          // media-style notification for background playback
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")   // read PDF text (Claude connector read_document)
     implementation("com.google.zxing:core:3.5.3")         // QR codes for "Share page"
     implementation("org.eclipse.jgit:org.eclipse.jgit:5.13.3.202401111512-r") // Git (5.13 = Java 8, runs on Android 8+)

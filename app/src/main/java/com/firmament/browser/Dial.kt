@@ -43,6 +43,7 @@ object Dial {
         "bookmarks" to Triple("Bookmarks", "", BookmarksActivity::class.java),
         "history" to Triple("History", "", HistoryActivity::class.java),
         "passwords" to Triple("Passwords", "", PasswordsActivity::class.java),
+        "email" to Triple("Email", "\uf0e0", MailActivity::class.java),
         "toolbox" to Triple("Toolbox", "", ToolboxActivity::class.java),
         "help" to Triple("Help & guide", "", HelpActivity::class.java))
 
@@ -64,7 +65,8 @@ object Dial {
         }
         val shown = p.getString("features", null)?.let { runCatching { JSONArray(it) }.getOrNull() }
             ?: JSONArray(listOf("sandbox", "server", "design", "colors", "nettools", "extensions", "notes", "passwords"))
-        val feats = JSONArray(FEATURES.map { (id, f) -> JSONObject().put("id", id).put("title", f.first).put("glyph", f.second) })
+        val feats = JSONArray(FEATURES.map { (id, f) -> JSONObject().put("id", id).put("title", f.first).put("glyph", f.second)
+            .apply { if (id == "email") put("badge", runCatching { MailWatch.total(c) }.getOrDefault(0)) } })
         return JSONObject().put("tiles", tiles).put("features", feats).put("shown", shown)
             .put("showRecent", p.getBoolean("showRecent", true)).put("search", Settings.searchTemplate(c))
             .put("wallpaper", wallpaper(c)).put("wallpaperKind", wallpaperKind(c)).put("dim", p.getInt("dim", 35))
