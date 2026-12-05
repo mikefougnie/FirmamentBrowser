@@ -96,6 +96,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         instance = this
         TextStore.init(this)
         DevServer.init(this)
+        Mail.init(this)
         Bookmarks.init(this)
         History.init(this)
         runCatching { Passwords.init(this) }

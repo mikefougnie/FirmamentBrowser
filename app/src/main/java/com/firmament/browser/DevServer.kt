@@ -86,6 +86,7 @@ object DevServer {
         e["FM_TOOLS"] = toolsDir.absolutePath
         e["FM_DB_PORT"] = DB_PORT.toString()
         e["FM_KEY"] = toolKey
+        Mail.init(app)   // the PHP server can start before the mail server; Mail needs its context first
         e["FM_SMTP_KEY"] = Mail.smtpPassword()
         e["FM_PEN"] = penDir.absolutePath
         e["FM_WWW"] = projectsDir.absolutePath
