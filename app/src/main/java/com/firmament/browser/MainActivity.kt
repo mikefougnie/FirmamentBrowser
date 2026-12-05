@@ -2229,12 +2229,12 @@ class MainActivity : AppCompatActivity(), TabHost {
                 "Options" to listOf("Offer to save passwords")) to null
             "Display" -> linkedMapOf("Engine" to listOf("Rendering engine", "Browser identity"),
                 "Screen" to listOf("Fake screen", "View mode", "Frame", "Precise mode"), "Page" to listOf("Text size", "Force dark pages")) to null
-            "Build Website" -> linkedMapOf("Build" to listOf("Full Stack Sandbox", "Site Builder", "Design tools", "Pixel editor"), "Blank pages" to listOf("Blank page · code editor", "Scratchpad")) to null
+            "Build Website" -> linkedMapOf("Build" to listOf("Full Stack Sandbox", "Site Builder", "Design tools"), "Blank pages" to listOf("Blank page · code editor", "Scratchpad")) to null
             "Local Server" -> linkedMapOf("Sites" to listOf("Sites", "App installer", "New site from template", "Legacy PHP", "Show PHP warnings in pages"), "Server" to listOf("Server", "Server logs")) to "Server"
             "Network Tools" -> linkedMapOf("This network" to listOf("Identify network", "Speed test"),
                 "Reach a host" to listOf("Ping", "Traceroute", "DNS lookup", "Port check"),
                 "HTTP" to listOf("HTTP timing", "HTTP client"), "Watch" to listOf("Traffic capture")) to null
-            "Toolbox" -> linkedMapOf("Keyboard" to listOf("Gaming keyboard", "Developer keyboard"), "Scan" to listOf("Barcode & QR scanner"), "Convert" to listOf("Encode / Decode", "Crypto", "Data"), "Design" to listOf("Design")) to null
+            "Toolbox" -> linkedMapOf("Keyboard" to listOf("Gaming keyboard", "Developer keyboard"), "Scan" to listOf("Barcode & QR scanner"), "Convert" to listOf("Encode / Decode", "Crypto", "Data"), "Design" to listOf("Design", "Pixel editor")) to null
             "AI Assistant" -> linkedMapOf("Claude" to listOf("Claude panel", "Claude connector"), "ChatGPT" to listOf("ChatGPT panel", "ChatGPT connector"),
                 "Gemini" to listOf("Gemini panel"), "Grok" to listOf("Grok panel", "Grok connector"),
                 "Connector" to listOf("Connector", "Copy connector URL", "Stop connector now")) to null
@@ -2429,7 +2429,6 @@ class MainActivity : AppCompatActivity(), TabHost {
             )),
             MenuCategory("\uf121", "Build Website", listOf(
                 MenuEntry("Design tools", icon = "\uf1fc", hint = "CSS generators") { start(DesignActivity::class.java) },
-                MenuEntry("Pixel editor", icon = "\uf1fc", hint = "pixel art · layers · transparent PNGs") { start(PixelActivity::class.java) },
                 MenuEntry("Full Stack Sandbox", icon = "\uf0e8", hint = "HTML·PHP·SQL") { openPlayground(null) },
                 MenuEntry("Site Builder", icon = "\uf5fd", hint = "blocks → sandbox") { start(BuilderActivity::class.java) },
                 MenuEntry("Blank page · code editor", icon = "\uf044", hint = "paste & preview") { openBlankEditor() },
@@ -2482,6 +2481,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Clone a Git repository…", icon = "\uf0ed") { start(GitActivity::class.java, "clone") },
             )),
             MenuCategory("\uf552", "Toolbox", listOf(
+                MenuEntry("Pixel editor", icon = "\uf1fc", hint = "pixel art · layers · transparent PNGs") { start(PixelActivity::class.java) },
                 MenuEntry("Gaming keyboard", icon = "\uf11b", hint = "WASD · Space · Shift · arrows", toggle = { GameKeys.enabled(this) }) { toggleGameKeys() },
                 MenuEntry("Developer keyboard", icon = "\uf11c", hint = "Ctrl · Alt · Esc · F1–F12 · arrows", toggle = { DevKeys.enabled(this) }) { toggleDevKeys() },
                 MenuEntry("Barcode & QR scanner", icon = "\uf02a") { start(ScannerActivity::class.java) },
