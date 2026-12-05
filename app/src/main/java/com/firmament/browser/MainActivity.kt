@@ -100,6 +100,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         History.init(this)
         runCatching { Passwords.init(this) }
         Passwords.offerToSave = getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("offerPasswords", true)
+        setupAero()
         setContentView(buildUi())
         window.decorView.post { CrashLog.offer(this) }
         if (savedInstanceState == null) window.decorView.postDelayed({ Support.maybeAsk(this) }, 3500)
@@ -172,6 +173,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     override fun onDestroy() {
+        if (android.os.Build.VERSION.SDK_INT >= 31) blurListener?.let { runCatching { windowManager.removeCrossWindowBlurEnabledListener(it) } }
         if (instance === this) instance = null
         if (EditorBus.handler == ::onEditorAction) EditorBus.handler = null
         tabs.forEach { it.destroy() }
@@ -183,25 +185,29 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun buildUi(): View {
         val p = pal
         newTabBtns.clear(); shownStripColor = 0
-        val outer = FrameLayout(this).apply { setBackgroundColor(p.window) }
+        val outer = FrameLayout(this)
         outerView = outer
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(p.window) }
+        // The root is see-through: the outer background paints everything opaque except the glass
+        // (the open tab and the navigation bar), which paint themselves translucent.
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         outer.addView(root, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         // Tab strip: real, always-visible tabs
         // Folder-tab look: a line runs along the bottom of the strip; the open tab covers it.
         val strip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = android.graphics.drawable.LayerDrawable(arrayOf(
-                android.graphics.drawable.ColorDrawable(p.border), stripFill.apply { color = stripColor() }))
-                .apply { setLayerInset(1, 0, 0, 0, dp(1)) }
+            background = HoleBg { c, w, h ->
+                c.drawColor(p.border); stripFill.apply { color = stripColor() }.setBounds(0, 0, w, h - dp(1)); stripFill.draw(c)
+            }.also { stripBg = it }
             setPadding(dp(4), dp(4), dp(2), 0)
+            tag = "strip"
         }
+        glassKey = ""
         tabScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(dp(4), 0, dp(4), 0) }
         tabScroll.addView(tabRow)
         // The new-tab buttons sit over the end of the tab row, so tabs slide behind them.
-        val tabArea = FrameLayout(this)
+        val tabArea = FrameLayout(this).also { glassArea = it }
         tabArea.addView(tabScroll, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         tabArea.addView(newTabGroup(), FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END))
         strip.addView(tabArea, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
@@ -209,7 +215,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         chromeViews.clear(); chromeViews += strip
 
         // Address bar
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(p.window) }
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(glassColor()); setPadding(0, dp(2), 0, dp(2)) }
+        glassBar = bar
         urlBar = EditText(this).apply {
             setSingleLine(); inputType = InputType.TYPE_TEXT_VARIATION_URI
             imeOptions = EditorInfo.IME_ACTION_GO; setTextColor(p.text); setHintTextColor(p.muted); textSize = 14f
@@ -223,15 +230,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             val fill = android.graphics.drawable.ClipDrawable(tint, Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL).apply { level = 0 }
             loadFill = fill
             background = android.graphics.drawable.LayerDrawable(arrayOf(base, fill))
-            setPadding(dp(30), dp(6), dp(10), dp(6))
-            // Reading: the address runs under the frosted buttons. Typing: it stops before them.
-            setOnFocusChangeListener { v, has -> v.setPadding(v.paddingLeft, v.paddingTop, if (has) dp(if (keyIcon.visibility == View.VISIBLE) 96 else 68) else dp(10), v.paddingBottom); glass?.invalidate() }
-            addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun onTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun afterTextChanged(e: android.text.Editable?) { glass?.invalidate() }
-            })
-            setOnScrollChangeListener { _, _, _, _, _ -> glass?.invalidate() }
+            setPadding(dp(30), dp(6), dp(62), dp(6))
             setSelectAllOnFocus(true)
             setOnEditorActionListener { _, a, e ->
                 if (a == EditorInfo.IME_ACTION_GO || e?.keyCode == KeyEvent.KEYCODE_ENTER) { go(text.toString()); true } else false
@@ -246,35 +245,30 @@ class MainActivity : AppCompatActivity(), TabHost {
         // Star at the end of the address: filled when this page is bookmarked.
         starIcon = TextView(this).apply {
             text = "\uf005"; typeface = Fa.font(this@MainActivity); textSize = 14f; gravity = Gravity.CENTER
-            setPadding(dp(7), 0, dp(7), 0); setTextColor(p.muted); contentDescription = "Bookmark this page"
-            setShadowLayer(dp(3).toFloat(), 0f, 0f, p.view)
+            setPadding(dp(8), 0, dp(10), 0); setTextColor(p.muted); alpha = 0.55f; contentDescription = "Bookmark this page"
             setOnClickListener { toggleBookmark() }
             setOnLongClickListener { start(BookmarksActivity::class.java); true }
         }
         // Key: shown when this page has a login form and a saved login for its site. Tap to fill.
         keyIcon = TextView(this).apply {
             text = "\uf084"; typeface = Fa.font(this@MainActivity); textSize = 14f; gravity = Gravity.CENTER
-            setPadding(dp(7), 0, dp(7), 0); setTextColor(p.accent); visibility = View.GONE; contentDescription = "Fill saved login"
-            setShadowLayer(dp(3).toFloat(), 0f, 0f, p.view)
+            setPadding(dp(8), 0, dp(4), 0); setTextColor(p.accent); visibility = View.GONE; contentDescription = "Fill saved login"
             setOnClickListener { fillLoginMenu() }
             setOnLongClickListener { start(PasswordsActivity::class.java); true }
         }
         // Reload, inside the address bar at the end (long-press: hard reload, keeping logins).
         val reloadIcon = TextView(this).apply {
             text = "\uf2f9"; typeface = Fa.font(this@MainActivity); textSize = 15f; gravity = Gravity.CENTER
-            setPadding(dp(7), 0, dp(7), 0); setTextColor(p.text); contentDescription = "Reload"
-            setShadowLayer(dp(3).toFloat(), 0f, 0f, p.view)
+            setPadding(dp(6), 0, dp(10), 0); setTextColor(p.text); contentDescription = "Reload"
             setOnClickListener { tab()?.reload(hard = false) }
             setOnLongClickListener { tab()?.reload(hard = true); notice("Hard reload (logins kept)"); true }
         }
         val urlBox = FrameLayout(this).apply {
             addView(urlBar, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
             addView(lockIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL))
-            // Aero-style glass over the end of the address: the text runs underneath, blurred.
-            addView(GlassView(context, urlBar, p.view).also { glass = it }, FrameLayout.LayoutParams(dp(66), MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { topMargin = dp(1); bottomMargin = dp(1); marginEnd = dp(1) })
-            addView(reloadIcon, FrameLayout.LayoutParams(dp(28), dp(26), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(4) })
-            addView(starIcon, FrameLayout.LayoutParams(dp(28), dp(26), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(34) })
-            addView(keyIcon, FrameLayout.LayoutParams(dp(28), dp(26), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(64) })
+            addView(reloadIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL))
+            addView(starIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(31) })
+            addView(keyIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(61) })
         }
         // Your toolbar shortcuts (F › Settings & Help › Toolbar buttons, or long-press one):
         // the ones placed before the address bar go on its left, the rest on its right.
@@ -304,10 +298,10 @@ class MainActivity : AppCompatActivity(), TabHost {
             layoutParams = LinearLayout.LayoutParams(dp(46), MATCH_PARENT)
         }
         bar.addView(menuBtn)
-        root.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(46)).apply { topMargin = dp(2) })
+        root.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(50)))
         // A 1 dp line under the navigation bar, the same colour as the tabs' outline.
         val barLine = View(this).apply { setBackgroundColor(p.border) }
-        root.addView(barLine, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply { topMargin = dp(2) })
+        root.addView(barLine, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)))
         chromeViews += bar; chromeViews += barLine
 
 
@@ -371,14 +365,19 @@ class MainActivity : AppCompatActivity(), TabHost {
         root.addView(gameKeys.view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // Status-bar strip in the tab bar's colour (tabs + status bar read as one band; the open
         // tab and the address bar as another). The rest stays the page/toolbar colour.
-        val bg = android.graphics.drawable.LayerDrawable(arrayOf(
-            statusFill.apply { color = stripColor() }, android.graphics.drawable.ColorDrawable(p.window)))
-        outer.background = bg
+        var statusTop = 0
+        val bg = HoleBg { c, w, h ->
+            statusFill.apply { color = stripColor() }.setBounds(0, 0, w, statusTop); statusFill.draw(c)
+            c.save(); c.clipRect(0, statusTop, w, h); c.drawColor(p.window); c.restore()
+        }
+        outer.background = bg; chromeBg = bg
+        outer.viewTreeObserver.addOnGlobalLayoutListener { updateGlass() }
+        tabScroll.setOnScrollChangeListener { _, _, _, _, _ -> updateGlass() }
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(outer) { v, insets ->
             val b = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.ime() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
             v.setPadding(b.left, b.top, b.right, b.bottom)
             if (fullscreen && insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.statusBars())) flashExit()
-            bg.setLayerInset(1, 0, b.top, 0, 0)
+            statusTop = b.top; bg.invalidateSelf()
             androidx.core.view.WindowInsetsCompat.CONSUMED
         }
         androidx.core.view.ViewCompat.requestApplyInsets(outer)
@@ -698,7 +697,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** Tab background: border on top and sides with rounded top corners. The open tab is the
      *  address bar's colour and covers the strip's bottom line; the others stop above it. */
     private fun tabBackground(open: Boolean): android.graphics.drawable.Drawable {
-        if (open) return TabShape(pal.window, pal.border, dp(1).toFloat(), dp(6).toFloat(), dp(4).toFloat())
+        if (open) return TabShape(glassColor(), pal.border, dp(1).toFloat(), dp(6).toFloat(), dp(4).toFloat())
         val p = pal; val r = dp(6).toFloat()
         val top = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
         val edge = android.graphics.drawable.GradientDrawable().apply { setColor(p.border); cornerRadii = top }
@@ -717,17 +716,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             val b = bounds; val w = b.width().toFloat(); val h = b.height().toFloat(); val h2 = sw / 2
             val bottom = h
             // The tab keeps its full width; the fillets flare out past its sides, over the neighbours.
-            fun outline(close: Boolean) = android.graphics.Path().apply {
-                moveTo(-f, bottom)
-                arcTo(android.graphics.RectF(-2 * f + h2, bottom - 2 * f, h2, bottom), 90f, -90f)
-                lineTo(h2, r + h2)
-                arcTo(android.graphics.RectF(h2, h2, h2 + 2 * r, h2 + 2 * r), 180f, 90f)
-                lineTo(w - h2 - r, h2)
-                arcTo(android.graphics.RectF(w - h2 - 2 * r, h2, w - h2, h2 + 2 * r), 270f, 90f)
-                lineTo(w - h2, bottom - f)
-                arcTo(android.graphics.RectF(w - h2, bottom - 2 * f, w + 2 * f - h2, bottom), 180f, -90f)
-                if (close) { lineTo(w + f, bottom); lineTo(-f, bottom); close() }
-            }
+            fun outline(close: Boolean) = tabOutline(w, bottom, sw, r, f, close)
             c.save(); c.translate(b.left.toFloat(), b.top.toFloat())
             c.drawPath(outline(true), pFill)
             c.drawPath(outline(false), pLine)
@@ -738,80 +727,80 @@ class MainActivity : AppCompatActivity(), TabHost {
         @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
     }
 
-    private var glass: GlassView? = null
+    // ---- Aero glass: the open tab and the navigation bar, see-through onto the blurred wallpaper ----
+    private var aeroOn = false
+    private var stripBg: HoleBg? = null
+    private var chromeBg: HoleBg? = null
+    private var glassBar: View? = null
+    private var glassArea: View? = null
+    private var glassKey = ""
+    private var blurListener: java.util.function.Consumer<Boolean>? = null
 
-    /**
-     * Glass like Windows Aero: a real Gaussian-style blur of the address box behind the buttons
-     * (drawn from the address itself, shrunk, blurred and scaled back up), lightly tinted so the
-     * icons read clearly, and feathered at its left edge so the sharp text melts into it.
-     */
-    class GlassView(c: android.content.Context, private val source: View, private val tint: Int) : View(c) {
-        private var small: android.graphics.Bitmap? = null
-        private val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
-        private val tintPaint = android.graphics.Paint()
-        private val featherPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
-        init { isClickable = false; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
-        override fun onDraw(canvas: android.graphics.Canvas) {
-            val w = width; val h = height; if (w <= 0 || h <= 0) return
-            // Stay inside the address box: clip to its inner edge (inside its 1dp border, rounded end).
-            val d = resources.displayMetrics.density
-            val clip = android.graphics.RectF(0f, (source.top - top + d), minOf(w.toFloat(), source.right - left - d), (source.bottom - top - d))
-            if (clip.height() <= 0f || clip.width() <= 0f) return
-            canvas.save()
-            canvas.clipPath(android.graphics.Path().apply { addRoundRect(clip, 2 * d, 2 * d, android.graphics.Path.Direction.CW) })
-            val s = 2 // half size: light softening, so the address stays faintly readable
-            val bw = maxOf(1, w / s); val bh = maxOf(1, h / s)
-            val bmp = small?.takeIf { it.width == bw && it.height == bh } ?: android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888).also { small = it }
-            bmp.eraseColor(0)
-            val bc = android.graphics.Canvas(bmp)
-            bc.scale(1f / s, 1f / s); bc.translate(-(left - source.left).toFloat(), -(top - source.top).toFloat())
-            bc.translate(-source.scrollX.toFloat(), -source.scrollY.toFloat())
-            runCatching { source.draw(bc) }
-            boxBlur(bmp, 1); boxBlur(bmp, 1); boxBlur(bmp, 1)   // three small box blurs ≈ a light Gaussian
-            val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
-            canvas.drawBitmap(bmp, null, android.graphics.Rect(0, 0, w, h), paint)
-            tintPaint.color = androidx.core.graphics.ColorUtils.setAlphaComponent(tint, 0x33)
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), tintPaint)
-            // feather the left edge so it fades in
-            val f = minOf(w * 0.3f, 14 * resources.displayMetrics.density)
-            featherPaint.shader = android.graphics.LinearGradient(0f, 0f, f, 0f, 0x00000000, 0xFF000000.toInt(), android.graphics.Shader.TileMode.CLAMP)
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), featherPaint)
-            canvas.restoreToCount(layer)
-            canvas.restore()
+    /** The open tab / bar colour: 65% opaque over the blur when the system can blur, else solid. */
+    private fun glassColor(): Int = if (aeroOn) androidx.core.graphics.ColorUtils.setAlphaComponent(pal.window, 0xA6) else pal.window
+
+    /** Turn the window blur on when the device allows it (Android 12+, not in battery saver). */
+    private fun setupAero() {
+        if (android.os.Build.VERSION.SDK_INT < 31) return
+        val on = windowManager.isCrossWindowBlurEnabled
+        aeroOn = on
+        if (on) {
+            window.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
+            window.setBackgroundBlurRadius(dp(9))
+        } else {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+            window.setBackgroundBlurRadius(0)
         }
-        private fun boxBlur(b: android.graphics.Bitmap, r: Int) {
-            val w = b.width; val h = b.height; val src = IntArray(w * h); b.getPixels(src, 0, w, 0, 0, w, h)
-            val tmp = IntArray(w * h)
-            fun pass(a: IntArray, o: IntArray, len: Int, lines: Int, step: Int, lineStep: Int) {
-                for (l in 0 until lines) {
-                    var sa = 0; var sr = 0; var sg = 0; var sb = 0
-                    val base = l * lineStep
-                    fun px(i: Int) = a[base + i.coerceIn(0, len - 1) * step]
-                    for (i in -r..r) { val c = px(i); sa += c ushr 24; sr += (c shr 16) and 255; sg += (c shr 8) and 255; sb += c and 255 }
-                    val n = 2 * r + 1
-                    for (i in 0 until len) {
-                        o[base + i * step] = ((sa / n) shl 24) or ((sr / n) shl 16) or ((sg / n) shl 8) or (sb / n)
-                        val add = px(i + r + 1); val sub = px(i - r)
-                        sa += (add ushr 24) - (sub ushr 24); sr += ((add shr 16) and 255) - ((sub shr 16) and 255)
-                        sg += ((add shr 8) and 255) - ((sub shr 8) and 255); sb += (add and 255) - (sub and 255)
-                    }
-                }
-            }
-            pass(src, tmp, w, h, 1, w)   // rows
-            pass(tmp, src, h, w, w, 1)   // columns
-            b.setPixels(src, 0, w, 0, 0, w, h)
+        if (blurListener == null) {
+            val l = java.util.function.Consumer<Boolean> { en -> if (en != aeroOn) { setupAero(); applyTheme() } }
+            blurListener = l
+            windowManager.addCrossWindowBlurEnabledListener(mainExecutor, l)
         }
     }
 
-    /**
-     * Frosted glass for the buttons inside the address box: a soft, see-through pill of the box's
-     * own colour, strong enough that the icon reads clearly, light enough that the address text
-     * beneath stays readable. (Android can't blur what's behind a view, so it's a frost.)
-     */
-    private fun frosted(): android.graphics.drawable.Drawable = android.graphics.drawable.GradientDrawable().apply {
-        cornerRadius = dp(8).toFloat()
-        setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(pal.view, 0xA6))
-        setStroke(dp(1), androidx.core.graphics.ColorUtils.setAlphaComponent(pal.text, 0x1F))
+    /** Cut the glass out of the opaque backgrounds: the bar everywhere, the open tab in the strip too. */
+    private fun updateGlass() {
+        if (!::outerView.isInitialized) return
+        val outer = outerView; val sb = stripBg ?: return; val cb = chromeBg ?: return
+        val bar = glassBar; val area = glassArea; val chip = curChip
+        fun win(v: View) = IntArray(2).also { v.getLocationInWindow(it) }
+        val o = win(outer)
+        val barOn = bar != null && bar.isShown && bar.width > 0
+        val b = if (barOn) win(bar!!) else intArrayOf(0, 0)
+        val chipOn = chip != null && chip.isShown && chip.width > 0 && area != null && area.isShown
+        val c = if (chipOn) win(chip!!) else intArrayOf(0, 0)
+        val a = if (chipOn) win(area!!) else intArrayOf(0, 0)
+        val key = listOf(o[0], o[1], barOn, b[0], b[1], bar?.width, bar?.height, chipOn, c[0], c[1], chip?.width, chip?.height, a[0], a[1], area?.width).joinToString()
+        if (key == glassKey) return
+        glassKey = key
+        // the open tab, in window coordinates, kept to the visible part of the tab row
+        val tabPath = android.graphics.Path()
+        if (chipOn) {
+            tabPath.addPath(tabOutline(chip!!.width.toFloat(), chip.height.toFloat(), dp(1).toFloat(), dp(6).toFloat(), dp(4).toFloat(), true), c[0].toFloat(), c[1].toFloat())
+            val clip = android.graphics.Path().apply { addRect(a[0].toFloat(), a[1].toFloat(), (a[0] + area!!.width).toFloat(), (a[1] + area.height).toFloat(), android.graphics.Path.Direction.CW) }
+            tabPath.op(clip, android.graphics.Path.Op.INTERSECT)
+        }
+        val s = win(outer.findViewWithTag<View>("strip") ?: outer)
+        sb.hole.reset(); sb.hole.addPath(tabPath, -s[0].toFloat(), -s[1].toFloat()); sb.invalidateSelf()
+        cb.hole.reset()
+        cb.hole.addPath(tabPath, -o[0].toFloat(), -o[1].toFloat())
+        if (barOn) cb.hole.addRect((b[0] - o[0]).toFloat(), (b[1] - o[1]).toFloat(), (b[0] - o[0] + bar!!.width).toFloat(), (b[1] - o[1] + bar.height).toFloat(), android.graphics.Path.Direction.CW)
+        cb.invalidateSelf()
+    }
+
+    /** A background drawn by [paint], except inside [hole], which stays clear. */
+    class HoleBg(private val paint: (android.graphics.Canvas, Int, Int) -> Unit) : android.graphics.drawable.Drawable() {
+        val hole = android.graphics.Path()
+        override fun draw(c: android.graphics.Canvas) {
+            val b = bounds; c.save(); c.translate(b.left.toFloat(), b.top.toFloat())
+            if (!hole.isEmpty) c.clipOutPath(hole)
+            paint(c, b.width(), b.height()); c.restore()
+        }
+        override fun setAlpha(a: Int) {}
+        override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
+        @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
     }
 
     /**
@@ -1160,7 +1149,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 }
             }
             tabRow.addView(item, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginEnd = dp(2) })
-            if (active) { curChip = item; item.translationZ = 1f }   // its fillets lie over the neighbours
+            if (active) { curChip = item; item.translationZ = 1f; glassKey = ""; item.post { updateGlass() } }   // its fillets lie over the neighbours
         }
         // Bring the open tab into view, if it's still there when this runs (the strip may have been
         // redrawn in the meantime, which crashed with "must be a descendant of this view").
@@ -1703,7 +1692,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         loadAnim = android.animation.ValueAnimator.ofInt(from, p * 100).apply {
             duration = if (p >= 100) 180 else 260
             interpolator = android.view.animation.DecelerateInterpolator()
-            addUpdateListener { fill.level = it.animatedValue as Int; glass?.invalidate() }
+            addUpdateListener { fill.level = it.animatedValue as Int }
             if (p >= 100) addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(a: android.animation.Animator) {
                     if (shownProgress < 100) return
@@ -1733,8 +1722,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
             else -> lockIcon.visibility = View.GONE
         }
-        urlBar.setPadding(if (lockIcon.visibility == View.VISIBLE) dp(30) else dp(10), dp(6), if (!urlBar.hasFocus()) dp(10) else if (keyIcon.visibility == View.VISIBLE) dp(96) else dp(68), dp(6))
-        glass?.let { g -> (g.layoutParams as? FrameLayout.LayoutParams)?.let { lp -> val w = if (keyIcon.visibility == View.VISIBLE) dp(96) else dp(66); if (lp.width != w) { lp.width = w; g.layoutParams = lp } }; g.invalidate() }
+        urlBar.setPadding(if (lockIcon.visibility == View.VISIBLE) dp(30) else dp(10), dp(6), if (keyIcon.visibility == View.VISIBLE) dp(88) else dp(62), dp(6))
     }
 
     private val ZOOMS = listOf(50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300)
@@ -1748,7 +1736,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private fun showStar(u: String) {
         val on = u.startsWith("http") && Bookmarks.isBookmarked(u)
-        starIcon.setTextColor(if (on) pal.accent else pal.muted); starIcon.alpha = 1f
+        starIcon.setTextColor(if (on) pal.accent else pal.muted); starIcon.alpha = if (on) 1f else 0.55f
         starIcon.visibility = if (u.startsWith("http") || u.startsWith("file:")) View.VISIBLE else View.GONE
     }
 
@@ -2120,7 +2108,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun rebuildStrip() {
         if (!::tabRow.isInitialized) return
         val c = stripColor(); shownStripColor = c
-        stripFill.color = c; statusFill.color = c
+        stripFill.color = c; statusFill.color = c; stripBg?.invalidateSelf(); chromeBg?.invalidateSelf()
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = isLight(c)
         // New-tab buttons: rebuild in place with the new colours.
         newTabBtns.toList().forEach { b ->
@@ -3091,3 +3079,19 @@ class MainActivity : AppCompatActivity(), TabHost {
         @Volatile var instance: MainActivity? = null
     }
 }
+
+    /** The open tab's outline: rounded top, fillets flaring out at the bottom by [f] on each side. */
+private fun tabOutline(w: Float, bottom: Float, sw: Float, r: Float, f: Float, close: Boolean): android.graphics.Path {
+        val h2 = sw / 2
+        return android.graphics.Path().apply {
+                moveTo(-f, bottom)
+                arcTo(android.graphics.RectF(-2 * f + h2, bottom - 2 * f, h2, bottom), 90f, -90f)
+                lineTo(h2, r + h2)
+                arcTo(android.graphics.RectF(h2, h2, h2 + 2 * r, h2 + 2 * r), 180f, 90f)
+                lineTo(w - h2 - r, h2)
+                arcTo(android.graphics.RectF(w - h2 - 2 * r, h2, w - h2, h2 + 2 * r), 270f, 90f)
+                lineTo(w - h2, bottom - f)
+                arcTo(android.graphics.RectF(w - h2, bottom - 2 * f, w + 2 * f - h2, bottom), 180f, -90f)
+                if (close) { lineTo(w + f, bottom); lineTo(-f, bottom); close() }
+        }
+    }
