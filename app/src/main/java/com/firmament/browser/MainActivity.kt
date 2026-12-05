@@ -670,15 +670,38 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     /** Tab background: border on top and sides with rounded top corners. The open tab is the
      *  address bar's colour and covers the strip's bottom line; the others stop above it. */
-    private fun tabBackground(open: Boolean): android.graphics.drawable.Drawable {
-        val p = pal; val r = dp(6).toFloat()
-        val top = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-        val edge = android.graphics.drawable.GradientDrawable().apply { setColor(p.border); cornerRadii = top }
-        val fill = android.graphics.drawable.GradientDrawable().apply { setColor(if (open) p.window else stripColor()); cornerRadii = top }
-        return android.graphics.drawable.LayerDrawable(arrayOf(edge, fill)).apply {
-            if (open) setLayerInset(1, dp(1), dp(1), dp(1), 0)
-            else { setLayerInset(0, 0, 0, 0, dp(1)); setLayerInset(1, dp(1), dp(1), dp(1), dp(1)) }
+    private fun tabBackground(open: Boolean): android.graphics.drawable.Drawable =
+        TabShape(if (open) pal.window else stripColor(), pal.border, dp(1).toFloat(), dp(6).toFloat(), dp(4).toFloat(), open)
+
+    /**
+     * A tab: rounded top corners, and at the bottom a small fillet that flares out into the tab
+     * bar's line, like desktop browsers. The open tab has no bottom edge, so it flows into the page.
+     */
+    private class TabShape(private val fill: Int, private val stroke: Int, private val sw: Float, private val r: Float, private val f: Float, private val open: Boolean) : android.graphics.drawable.Drawable() {
+        private val pFill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = fill; style = android.graphics.Paint.Style.FILL }
+        private val pLine = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = stroke; style = android.graphics.Paint.Style.STROKE; strokeWidth = sw }
+        override fun draw(c: android.graphics.Canvas) {
+            val b = bounds; val w = b.width().toFloat(); val h = b.height().toFloat(); val h2 = sw / 2
+            val bottom = if (open) h else h - sw   // a closed tab leaves the bar's line showing beneath it
+            fun outline(close: Boolean) = android.graphics.Path().apply {
+                moveTo(0f, bottom)
+                arcTo(android.graphics.RectF(-f + h2, bottom - 2 * f, f + h2, bottom), 90f, -90f)
+                lineTo(f + h2, r + h2)
+                arcTo(android.graphics.RectF(f + h2, h2, f + h2 + 2 * r, h2 + 2 * r), 180f, 90f)
+                lineTo(w - f - h2 - r, h2)
+                arcTo(android.graphics.RectF(w - f - h2 - 2 * r, h2, w - f - h2, h2 + 2 * r), 270f, 90f)
+                lineTo(w - f - h2, bottom - f)
+                arcTo(android.graphics.RectF(w - f - h2, bottom - 2 * f, w + f - h2, bottom), 180f, -90f)
+                if (close) { lineTo(w, bottom); lineTo(0f, bottom); close() }
+            }
+            c.save(); c.translate(b.left.toFloat(), b.top.toFloat())
+            c.drawPath(outline(true), pFill)
+            c.drawPath(outline(false), pLine)
+            c.restore()
         }
+        override fun setAlpha(a: Int) { pFill.alpha = a; pLine.alpha = a }
+        override fun setColorFilter(cf: android.graphics.ColorFilter?) { pFill.colorFilter = cf; pLine.colorFilter = cf }
+        @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
     }
 
     /** "+" and a user-lock icon in a tab shape; [crossed] draws a slash over the lock (logged out). */
