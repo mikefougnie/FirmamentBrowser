@@ -108,10 +108,9 @@
 <body>
 <div id="busy"></div>
 <div class="bar">
-  <button class="fa" id="back" aria-label="Back">&#xf060;</button>
+  <button class="fa" id="gear" aria-label="Accounts, folders and settings">&#xf0c9;</button>
   <button class="title" id="where"><span class="fa">&#xf0e0;</span><span class="t"><span id="heading">Email</span><small id="sub"></small></span></button>
   <button class="fa" id="refresh" aria-label="Refresh">&#xf021;</button>
-  <button class="fa" id="gear" aria-label="Accounts and settings">&#xf013;</button>
 </div>
 <main id="main"></main>
 <button class="fab fa" id="compose" aria-label="Write">&#xf304;</button>
@@ -148,7 +147,6 @@ function go(v, keep) { if (picked.size) clearPicks(); if (!keep) stack.push(view
 const VIEWS = { notify: () => showNotify(true), list: () => showList(true), folders: () => showFolders(true), server: () => showServer(true), read: () => showRead(cur) };
 function back() { if (!stack.length) { Fm.close(); return; } const v = stack.pop(); view = v; (VIEWS[v] || VIEWS.list)(); }
 window.onAppBack = () => { if (closeSheet() || closeDrawer()) return 'stay'; if (picked.size) { clearPicks(); return 'stay'; } back(); return 'stay'; };
-$('#back').onclick = () => window.onAppBack();
 
 // ---------------- Message list ----------------
 async function showList(again) {

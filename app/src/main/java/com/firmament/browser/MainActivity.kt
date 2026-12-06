@@ -127,8 +127,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         val restored = restoreTabs()
         val incoming = intent?.dataString?.let(::safeIncoming)
         when {
-            incoming != null -> newTab(incoming, newSession = !restored)
-            !restored -> newTab(home, newSession = true)
+            incoming != null -> newTab(incoming, newSession = false)
+            !restored -> newTab(home, newSession = false)
         }
         intent?.getStringExtra("openTool")?.let { openTool(it, intent.getStringExtra("topic"), intent.getBundleExtra("toolExtras")) }
     }
@@ -155,7 +155,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         intent.dataString?.let(::safeIncoming)?.let { newTab(it, newSession = false) }
     }
 
-    override fun onPause() { isResumedNow = false; frameHandler.removeCallbacks(mailTick); tab()?.let { tools[it.id] }?.onHidden(); super.onPause(); saveTabs(); History.save() }
+    override fun onPause() { isResumedNow = false; flushCookies(); frameHandler.removeCallbacks(mailTick); tab()?.let { tools[it.id] }?.onHidden(); super.onPause(); saveTabs(); History.save() }
     override fun onResume() { super.onResume(); isResumedNow = true; tab()?.let { tools[it.id] }?.onShown(); frameHandler.removeCallbacks(mailTick); frameHandler.post(mailTick); tab()?.let { if (Notifier.unseen.remove(it.id) != null) renderTabs() }; Extensions.top = this; (tab() as? GeckoTab)?.resumed(); (splitOther as? GeckoTab)?.resumed(); Playback.stop(this) }
 
     /** System light/dark changed (or the Theme setting): redraw in the right Breeze palette, keeping tabs. */
@@ -210,12 +210,12 @@ class MainActivity : AppCompatActivity(), TabHost {
             background = HoleBg { c, w, h ->
                 c.drawColor(p.border); stripFill.apply { color = stripColor() }.setBounds(0, 0, w, h - dp(1)); stripFill.draw(c)
             }.also { stripBg = it }
-            setPadding(dp(4), dp(4), dp(2), 0)
+            setPadding(0, dp(4), dp(2), 0)
             tag = "strip"
         }
         glassKey = ""
         tabScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(dp(4), 0, dp(4), 0) }
+        tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(dp(8), 0, dp(4), 0) }
         tabScroll.addView(tabRow)
         // The new-tab buttons sit over the end of the tab row, so tabs slide behind them.
         val tabArea = FrameLayout(this).also { glassArea = it }
@@ -1040,14 +1040,14 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** Choices for "open as": Default, each persona (with its colour), and New persona. [go] gets the session. */
     private fun personaChoices(go: (String) -> Unit): List<MenuChoice> {
         val cur = tab()?.session
-        val def = tabs.firstOrNull { !it.isPrivate && !it.session.startsWith("u") }?.session ?: "${nextSession++}"
+        val def = mainSession()
         return listOf(MenuChoice("Default (your usual logins)", cur != null && !cur.startsWith("u") && !cur.startsWith("p"), icon = "\uf2bd") { go(def) }) +
             Personas.all(this).map { p -> MenuChoice(p.name, p.session == cur, icon = "\uf111", iconColor = p.color) { go(p.session) } } +
             MenuChoice("New persona\u2026", icon = "\uf234") { newPersonaDialog { p -> go(p.session) } }
     }
     private fun personaPopup(anchor: View, go: (String) -> Unit) {
         val cur = tab()?.session
-        val def = tabs.firstOrNull { !it.isPrivate && !it.session.startsWith("u") }?.session ?: "${nextSession++}"
+        val def = mainSession()
         ListPopup.show(this, anchor, listOf(ListPopup.header("New tab as")) +
             ListPopup.Item("Default", "\uf2bd", sub = "your usual logins", selected = cur == def) { go(def) } +
             Personas.all(this).map { p -> ListPopup.Item(p.name, "\uf111", glyphColor = p.color, selected = p.session == cur) { go(p.session) } } +
@@ -2191,7 +2191,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     /** Open a tab. [session] null = same login as the current tab (or new if none). */
     fun newTab(url: String?, newSession: Boolean, engine: Engine? = null, session: String? = null): BrowserTab {
-        val s = session ?: if (newSession || tabs.isEmpty()) "${nextSession++}" else tab()!!.session
+        val s = session ?: if (newSession) "${nextSession++}" else tab()?.session ?: mainSession()
         val prev = tab()
         // The Speed Dial is an app page, drawn by Blink.
         val toolDef = Tools.forUrl(url)
@@ -2214,6 +2214,27 @@ class MainActivity : AppCompatActivity(), TabHost {
     private var navBar: LinearLayout? = null
     /** The address bar is showing over a tool's own toolbar (its title was tapped). */
     private var addressOverTool = false
+
+    /**
+     * Your usual logins: the one cookie jar normal tabs share, kept from launch to launch, so you
+     * stay signed in to what you sign in to until you sign out. (Separate-login tabs and personas
+     * have jars of their own.)
+     */
+    private fun flushCookies() = runCatching {
+        tabs.filter { it is BlinkTab && !it.isPrivate }.map { it.session }.distinct().forEach { s ->
+            if (BlinkTab.profilesSupported) androidx.webkit.ProfileStore.getInstance().getProfile(BlinkTab.profileName(s))?.cookieManager?.flush()
+        }
+        android.webkit.CookieManager.getInstance().flush()
+    }
+    fun mainSession(): String {
+        val prefs = getSharedPreferences("prefs", MODE_PRIVATE)
+        prefs.getString("mainSession", null)?.let { return it }
+        // First run of this version: the jar your current tabs use is the one with your logins.
+        val s = tabs.firstOrNull { !it.isPrivate && !it.session.startsWith("u") }?.session ?: "1"
+        prefs.edit().putString("mainSession", s).apply()
+        s.toIntOrNull()?.let { if (it >= nextSession) nextSession = it + 1 }
+        return s
+    }
 
     /** Open tool [id] (firmament://id) as a tab, or switch to the one already open. */
     fun openTool(id: String, topic0: String? = null, extras: android.os.Bundle? = null) {
@@ -2351,7 +2372,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** A Gecko tab whose session GeckoView opens (an add-on's tabs.create). */
     fun newExtensionTab(): GeckoTab {
         val prev = tab()
-        val t = GeckoTab(this, "t${nextTabId++}", prev?.session?.takeIf { !it.startsWith("p") } ?: "${nextSession++}", deferOpen = true)
+        val t = GeckoTab(this, "t${nextTabId++}", prev?.session?.takeIf { !it.startsWith("p") } ?: mainSession(), deferOpen = true)
         t.personality = Personality.FIREFOX
         tabs.add(t); switchTo(tabs.lastIndex)
         runCatching { t.applySettings() }
@@ -2398,7 +2419,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (!tab.isPrivate) History.closedTab(tab.url, tab.title, tab.session, tab.engine)
         (tab.view.parent as? android.view.ViewGroup)?.removeView(tab.view); tab.destroy()
         tools.remove(tab.id)?.destroy()
-        if (tabs.isEmpty()) { newTab(home, newSession = true); return }
+        if (tabs.isEmpty()) { newTab(home, newSession = false); return }
         current = -1
         switchTo(minOf(i, tabs.lastIndex))
     }
