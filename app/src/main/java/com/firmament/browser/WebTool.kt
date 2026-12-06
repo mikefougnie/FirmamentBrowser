@@ -41,6 +41,8 @@ abstract class WebTool(val act: AppCompatActivity) : ContextWrapper(act) {
      * the title. Taps call window.fmToolbar(id) in the page.
      */
     @Volatile var toolbar: org.json.JSONArray? = null
+    /** Which tool (Tools.Def id) this is: several share a page (the Toolbox's tools). */
+    var defId = ""
     /** Running as a browser tab (not a window of its own). */
     var inTab = false
 
@@ -138,7 +140,9 @@ abstract class WebTool(val act: AppCompatActivity) : ContextWrapper(act) {
                 "(function(){if(location.origin!=='https://appassets.androidplatform.net')return;" +
                 "document.documentElement.classList.add('fm-tab');var st=document.createElement('style');" +
                 "st.textContent='html.fm-tab [onclick=\"Fm.close()\"],html.fm-tab .fm-close{display:none!important}';" +
-                "document.documentElement.appendChild(st);})();", setOf("*"))
+                "document.documentElement.appendChild(st);" +
+                "document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('[onclick]').forEach(function(b){" +
+                "if((b.getAttribute('onclick')||'').trim()==='Fm.close()')b.remove();});});})();", setOf("*"))
         onAttached()
     }
 
@@ -204,31 +208,48 @@ abstract class WebTool(val act: AppCompatActivity) : ContextWrapper(act) {
  */
 object Tools {
     /** [multi]: each opening gets a tab of its own (a document); otherwise the open tab is reused. */
-    class Def(val id: String, val title: String, val glyph: String, val page: String, val cls: Class<*>, val multi: Boolean = false, val make: (AppCompatActivity) -> WebTool)
+    class Def(val id: String, val title: String, val glyph: String, val page: String, val cls: Class<*>, val multi: Boolean = false,
+              val group: String = "Other", /** A tool that is one part of a shared page (the Toolbox's tools). */ val topic: String? = null,
+              val make: (AppCompatActivity) -> WebTool)
     val all: List<Def> = listOf(
-        Def("files", "Server files", "\uf07c", "projects/index.html", ProjectsActivity::class.java) { ProjectsTool(it) },
-        Def("sql", "SQL Editor", "\uf1c0", "sqleditor/index.html", SqlEditorActivity::class.java) { SqlEditorTool(it) },
-        Def("sandbox", "Sandbox", "\uf121", "playground/index.html", PlaygroundActivity::class.java) { PlaygroundTool(it) },
-        Def("editor", "Source editor", "\uf044", "editor/index.html", EditorActivity::class.java, multi = true) { EditorTool(it) },
-        Def("mail", "Email", "\uf0e0", "mail/index.html", MailActivity::class.java) { MailTool(it) },
-        Def("bookmarks", "Bookmarks", "\uf02e", "bookmarks/index.html", BookmarksActivity::class.java) { BookmarksTool(it) },
-        Def("history", "History", "\uf1da", "history/index.html", HistoryActivity::class.java) { HistoryTool(it) },
-        Def("passwords", "Passwords", "\uf084", "passwords/index.html", PasswordsActivity::class.java) { PasswordsTool(it) },
-        Def("toolbox", "Toolbox", "\uf7d9", "toolbox/index.html", ToolboxActivity::class.java) { ToolboxTool(it) },
-        Def("help", "Help", "\uf059", "help/index.html", HelpActivity::class.java) { HelpTool(it) },
-        Def("apps", "App installer", "\uf3ab", "apps/index.html", AppsActivity::class.java) { AppsTool(it) },
-        Def("git", "Git", "\uf1d3", "git/index.html", GitActivity::class.java) { GitTool(it) },
-        Def("share", "Send / Receive Files", "\uf1e0", "share/index.html", ShareActivity::class.java) { ShareTool(it) },
-        Def("pixel", "Pixel editor", "\uf1fc", "pixel/index.html", PixelActivity::class.java) { PixelTool(it) },
-        Def("feeds", "Feeds", "\uf09e", "feeds/index.html", FeedsActivity::class.java) { FeedsTool(it) },
-        Def("notes", "Notes", "\uf249", "notes/index.html", NotesActivity::class.java) { NotesTool(it) },
-        Def("reader", "Reader view", "\uf02d", "reader/index.html", ReaderActivity::class.java, multi = true) { ReaderTool(it) },
-        Def("design", "Design Tools", "\uf53f", "design/index.html", DesignActivity::class.java) { DesignTool(it) },
-        Def("extensions", "Extensions", "\uf12e", "extensions/index.html", ExtensionsActivity::class.java) { ExtensionsTool(it) },
-        Def("colors", "Color Studio", "\uf1fb", "colors/index.html", ColorStudioActivity::class.java) { ColorStudioTool(it) },
-        Def("scanner", "Scanner", "\uf02a", "scanner/index.html", ScannerActivity::class.java) { ScannerTool(it) },
-        Def("builder", "Site Builder", "\uf553", "builder/index.html", BuilderActivity::class.java) { BuilderTool(it) },
-        Def("nettools", "Network Tools", "\uf6ff", "nettools/index.html", NetToolsActivity::class.java) { NetToolsTool(it) },
+        Def("files", "Server files", "\uf07c", "projects/index.html", ProjectsActivity::class.java, group = "Develop") { ProjectsTool(it) },
+        Def("sql", "SQL Editor", "\uf1c0", "sqleditor/index.html", SqlEditorActivity::class.java, group = "Develop") { SqlEditorTool(it) },
+        Def("sandbox", "Sandbox", "\uf121", "playground/index.html", PlaygroundActivity::class.java, group = "Develop") { PlaygroundTool(it) },
+        Def("editor", "Source editor", "\uf044", "editor/index.html", EditorActivity::class.java, group = "Develop", multi = true) { EditorTool(it) },
+        Def("mail", "Email", "\uf0e0", "mail/index.html", MailActivity::class.java, group = "Communicate") { MailTool(it) },
+        Def("bookmarks", "Bookmarks", "\uf02e", "bookmarks/index.html", BookmarksActivity::class.java, group = "Browse") { BookmarksTool(it) },
+        Def("history", "History", "\uf1da", "history/index.html", HistoryActivity::class.java, group = "Browse") { HistoryTool(it) },
+        Def("passwords", "Passwords", "\uf084", "passwords/index.html", PasswordsActivity::class.java, group = "Browse") { PasswordsTool(it) },
+        Def("toolbox", "All tools", "\uf7d9", "launcher/index.html", ToolboxActivity::class.java, group = "Toolbox") { LauncherTool(it) },
+        Def("help", "Help", "\uf059", "help/index.html", HelpActivity::class.java, group = "Media") { HelpTool(it) },
+        Def("apps", "App installer", "\uf3ab", "apps/index.html", AppsActivity::class.java, group = "Media") { AppsTool(it) },
+        Def("git", "Git", "\uf1d3", "git/index.html", GitActivity::class.java, group = "Develop") { GitTool(it) },
+        Def("share", "Send / Receive Files", "\uf1e0", "share/index.html", ShareActivity::class.java, group = "Communicate") { ShareTool(it) },
+        Def("pixel", "Pixel editor", "\uf1fc", "pixel/index.html", PixelActivity::class.java, group = "Media") { PixelTool(it) },
+        Def("feeds", "Feeds", "\uf09e", "feeds/index.html", FeedsActivity::class.java, group = "Communicate") { FeedsTool(it) },
+        Def("notes", "Notes", "\uf249", "notes/index.html", NotesActivity::class.java, group = "Browse") { NotesTool(it) },
+        Def("reader", "Reader view", "\uf02d", "reader/index.html", ReaderActivity::class.java, group = "Browse", multi = true) { ReaderTool(it) },
+        Def("design", "Design Tools", "\uf53f", "design/index.html", DesignActivity::class.java, group = "Develop") { DesignTool(it) },
+        Def("extensions", "Extensions", "\uf12e", "extensions/index.html", ExtensionsActivity::class.java, group = "Develop") { ExtensionsTool(it) },
+        Def("colors", "Color Studio", "\uf1fb", "colors/index.html", ColorStudioActivity::class.java, group = "Media") { ColorStudioTool(it) },
+        Def("scanner", "Scanner", "\uf02a", "scanner/index.html", ScannerActivity::class.java, group = "Media") { ScannerTool(it) },
+        Def("builder", "Site Builder", "\uf553", "builder/index.html", BuilderActivity::class.java, group = "Develop") { BuilderTool(it) },
+        Def("nettools", "Network Tools", "\uf6ff", "nettools/index.html", NetToolsActivity::class.java, group = "Develop") { NetToolsTool(it) },
+        Def("http-client", "HTTP client", "\uf0ec", "toolbox/index.html", ToolboxActivity::class.java, group = "Toolbox", topic = "http") { ToolboxTool(it) },
+        Def("json", "JSON formatter", "\uf1c9", "toolbox/index.html", ToolboxActivity::class.java, group = "Toolbox", topic = "json") { ToolboxTool(it) },
+        Def("base64", "Base64", "\uf1c9", "toolbox/index.html", ToolboxActivity::class.java, group = "Toolbox", topic = "b64") { ToolboxTool(it) },
+        Def("url-encoder", "URL encode / parse", "\uf0c1", "toolbox/index.html", ToolboxActivity::class.java, group = "Toolbox", topic = "url") { ToolboxTool(it) },
+        Def("jwt", "JWT decoder", "\uf084", "toolbox/index.html", ToolboxActivity::class.java, group = "Toolbox", topic = "jwt") { ToolboxTool(it) },
+        Def("hashes", "Hashes", "\uf292", "toolbox/index.html", ToolboxActivity::class.java, group = "Toolbox", topic = "hash") { ToolboxTool(it) },
+        Def("regex", "Regex tester", "\uf002", "toolbox/index.html", ToolboxActivity::class.java, group = "Toolbox", topic = "regex") { ToolboxTool(it) },
+        Def("timestamps", "Timestamps", "\uf017", "toolbox/index.html", ToolboxActivity::class.java, group = "Toolbox", topic = "time") { ToolboxTool(it) },
+        Def("uuid", "UUIDs", "\uf2c2", "toolbox/index.html", ToolboxActivity::class.java, group = "Toolbox", topic = "uuid") { ToolboxTool(it) },
+        Def("text-diff", "Text diff", "\uf0db", "toolbox/index.html", ToolboxActivity::class.java, group = "Toolbox", topic = "diff") { ToolboxTool(it) },
+        Def("html-entities", "HTML entities", "\uf121", "toolbox/index.html", ToolboxActivity::class.java, group = "Toolbox", topic = "entities") { ToolboxTool(it) },
+        Def("case-converter", "Case converter", "\uf034", "toolbox/index.html", ToolboxActivity::class.java, group = "Toolbox", topic = "cases") { ToolboxTool(it) },
+        Def("css-units", "CSS units", "\uf545", "toolbox/index.html", ToolboxActivity::class.java, group = "Toolbox", topic = "units") { ToolboxTool(it) },
+        Def("password-maker", "Password maker", "\uf084", "toolbox/index.html", ToolboxActivity::class.java, group = "Toolbox", topic = "adder") { ToolboxTool(it) },
+        Def("lorem-ipsum", "Lorem ipsum", "\uf15c", "toolbox/index.html", ToolboxActivity::class.java, group = "Toolbox", topic = "lorem") { ToolboxTool(it) },
     )
     /** The tool an old activity class stands for. */
     fun byActivity(c: Class<*>) = all.firstOrNull { it.cls == c }
@@ -244,7 +265,14 @@ object Tools {
         "bookmarks" to listOf("bookmarks", "favorites", "favourites"),
         "history" to listOf("history"),
         "passwords" to listOf("passwords", "password-manager", "logins"),
-        "toolbox" to listOf("toolbox", "tools", "dev-tools"),
+        "toolbox" to listOf("toolbox", "tools", "all-tools", "launcher", "dev-tools"),
+        "password-maker" to listOf("password-maker", "letter-adder", "password-generator"),
+        "http-client" to listOf("http-client", "rest-client", "api-tester", "http"),
+        "json" to listOf("json", "json-formatter"), "base64" to listOf("base64", "b64"), "url-encoder" to listOf("url-encoder", "url-parser"),
+        "jwt" to listOf("jwt", "jwt-decoder"), "hashes" to listOf("hashes", "hash", "md5", "sha256"), "regex" to listOf("regex", "regex-tester"),
+        "timestamps" to listOf("timestamps", "unix-time", "epoch"), "uuid" to listOf("uuid", "uuids", "guid"), "text-diff" to listOf("text-diff", "diff"),
+        "html-entities" to listOf("html-entities", "entities"), "case-converter" to listOf("case-converter", "cases"), "css-units" to listOf("css-units", "units"),
+        "lorem-ipsum" to listOf("lorem-ipsum", "lorem"),
         "help" to listOf("help", "guide", "manual", "about"),
         "apps" to listOf("app-installer", "apps", "apk"),
         "git" to listOf("git", "github"),
@@ -262,14 +290,6 @@ object Tools {
     )
     /** Names for one tool inside another: firmament://password-maker is the Toolbox at its Password maker. */
     private val SUB: Map<String, Pair<String, String>> = mapOf(
-        "password-maker" to ("toolbox" to "adder"), "letter-adder" to ("toolbox" to "adder"), "password-generator" to ("toolbox" to "adder"),
-        "http-client" to ("toolbox" to "http"), "rest-client" to ("toolbox" to "http"), "api-tester" to ("toolbox" to "http"),
-        "json" to ("toolbox" to "json"), "json-formatter" to ("toolbox" to "json"),
-        "base64" to ("toolbox" to "b64"), "url-encoder" to ("toolbox" to "url"), "jwt" to ("toolbox" to "jwt"), "jwt-decoder" to ("toolbox" to "jwt"),
-        "hashes" to ("toolbox" to "hash"), "hash" to ("toolbox" to "hash"), "regex" to ("toolbox" to "regex"), "regex-tester" to ("toolbox" to "regex"),
-        "timestamps" to ("toolbox" to "time"), "uuid" to ("toolbox" to "uuid"), "uuids" to ("toolbox" to "uuid"),
-        "diff" to ("toolbox" to "diff"), "text-diff" to ("toolbox" to "diff"), "html-entities" to ("toolbox" to "entities"),
-        "case-converter" to ("toolbox" to "cases"), "css-units" to ("toolbox" to "units"), "lorem-ipsum" to ("toolbox" to "lorem"), "lorem" to ("toolbox" to "lorem"),
         "server-logs" to ("files" to "logs"), "logs" to ("files" to "logs"), "deploy" to ("files" to "deploy"),
         "mail-server" to ("mail" to "server"), "local-mail" to ("mail" to "local"),
     )
@@ -291,22 +311,30 @@ object Tools {
         }
         if (!u.startsWith(BASE)) return null
         val path = u.removePrefix(BASE).substringBefore('#').substringBefore('?')
-        return all.firstOrNull { it.page == path }?.let { it to frag }
+        val key = frag?.substringBefore('&')
+        all.firstOrNull { it.page == path && it.topic != null && it.topic == key }?.let { return it to it.topic }
+        return all.firstOrNull { it.page == path && it.topic == null }?.let { it to frag }
     }
+    /** A tool opened at [topic] that is really one of its parts (the Toolbox at "adder" → Password maker). */
+    fun part(d: Def, topic: String?): Def? = if (topic == null) null else all.firstOrNull { it.topic == topic && it.cls == d.cls && it !== d }
     /** The tool a page address belongs to (null for anything else). */
     fun forUrl(u: String?): Def? = resolve(u)?.first
     fun isTool(u: String?) = forUrl(u) != null
     /** What the address bar shows: firmament://pixel-editor, firmament://password-maker… */
     fun display(u: String): String {
-        val (d, topic) = resolve(u) ?: return u
+        val (d, topic0) = resolve(u) ?: return u
+        val topic = topic0?.takeIf { it != d.topic }
         if (topic != null) SUB.entries.firstOrNull { it.value == (d.id to topic) }?.let { return "firmament://${it.key}" }
         return "firmament://${name(d)}" + (topic?.let { "#$it" } ?: "")
     }
     /** firmament://… → the page address. */
     fun pageUrl(u: String): String? {
         val (d, topic) = resolve(u) ?: return null
-        return BASE + d.page + (topic?.let { "#$it" } ?: "")
+        return BASE + d.page + ((topic ?: d.topic)?.let { "#$it" } ?: "")
     }
+    /** For the All tools page. */
+    fun listJson(): String = org.json.JSONArray(all.map { d -> org.json.JSONObject().put("id", d.id).put("title", d.title).put("glyph", d.glyph)
+        .put("group", d.group).put("name", "firmament://" + name(d)).put("aliases", org.json.JSONArray(NAMES[d.id] ?: emptyList<String>())) }).toString()
     /** Every name, for the address bar's suggestions and Help. */
     fun allNames(): List<String> = NAMES.values.map { it.first() } + SUB.keys
 
@@ -368,4 +396,13 @@ open class ToolActivity(private val toolId: String) : AppCompatActivity() {
     override fun onPause() { tool?.onHidden(); super.onPause() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); tool?.onNewIntent(intent) }
     override fun onDestroy() { tool?.let { t -> t.destroy(); if (t.hasWeb) runCatching { t.web.destroy() } }; super.onDestroy() }
+}
+
+/** firmament://toolbox: every tool, Speed Dial style; each opens in a tab of its own. */
+class LauncherTool(act: AppCompatActivity) : WebTool(act) {
+    override val page = "launcher/index.html"
+    override fun bridge(): Any = object : BaseBridge() {
+        @JavascriptInterface fun toolList(): String = Tools.listJson()
+        @JavascriptInterface fun openTool(id: String) = runOnUiThread { ToolActivity.open(act, id) }
+    }
 }

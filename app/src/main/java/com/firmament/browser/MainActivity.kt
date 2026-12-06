@@ -2210,14 +2210,17 @@ class MainActivity : AppCompatActivity(), TabHost {
     private var addressOverTool = false
 
     /** Open tool [id] (firmament://id) as a tab, or switch to the one already open. */
-    fun openTool(id: String, topic: String? = null, extras: android.os.Bundle? = null) {
-        val d = Tools.byId(id) ?: return
-        val open = if (d.multi) -1 else tabs.indexOfFirst { tools[it.id]?.page == d.page }
+    fun openTool(id: String, topic0: String? = null, extras: android.os.Bundle? = null) {
+        var d = Tools.byId(id) ?: return
+        var topic = topic0
+        // The Toolbox opened at one of its tools (an old link) is that tool, in a tab of its own.
+        Tools.part(d, topic?.substringBefore('&'))?.let { d = it; topic = null }
+        val open = if (d.multi) -1 else tabs.indexOfFirst { tools[it.id]?.defId == d.id }
         if (open >= 0 && splitOther !== tabs[open]) {
             switchTo(open)
             val tool = tools[tabs[open].id]
             if (extras != null || topic != null) tool?.onNewIntent(Intent().apply { extras?.let { putExtras(it) }; if (topic != null) putExtra("topic", topic) })
-            if (topic != null) tabs[open].load(Tools.pageUrl("firmament://$id#$topic")!!)
+            if (topic != null) tabs[open].load(Tools.pageUrl("firmament://${d.id}#$topic")!!)
             return
         }
         pendingToolExtras = extras
@@ -2244,7 +2247,8 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private fun attachTool(t: BlinkTab, d: Tools.Def, url: String) {
         val tool = d.make(this)
-        val topic = Tools.resolve(url)?.second
+        tool.defId = d.id
+        val topic = Tools.resolve(url)?.second ?: d.topic
         tool.intent = Intent().apply { pendingToolExtras?.let { putExtras(it) }; if (topic != null) putExtra("topic", topic) }
         tool.closer = { closeTool(t) }; tool.inTab = true
         // As the tools' own windows had: previews of the local server (http://127.0.0.1) inside the
