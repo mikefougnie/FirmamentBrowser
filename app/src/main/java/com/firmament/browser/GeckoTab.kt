@@ -150,7 +150,17 @@ class GeckoTab(host: TabHost, id: String, session: String, deferOpen: Boolean = 
                     p.setDelegate(object : WebExtension.PortDelegate {
                         override fun onPortMessage(message: Any, p2: WebExtension.Port) {
                             val m = message as? JSONObject ?: return
-                            if (m.optString("type") == "dom") {
+                            if (m.optString("type") == "url") {
+                                val changedUrl = m.optString("url")
+                                if (changedUrl.isNotBlank() && changedUrl != this@GeckoTab.url) {
+                                    activity.runOnUiThread {
+                                        if (changedUrl != this@GeckoTab.url) {
+                                            this@GeckoTab.url = changedUrl
+                                            changed()
+                                        }
+                                    }
+                                }
+                            } else if (m.optString("type") == "dom") {
                                 val e = SourceEntry(url, "text/html (live DOM, after scripts — not raw)", 0, m.optString("html"), raw = false)
                                 activity.runOnUiThread { pendingSources?.invoke(listOf(e)); pendingSources = null }
                             }
