@@ -210,6 +210,7 @@ object Tools {
     /** [multi]: each opening gets a tab of its own (a document); otherwise the open tab is reused. */
     class Def(val id: String, val title: String, val glyph: String, val page: String, val cls: Class<*>, val multi: Boolean = false,
               val group: String = "Other", /** A tool that is one part of a shared page (the Toolbox's tools). */ val topic: String? = null,
+              /** A page made of parts: opened bare, it shows All tools at this group instead. */ val partsGroup: String? = null,
               val make: (AppCompatActivity) -> WebTool)
     val all: List<Def> = listOf(
         Def("files", "Server files", "\uf07c", "projects/index.html", ProjectsActivity::class.java, group = "Develop") { ProjectsTool(it) },
@@ -229,12 +230,12 @@ object Tools {
         Def("feeds", "Feeds", "\uf09e", "feeds/index.html", FeedsActivity::class.java, group = "Communicate") { FeedsTool(it) },
         Def("notes", "Notes", "\uf249", "notes/index.html", NotesActivity::class.java, group = "Browse") { NotesTool(it) },
         Def("reader", "Reader view", "\uf02d", "reader/index.html", ReaderActivity::class.java, group = "Browse", multi = true) { ReaderTool(it) },
-        Def("design", "Design Tools", "\uf53f", "design/index.html", DesignActivity::class.java, group = "Develop") { DesignTool(it) },
+        Def("design", "Design Tools", "\uf53f", "design/index.html", DesignActivity::class.java, group = "Design", partsGroup = "Design") { DesignTool(it) },
         Def("extensions", "Extensions", "\uf12e", "extensions/index.html", ExtensionsActivity::class.java, group = "Develop") { ExtensionsTool(it) },
         Def("colors", "Color Studio", "\uf1fb", "colors/index.html", ColorStudioActivity::class.java, group = "Media") { ColorStudioTool(it) },
         Def("scanner", "Scanner", "\uf02a", "scanner/index.html", ScannerActivity::class.java, group = "Media") { ScannerTool(it) },
         Def("builder", "Site Builder", "\uf553", "builder/index.html", BuilderActivity::class.java, group = "Develop") { BuilderTool(it) },
-        Def("nettools", "Network Tools", "\uf6ff", "nettools/index.html", NetToolsActivity::class.java, group = "Develop") { NetToolsTool(it) },
+        Def("nettools", "Network Tools", "\uf6ff", "nettools/index.html", NetToolsActivity::class.java, group = "Network", partsGroup = "Network") { NetToolsTool(it) },
         Def("http-client", "HTTP client", "\uf0ec", "toolbox/index.html", ToolboxActivity::class.java, group = "Toolbox", topic = "http") { ToolboxTool(it) },
         Def("json", "JSON formatter", "\uf1c9", "toolbox/index.html", ToolboxActivity::class.java, group = "Toolbox", topic = "json") { ToolboxTool(it) },
         Def("base64", "Base64", "\uf1c9", "toolbox/index.html", ToolboxActivity::class.java, group = "Toolbox", topic = "b64") { ToolboxTool(it) },
@@ -250,6 +251,22 @@ object Tools {
         Def("css-units", "CSS units", "\uf545", "toolbox/index.html", ToolboxActivity::class.java, group = "Toolbox", topic = "units") { ToolboxTool(it) },
         Def("password-maker", "Password maker", "\uf084", "toolbox/index.html", ToolboxActivity::class.java, group = "Toolbox", topic = "adder") { ToolboxTool(it) },
         Def("lorem-ipsum", "Lorem ipsum", "\uf15c", "toolbox/index.html", ToolboxActivity::class.java, group = "Toolbox", topic = "lorem") { ToolboxTool(it) },
+        Def("page-audit", "Page audit", "\uf00c", "design/index.html", DesignActivity::class.java, group = "Design", topic = "audit") { DesignTool(it) },
+        Def("measure", "Measure & pick colours", "\uf545", "design/index.html", DesignActivity::class.java, group = "Design", topic = "measure") { DesignTool(it) },
+        Def("code-checks", "Code checks", "\uf121", "design/index.html", DesignActivity::class.java, group = "Design", topic = "code") { DesignTool(it) },
+        Def("device-screenshots", "Device screenshots", "\uf3fa", "design/index.html", DesignActivity::class.java, group = "Design", topic = "devices") { DesignTool(it) },
+        Def("css-generators", "CSS generators", "\uf53f", "design/index.html", DesignActivity::class.java, group = "Design", topic = "css") { DesignTool(it) },
+        Def("fonts-icons", "Fonts, icons & SVG", "\uf031", "design/index.html", DesignActivity::class.java, group = "Design", topic = "fonts") { DesignTool(it) },
+        Def("images-favicons", "Images & favicons", "\uf03e", "design/index.html", DesignActivity::class.java, group = "Design", topic = "images") { DesignTool(it) },
+        Def("social-seo", "Social & SEO", "\uf1e0", "design/index.html", DesignActivity::class.java, group = "Design", topic = "seo") { DesignTool(it) },
+        Def("network-status", "Network status", "\uf1eb", "nettools/index.html", NetToolsActivity::class.java, group = "Network", topic = "info") { NetToolsTool(it) },
+        Def("speed-test", "Speed test", "\uf3fd", "nettools/index.html", NetToolsActivity::class.java, group = "Network", topic = "speed") { NetToolsTool(it) },
+        Def("ping", "Ping", "\uf7c0", "nettools/index.html", NetToolsActivity::class.java, group = "Network", topic = "ping") { NetToolsTool(it) },
+        Def("traceroute", "Traceroute", "\uf4d7", "nettools/index.html", NetToolsActivity::class.java, group = "Network", topic = "trace") { NetToolsTool(it) },
+        Def("dns-lookup", "DNS lookup", "\uf0ac", "nettools/index.html", NetToolsActivity::class.java, group = "Network", topic = "dns") { NetToolsTool(it) },
+        Def("http-timing", "HTTP timing", "\uf017", "nettools/index.html", NetToolsActivity::class.java, group = "Network", topic = "http") { NetToolsTool(it) },
+        Def("port-check", "Port check", "\uf6ff", "nettools/index.html", NetToolsActivity::class.java, group = "Network", topic = "ports") { NetToolsTool(it) },
+        Def("traffic-capture", "Traffic capture", "\uf0ec", "nettools/index.html", NetToolsActivity::class.java, group = "Network", topic = "traffic") { NetToolsTool(it) },
     )
     /** The tool an old activity class stands for. */
     fun byActivity(c: Class<*>) = all.firstOrNull { it.cls == c }
@@ -281,17 +298,25 @@ object Tools {
         "feeds" to listOf("feeds", "rss", "news", "atom"),
         "notes" to listOf("notes", "notepad"),
         "reader" to listOf("reader", "reader-view", "read"),
-        "design" to listOf("design-tools", "design", "audit"),
+        "design" to listOf("design-tools", "design"),
+        "page-audit" to listOf("page-audit", "audit"), "measure" to listOf("measure", "ruler", "eyedropper"), "code-checks" to listOf("code-checks", "validator"),
+        "device-screenshots" to listOf("device-screenshots", "screenshots", "mockups"), "css-generators" to listOf("css-generators", "gradient", "box-shadow"),
+        "fonts-icons" to listOf("fonts-icons", "fonts", "icons", "svg"), "images-favicons" to listOf("images-favicons", "favicons", "images"),
+        "social-seo" to listOf("social-seo", "seo", "open-graph"),
         "extensions" to listOf("extensions", "add-ons", "addons", "userscripts"),
         "colors" to listOf("color-studio", "colors", "colours", "color-picker", "palette"),
         "scanner" to listOf("scanner", "qr", "qr-scanner", "barcode", "barcode-scanner"),
         "builder" to listOf("site-builder", "builder", "website-builder"),
-        "nettools" to listOf("network-tools", "nettools", "network", "ping", "dns", "packet-capture"),
+        "nettools" to listOf("network-tools", "nettools", "network"),
+        "network-status" to listOf("network-status", "my-ip", "ip", "wifi"), "speed-test" to listOf("speed-test", "speedtest"), "ping" to listOf("ping"),
+        "traceroute" to listOf("traceroute", "tracert"), "dns-lookup" to listOf("dns-lookup", "dns", "dig", "nslookup"), "http-timing" to listOf("http-timing", "waterfall"),
+        "port-check" to listOf("port-check", "ports", "port-scan"), "traffic-capture" to listOf("traffic-capture", "packet-capture", "pcap", "traffic"),
     )
     /** Names for one tool inside another: firmament://password-maker is the Toolbox at its Password maker. */
     private val SUB: Map<String, Pair<String, String>> = mapOf(
         "server-logs" to ("files" to "logs"), "logs" to ("files" to "logs"), "deploy" to ("files" to "deploy"),
         "mail-server" to ("mail" to "server"), "local-mail" to ("mail" to "local"),
+        "design-tools" to ("toolbox" to "Design"), "network-tools" to ("toolbox" to "Network"),
     )
     fun byId(id: String) = all.firstOrNull { it.id == id }
     /** The address shown for a tool. */
@@ -312,11 +337,11 @@ object Tools {
         if (!u.startsWith(BASE)) return null
         val path = u.removePrefix(BASE).substringBefore('#').substringBefore('?')
         val key = frag?.substringBefore('&')
-        all.firstOrNull { it.page == path && it.topic != null && it.topic == key }?.let { return it to it.topic }
+        all.firstOrNull { it.page == path && it.topic != null && key != null && (key == it.topic || key.startsWith(it.topic + "-")) }?.let { return it to frag }
         return all.firstOrNull { it.page == path && it.topic == null }?.let { it to frag }
     }
     /** A tool opened at [topic] that is really one of its parts (the Toolbox at "adder" → Password maker). */
-    fun part(d: Def, topic: String?): Def? = if (topic == null) null else all.firstOrNull { it.topic == topic && it.cls == d.cls && it !== d }
+    fun part(d: Def, topic: String?): Def? = if (topic == null) null else all.firstOrNull { it.cls == d.cls && it !== d && it.topic != null && (topic == it.topic || topic.startsWith(it.topic + "-")) }
     /** The tool a page address belongs to (null for anything else). */
     fun forUrl(u: String?): Def? = resolve(u)?.first
     fun isTool(u: String?) = forUrl(u) != null
@@ -333,7 +358,7 @@ object Tools {
         return BASE + d.page + ((topic ?: d.topic)?.let { "#$it" } ?: "")
     }
     /** For the All tools page. */
-    fun listJson(): String = org.json.JSONArray(all.map { d -> org.json.JSONObject().put("id", d.id).put("title", d.title).put("glyph", d.glyph)
+    fun listJson(): String = org.json.JSONArray(all.filter { it.partsGroup == null }.map { d -> org.json.JSONObject().put("id", d.id).put("title", d.title).put("glyph", d.glyph)
         .put("group", d.group).put("name", "firmament://" + name(d)).put("aliases", org.json.JSONArray(NAMES[d.id] ?: emptyList<String>())) }).toString()
     /** Every name, for the address bar's suggestions and Help. */
     fun allNames(): List<String> = NAMES.values.map { it.first() } + SUB.keys

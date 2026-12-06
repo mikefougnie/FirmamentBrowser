@@ -2214,7 +2214,10 @@ class MainActivity : AppCompatActivity(), TabHost {
         var d = Tools.byId(id) ?: return
         var topic = topic0
         // The Toolbox opened at one of its tools (an old link) is that tool, in a tab of its own.
-        Tools.part(d, topic?.substringBefore('&'))?.let { d = it; topic = null }
+        if (topic == null) topic = extras?.getString("tab")   // Network Tools' old "tab" extra
+        Tools.part(d, topic?.substringBefore('&'))?.let { p -> d = p; if (topic == p.topic) topic = null }
+        // A page made of parts, opened bare: All tools, at that group.
+        d.partsGroup?.let { g -> d = Tools.byId("toolbox")!!; topic = g }
         val open = if (d.multi) -1 else tabs.indexOfFirst { tools[it.id]?.defId == d.id }
         if (open >= 0 && splitOther !== tabs[open]) {
             switchTo(open)

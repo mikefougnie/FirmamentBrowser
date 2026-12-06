@@ -42,6 +42,7 @@
   .list > div { padding: 8px 2px; border-bottom: 1px solid var(--line); font-size: 13px; }
   .pill { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 11px; background: var(--panel2); color: var(--muted); margin-right: 4px; }
   canvas { touch-action: none; }
+  html.solo body > .bar { display: none !important; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 </style>
 </head>
@@ -120,6 +121,11 @@
 <script src="fonts.js"></script>
 <script>
   TOOLS.forEach(function (t) { $('toolSel').appendChild(el('option', { value: t.id }, t.name)); });
+  // In a tab, each design tool is its own tab (firmament://page-audit…): no picker bar.
+  (function () {
+    var h = location.hash.slice(1), t = TOOLS.filter(function (x) { return x.id === h; })[0];
+    if (t && window.Fm && Fm.inTab && Fm.inTab()) { document.documentElement.classList.add('solo'); document.title = t.name; }
+  })();
   openTool(location.hash.slice(1) || load('tool', TOOLS[0].id));
 </script>
 </body>

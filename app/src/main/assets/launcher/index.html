@@ -37,11 +37,15 @@
 // Every Firmament tool, each opening in a tab of its own.
 var tools = [];
 try { tools = JSON.parse(Fm.toolList()); } catch (e) {}
-var GROUPS = ['Develop', 'Communicate', 'Browse', 'Toolbox', 'Media'];
+var GROUPS = ['Develop', 'Communicate', 'Browse', 'Toolbox', 'Design', 'Network', 'Media'];
+// firmament://toolbox#Design: just that group (firmament://design-tools, firmament://network-tools)
+var only = decodeURIComponent(location.hash.slice(1));
+if (GROUPS.indexOf(only) < 0) only = '';
+if (only) { document.title = only === 'Design' ? 'Design Tools' : only === 'Network' ? 'Network Tools' : only; }
 function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function render() {
   var q = document.getElementById('q').value.trim().toLowerCase(), out = '', any = false;
-  GROUPS.concat(['Other']).forEach(function (g) {
+  (only ? [only] : GROUPS.concat(['Other'])).forEach(function (g) {
     var xs = tools.filter(function (t) { return (t.group || 'Other') === g && (!q || (t.title + ' ' + t.name + ' ' + (t.aliases || []).join(' ')).toLowerCase().indexOf(q) >= 0); });
     if (!xs.length) return; any = true;
     out += '<h2>' + esc(g) + '</h2><div class="grid">' + xs.map(function (t) {

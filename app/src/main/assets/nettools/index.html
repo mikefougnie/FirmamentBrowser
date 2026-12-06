@@ -65,6 +65,7 @@
   .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; z-index: 5; }
   .sheet.on { display: flex; align-items: flex-end; }
   .sheet > div { background: var(--panel); width: 100%; max-height: 85vh; overflow: auto; padding: 12px; border-radius: 12px 12px 0 0; }
+  html.solo body > .bar, html.solo #toolMenu { display: none !important; }
   .status-2 { color: var(--positive); } .status-3 { color: var(--accent); } .status-4, .status-5, .status-0 { color: var(--negative); }
 </style>
 </head>
@@ -457,7 +458,12 @@
   };
   window.showTab = showTab;
   // Opening Network Tools always starts on Network (unless a menu item asked for a particular tool).
-  var first = (Fm.initialTab ? Fm.initialTab() : '') || 'info';
+  var first = location.hash.slice(1) || (Fm.initialTab ? Fm.initialTab() : '') || 'info';
+  // In a tab, each network tool is its own tab (firmament://ping…): no picker bar.
+  (function () {
+    var k = first.split('-')[0], t = TOOLS.filter(function (x) { return x[0] === k; })[0];
+    if (t && location.hash && window.Fm && Fm.inTab && Fm.inTab()) { document.documentElement.classList.add('solo'); document.title = t[2]; }
+  })();
   showTab(first);
 </script>
 </body>
