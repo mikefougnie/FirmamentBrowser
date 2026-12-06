@@ -42,6 +42,7 @@
         android:theme="@style/Theme.Firmament"
         android:hardwareAccelerated="true"
         android:largeHeap="true">
+        <activity android:name=".MediaGrabberActivity" android:exported="false" android:label="Media Grabber" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
