@@ -21,7 +21,7 @@ class PasswordsTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act
     private var afterUnlock: (() -> Unit)? = null
     private val confirm = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val then = afterUnlock; afterUnlock = null
-        if (r.resultCode == RESULT_OK) { unlockedUntil = System.currentTimeMillis() + 120_000; then?.invoke() }
+        if (r.resultCode == android.app.Activity.RESULT_OK) { unlockedUntil = System.currentTimeMillis() + 120_000; then?.invoke() }
         else emitJs("window.unlockFailed && unlockFailed()")
     }
     private var exportText: String? = null

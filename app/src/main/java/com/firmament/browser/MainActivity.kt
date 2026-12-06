@@ -1244,8 +1244,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (!url.startsWith("http")) { notice("Open an article first"); return }
         fun go(html: String?) {
             if (html.isNullOrBlank()) { notice("Couldn't get this page's text"); return }
-            ReaderActivity.pendingUrl = url; ReaderActivity.pendingHtml = html
-            startActivity(Intent(this, ReaderActivity::class.java))
+            ReaderTool.pendingUrl = url; ReaderTool.pendingHtml = html
+            start(ReaderActivity::class.java)
         }
         if (t is BlinkTab) t.evaluate("document.documentElement.outerHTML") { r ->
             go(if (r == null || r == "null") null else runCatching { JSONArray("[$r]").getString(0) }.getOrNull())
@@ -1278,7 +1278,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             t.evaluate("(typeof window.__fmAudit==='string'&&window.__fmAudit!=='running')?window.__fmAudit:null") { r ->
                 val json = if (r == null || r == "null") null else runCatching { JSONArray("[$r]").getString(0) }.getOrNull()
                 when {
-                    json != null -> { t.evaluate("delete window.__fmAudit") {}; DesignActivity.pendingAudit = json; start(DesignActivity::class.java, "audit") }
+                    json != null -> { t.evaluate("delete window.__fmAudit") {}; DesignTool.pendingAudit = json; start(DesignActivity::class.java, "audit") }
                     System.currentTimeMillis() - started > 60000 -> notice("The audit took too long on this page")
                     else -> frame.postDelayed({ poll() }, 500)
                 }
@@ -1292,9 +1292,9 @@ class MainActivity : AppCompatActivity(), TabHost {
         val t = tab() ?: return
         t.screenshot { b ->
             if (b == null) return@screenshot notice("Couldn't capture this page")
-            DesignActivity.pendingShot = b
-            DesignActivity.pendingShotScale = if (t is BlinkTab) (t.view as android.webkit.WebView).let { w -> runCatching { @Suppress("DEPRECATION") w.scale }.getOrDefault(density) } else density
-            DesignActivity.pendingShotUrl = t.url
+            DesignTool.pendingShot = b
+            DesignTool.pendingShotScale = if (t is BlinkTab) (t.view as android.webkit.WebView).let { w -> runCatching { @Suppress("DEPRECATION") w.scale }.getOrDefault(density) } else density
+            DesignTool.pendingShotUrl = t.url
             start(DesignActivity::class.java, "measure")
         }
     }

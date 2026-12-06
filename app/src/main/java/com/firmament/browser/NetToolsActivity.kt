@@ -49,7 +49,7 @@ class NetToolsTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act)
     private var vpnCb: String? = null
     private val vpnConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val cb = vpnCb ?: return@registerForActivityResult; vpnCb = null
-        if (r.resultCode == RESULT_OK) startVpnThen(cb) else emit(cb, JSONObject().put("ok", false).put("why", "denied"))
+        if (r.resultCode == android.app.Activity.RESULT_OK) startVpnThen(cb) else emit(cb, JSONObject().put("ok", false).put("why", "denied"))
     }
     private val locPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (hasWeb) web.evaluateJavascript("window.refreshInfo && refreshInfo()", null)
