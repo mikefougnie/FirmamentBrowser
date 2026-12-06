@@ -17,6 +17,7 @@ class MailTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     }
     override fun onShown() { MailWatch.mailOpen = true }
     override fun onHidden() { MailWatch.mailOpen = false }
+    override fun destroy() { MailWatch.mailOpen = false; super.destroy() }
 
     /** New-mail notifications need Android's permission (13+); ask once there's an account to watch. */
     private fun askNotify() {

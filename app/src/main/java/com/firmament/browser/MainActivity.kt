@@ -2231,6 +2231,10 @@ class MainActivity : AppCompatActivity(), TabHost {
         val frag = url.substringAfter('#', "")
         tool.intent = Intent().apply { pendingToolExtras?.let { putExtras(it) }; if (frag.isNotEmpty()) putExtra("topic", frag) }
         tool.closer = { closeTool(t) }; tool.inTab = true
+        // As the tools' own windows had: previews of the local server (http://127.0.0.1) inside the
+        // tool's https page, and media without a tap. Safe here: a tool tab never leaves Firmament's pages.
+        t.web.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+        t.web.settings.mediaPlaybackRequiresUserGesture = false
         tool.attach(t.web)
         tools[t.id] = tool
         // A tool tab stays on Firmament's own page: other addresses open in a tab of their own.
