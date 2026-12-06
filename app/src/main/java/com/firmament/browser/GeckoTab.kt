@@ -99,6 +99,19 @@ class GeckoTab(host: TabHost, id: String, session: String, deferOpen: Boolean = 
             }
         }
         gs.navigationDelegate = object : GeckoSession.NavigationDelegate {
+            // YouTube and other SPAs can change the top-level URL without a new page load.
+            // GeckoView reports committed URL changes here, including history.pushState navigation.
+            override fun onLocationChange(
+                session: GeckoSession,
+                url: String?,
+                perms: List<GeckoSession.PermissionDelegate.ContentPermission>,
+                hasUserGesture: Boolean
+            ) {
+                if (!url.isNullOrBlank() && this@GeckoTab.url != url) {
+                    this@GeckoTab.url = url
+                    changed()
+                }
+            }
             override fun onCanGoBack(session: GeckoSession, can: Boolean) { canBack = can; changed() }
             override fun onCanGoForward(session: GeckoSession, can: Boolean) { canFwd = can; changed() }
             // Pretend HTTPS on this phone's own server: https:// local pages load over http.
