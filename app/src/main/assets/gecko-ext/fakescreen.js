@@ -59,6 +59,38 @@
 
   // ---- Talk to the app ----
   const port = browser.runtime.connectNative("firmament");
+
+  // YouTube changes videos with History API calls rather than full page loads.
+  // Report those same-document URL changes over this existing native port.
+  let lastReportedUrl = window.location.href;
+  function reportUrl() {
+    try {
+      const current = window.location.href;
+      if (current && current !== lastReportedUrl) {
+        lastReportedUrl = current;
+        port.postMessage({ type: "url", url: current });
+      }
+    } catch (e) {}
+  }
+  window.addEventListener("popstate", reportUrl, true);
+  window.addEventListener("hashchange", reportUrl, true);
+  try {
+    const history = page.history;
+    ["pushState", "replaceState"].forEach((name) => {
+      const original = history[name];
+      if (typeof original !== "function") return;
+      const wrapped = exportFunction(function () {
+        const result = original.apply(this, arguments);
+        reportUrl();
+        return result;
+      }, window);
+      Object.defineProperty(history, name, {
+        configurable: true,
+        writable: true,
+        value: wrapped
+      });
+    });
+  } catch (e) {}
   port.onMessage.addListener((m) => {
     if (m.type === "config") {
       const changed = JSON.stringify(m) !== JSON.stringify(cfg);
