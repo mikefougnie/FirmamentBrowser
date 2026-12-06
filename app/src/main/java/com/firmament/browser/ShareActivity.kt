@@ -7,13 +7,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Messaging › Send / Receive Files: send and receive files and messages with LocalSend-compatible devices on the same Wi-Fi. */
-class ShareActivity : WebToolActivity() {
+class ShareTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page = "share/index.html"
     override fun bridge(): Any = ShareBridge()
     private var startError: String? = null
 
-    override fun onCreate(savedInstanceState: android.os.Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onAttached() {
         FileShare.listener = { ev -> runOnUiThread { runCatching { web.evaluateJavascript("window.shareEvent && shareEvent($ev)", null) } } }
         kotlin.concurrent.thread {
             startError = runCatching { FileShare.start(this) }.exceptionOrNull()?.let {
@@ -33,11 +32,11 @@ class ShareActivity : WebToolActivity() {
         else -> emptyList()
     }
 
-    override fun onDestroy() {
+    override fun destroy() {
         FileShare.listener = null
         // Stay visible only while this screen is open.
         FileShare.stop()
-        super.onDestroy()
+        super.destroy()
     }
 
     inner class ShareBridge : BaseBridge() {
@@ -71,4 +70,9 @@ class ShareActivity : WebToolActivity() {
         }
         @JavascriptInterface fun openUrlInTab(u: String) = runOnUiThread { MainActivity.instance?.let { m -> m.newTab(u, false) }; finish() }
     }
+}
+
+/** The old way in: opens the tab. */
+class ShareActivity : ToolActivity("share") {
+    override fun windowed(i: android.content.Intent) = i.action == android.content.Intent.ACTION_SEND || i.action == android.content.Intent.ACTION_SEND_MULTIPLE
 }

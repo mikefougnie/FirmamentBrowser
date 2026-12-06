@@ -11,13 +11,13 @@ import java.util.Locale
  * Reader view: the page's article (Mozilla Readability) in clean type, with size, font, width
  * and colours, and Read aloud (Android text-to-speech, the paragraph being read highlighted).
  */
-class ReaderActivity : WebToolActivity() {
+class ReaderTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page = "reader/index.html"
     override fun bridge(): Any = ReaderBridge()
 
     private var tts: TextToSpeech? = null
 
-    override fun onDestroy() { runCatching { tts?.stop(); tts?.shutdown() }; super.onDestroy() }
+    override fun destroy() { runCatching { tts?.stop(); tts?.shutdown() }; super.destroy() }
 
     private fun js(code: String) = runOnUiThread { runCatching { web.evaluateJavascript(code, null) } }
 
@@ -46,7 +46,7 @@ class ReaderActivity : WebToolActivity() {
             }
             val t = tts
             if (t != null) go(t)
-            else tts = TextToSpeech(this@ReaderActivity) { status ->
+            else tts = TextToSpeech(this@ReaderTool) { status ->
                 if (status == TextToSpeech.SUCCESS) tts?.let { go(it) }
                 else { toast("Text-to-speech isn't available on this phone"); js("fmSpeaking(-1)") }
             }
@@ -60,3 +60,6 @@ class ReaderActivity : WebToolActivity() {
         @Volatile var pendingHtml = ""
     }
 }
+
+/** The old way in: opens the tab. */
+class ReaderActivity : ToolActivity("reader")

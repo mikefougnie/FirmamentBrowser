@@ -6,24 +6,23 @@ import org.json.JSONObject
 import java.io.File
 
 /** Email: Local mail (what your sites send) and your own IMAP/SMTP accounts, plus the mail server's settings. */
-class MailActivity : WebToolActivity() {
+class MailTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page = "mail/index.html"
     override fun bridge(): Any = MailBridge()
 
-    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+    override fun onAttached() {
         Mail.init(this)
         kotlin.concurrent.thread { MailServer.start(this) }
-        super.onCreate(savedInstanceState)
         askNotify()
     }
-    override fun onResume() { super.onResume(); MailWatch.mailOpen = true }
-    override fun onPause() { MailWatch.mailOpen = false; super.onPause() }
+    override fun onShown() { MailWatch.mailOpen = true }
+    override fun onHidden() { MailWatch.mailOpen = false }
 
     /** New-mail notifications need Android's permission (13+); ask once there's an account to watch. */
     private fun askNotify() {
         if (android.os.Build.VERSION.SDK_INT >= 33 && Mail.notifyMode() != "off" && Mail.accountIds().isNotEmpty() &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
-            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+            act.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
     }
 
     inner class MailBridge : BaseBridge() {
@@ -31,23 +30,23 @@ class MailActivity : WebToolActivity() {
         @JavascriptInterface fun info(): String = Mail.settings().toString()
         @JavascriptInterface fun saveSettings(json: String) = Mail.saveSettings(JSONObject(json))
         @JavascriptInterface fun accounts(): String = Mail.accounts().toString()
-        @JavascriptInterface fun saveAccount(json: String): String = Mail.saveAccount(JSONObject(json)).also { MailWatch.schedule(this@MailActivity); MailWatch.recount(this@MailActivity); runOnUiThread { askNotify() } }
-        @JavascriptInterface fun deleteAccount(id: String) { Mail.deleteAccount(id); MailWatch.schedule(this@MailActivity); MailWatch.recount(this@MailActivity) }
+        @JavascriptInterface fun saveAccount(json: String): String = Mail.saveAccount(JSONObject(json)).also { MailWatch.schedule(this@MailTool); MailWatch.recount(this@MailTool); runOnUiThread { askNotify() } }
+        @JavascriptInterface fun deleteAccount(id: String) { Mail.deleteAccount(id); MailWatch.schedule(this@MailTool); MailWatch.recount(this@MailTool) }
         /** Unread in each Inbox, by account id (from the last check). */
-        @JavascriptInterface fun unreadCounts(): String = MailWatch.counts(this@MailActivity).toString()
+        @JavascriptInterface fun unreadCounts(): String = MailWatch.counts(this@MailTool).toString()
         /** Check every Inbox now; value = the new counts. */
-        @JavascriptInterface fun checkNow(cb: String) = async(cb) { MailWatch.check(this@MailActivity, notify = false); MailWatch.counts(this@MailActivity).toString() }
+        @JavascriptInterface fun checkNow(cb: String) = async(cb) { MailWatch.check(this@MailTool, notify = false); MailWatch.counts(this@MailTool).toString() }
         /** "push", "poll" or "off". */
         @JavascriptInterface fun setNotify(mode: String) { Mail.setNotifyMode(mode); runOnUiThread { askNotify() } }
-        @JavascriptInterface fun clearNotes(acc: String) = MailWatch.clear(this@MailActivity, acc)
+        @JavascriptInterface fun clearNotes(acc: String) = MailWatch.clear(this@MailTool, acc)
         @JavascriptInterface fun test(json: String, cb: String) = async(cb) { JSONObject.quote(Mail.test(JSONObject(json))) }
         @JavascriptInterface fun folders(acc: String, cb: String) = async(cb) { Mail.folders(acc).toString() }
         @JavascriptInterface fun list(acc: String, folder: String, page: Int, cb: String) = async(cb) { Mail.list(acc, folder, page).toString() }
-        @JavascriptInterface fun read(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.read(acc, folder, uid).toString().also { MailWatch.recount(this@MailActivity) } }
+        @JavascriptInterface fun read(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.read(acc, folder, uid).toString().also { MailWatch.recount(this@MailTool) } }
         @JavascriptInterface fun send(json: String, cb: String) = async(cb) { JSONObject.quote(Mail.send(JSONObject(json))) }
-        @JavascriptInterface fun del(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.delete(acc, folder, uid); MailWatch.recount(this@MailActivity); "true" }
-        @JavascriptInterface fun seen(acc: String, folder: String, uid: String, seen: Boolean, cb: String) = async(cb) { Mail.setSeen(acc, folder, uid, seen); MailWatch.recount(this@MailActivity); "true" }
-        @JavascriptInterface fun unread(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.markUnread(acc, folder, uid); MailWatch.recount(this@MailActivity); "true" }
+        @JavascriptInterface fun del(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.delete(acc, folder, uid); MailWatch.recount(this@MailTool); "true" }
+        @JavascriptInterface fun seen(acc: String, folder: String, uid: String, seen: Boolean, cb: String) = async(cb) { Mail.setSeen(acc, folder, uid, seen); MailWatch.recount(this@MailTool); "true" }
+        @JavascriptInterface fun unread(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.markUnread(acc, folder, uid); MailWatch.recount(this@MailTool); "true" }
         @JavascriptInterface fun attachment(acc: String, folder: String, uid: String, path: String, cb: String) = async(cb) {
             JSONObject.quote(Mail.saveAttachment(acc, folder, uid, path))
         }
@@ -72,10 +71,13 @@ class MailActivity : WebToolActivity() {
         @JavascriptInterface fun openSaved(path: String) = runOnUiThread {
             runCatching {
                 val f = File(path)
-                val uri = androidx.core.content.FileProvider.getUriForFile(this@MailActivity, "$packageName.files", f)
+                val uri = androidx.core.content.FileProvider.getUriForFile(this@MailTool, "$packageName.files", f)
                 val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "*/*"
                 startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
             }.onFailure { toast("Saved to ${File(path).parent}") }
         }
     }
 }
+
+/** The old way in: opens the tab. */
+class MailActivity : ToolActivity("mail")

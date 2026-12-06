@@ -10,13 +10,12 @@ import java.io.File
  * Site Builder: build a page from blocks, then send its code to the Full Stack Sandbox
  * (as a pen, or as a real site folder in /www with its database set up).
  */
-class BuilderActivity : WebToolActivity() {
+class BuilderTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page = "builder/index.html"
     override fun bridge(): Any = BuilderBridge()
 
-    override fun onCreate(savedInstanceState: Bundle?) {
+    override fun onAttached() {
         DevServer.init(this)
-        super.onCreate(savedInstanceState)
     }
 
     inner class BuilderBridge : BaseBridge() {
@@ -24,7 +23,7 @@ class BuilderActivity : WebToolActivity() {
 
         /** The page wrote the sandbox state to localStorage; just open the sandbox. */
         @JavascriptInterface fun openSandbox() = runOnUiThread {
-            startActivity(Intent(this@BuilderActivity, PlaygroundActivity::class.java))
+            startActivity(Intent(this@BuilderTool, PlaygroundActivity::class.java))
         }
 
         /**
@@ -53,3 +52,6 @@ class BuilderActivity : WebToolActivity() {
         }
     }
 }
+
+/** The old way in: opens the tab. */
+class BuilderActivity : ToolActivity("builder")

@@ -8,7 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import org.json.JSONObject
 
 /** Pixel editor: draws with transparency, opens images from the phone and saves PNGs back to it. */
-class PixelActivity : WebToolActivity() {
+class PixelTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page = "pixel/index.html"
     override fun bridge(): Any = PixelBridge()
 
@@ -62,8 +62,11 @@ class PixelActivity : WebToolActivity() {
         @JavascriptInterface fun sharePng(pngBase64: String, name: String) = runOnUiThread {
             val dir = java.io.File(cacheDir, "share").apply { mkdirs() }
             val f = java.io.File(dir, name.ifBlank { "pixel-art.png" }); f.writeBytes(Base64.decode(pngBase64.substringAfter(','), Base64.DEFAULT))
-            val uri = androidx.core.content.FileProvider.getUriForFile(this@PixelActivity, "$packageName.files", f)
+            val uri = androidx.core.content.FileProvider.getUriForFile(this@PixelTool, "$packageName.files", f)
             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share"))
         }
     }
 }
+
+/** The old way in: opens the tab. */
+class PixelActivity : ToolActivity("pixel")

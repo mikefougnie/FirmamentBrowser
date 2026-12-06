@@ -8,7 +8,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** Design Tools: CSS generators, images & favicons, social/SEO preview, code checks, fonts, icons. */
-class DesignActivity : WebToolActivity() {
+class DesignTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     companion object {
         @Volatile var pendingAudit = ""
         @Volatile var pendingShot: android.graphics.Bitmap? = null
@@ -122,7 +122,7 @@ class DesignActivity : WebToolActivity() {
                 if (i >= list.length()) { finishAll(); return }
                 val d = list.getJSONObject(i)
                 val w = d.getInt("w"); val h = d.getInt("h"); val mobile = d.optBoolean("mobile")
-                val v = android.webkit.WebView(this@DesignActivity)
+                val v = android.webkit.WebView(this@DesignTool)
                 v.settings.javaScriptEnabled = true; v.settings.domStorageEnabled = true
                 v.settings.useWideViewPort = true; v.settings.loadWithOverviewMode = false
                 v.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
@@ -159,3 +159,6 @@ class DesignActivity : WebToolActivity() {
         }
     }
 }
+
+/** The old way in: opens the tab. */
+class DesignActivity : ToolActivity("design")

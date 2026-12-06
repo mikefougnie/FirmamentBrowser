@@ -129,7 +129,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             incoming != null -> newTab(incoming, newSession = !restored)
             !restored -> newTab(home, newSession = true)
         }
-        intent?.getStringExtra("openTool")?.let { openTool(it, intent.getStringExtra("topic")) }
+        intent?.getStringExtra("openTool")?.let { openTool(it, intent.getStringExtra("topic"), intent.getBundleExtra("toolExtras")) }
     }
 
     /** Links other apps hand us: web pages only (no javascript:, file:, content: or app pages). */
@@ -150,11 +150,11 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
             return
         }
-        intent.getStringExtra("openTool")?.let { openTool(it, intent.getStringExtra("topic")); return }
+        intent.getStringExtra("openTool")?.let { openTool(it, intent.getStringExtra("topic"), intent.getBundleExtra("toolExtras")); return }
         intent.dataString?.let(::safeIncoming)?.let { newTab(it, newSession = false) }
     }
 
-    override fun onPause() { isResumedNow = false; frameHandler.removeCallbacks(mailTick); super.onPause(); saveTabs(); History.save() }
+    override fun onPause() { isResumedNow = false; frameHandler.removeCallbacks(mailTick); tab()?.let { tools[it.id] }?.onHidden(); super.onPause(); saveTabs(); History.save() }
     override fun onResume() { super.onResume(); isResumedNow = true; tab()?.let { tools[it.id] }?.onShown(); frameHandler.removeCallbacks(mailTick); frameHandler.post(mailTick); tab()?.let { if (Notifier.unseen.remove(it.id) != null) renderTabs() }; Extensions.top = this; (tab() as? GeckoTab)?.resumed(); (splitOther as? GeckoTab)?.resumed(); Playback.stop(this) }
 
     /** System light/dark changed (or the Theme setting): redraw in the right Breeze palette, keeping tabs. */
@@ -2210,21 +2210,26 @@ class MainActivity : AppCompatActivity(), TabHost {
     private var addressOverTool = false
 
     /** Open tool [id] (firmament://id) as a tab, or switch to the one already open. */
-    fun openTool(id: String, topic: String? = null) {
+    fun openTool(id: String, topic: String? = null, extras: android.os.Bundle? = null) {
         val d = Tools.byId(id) ?: return
-        val open = tabs.indexOfFirst { tools[it.id]?.let { t -> Tools.byId(id)?.page == t.page } == true }
+        val open = if (d.multi) -1 else tabs.indexOfFirst { tools[it.id]?.page == d.page }
         if (open >= 0 && splitOther !== tabs[open]) {
             switchTo(open)
+            val tool = tools[tabs[open].id]
+            if (extras != null || topic != null) tool?.onNewIntent(Intent().apply { extras?.let { putExtras(it) }; if (topic != null) putExtra("topic", topic) })
             if (topic != null) tabs[open].load(Tools.pageUrl("firmament://$id#$topic")!!)
             return
         }
+        pendingToolExtras = extras
         newTab("firmament://${d.id}" + (topic?.let { "#$it" } ?: ""), newSession = false, engine = Engine.BLINK)
+        pendingToolExtras = null
     }
+    private var pendingToolExtras: android.os.Bundle? = null
 
     private fun attachTool(t: BlinkTab, d: Tools.Def, url: String) {
         val tool = d.make(this)
         val frag = url.substringAfter('#', "")
-        if (frag.isNotEmpty()) tool.intent = Intent().putExtra("topic", frag)
+        tool.intent = Intent().apply { pendingToolExtras?.let { putExtras(it) }; if (frag.isNotEmpty()) putExtra("topic", frag) }
         tool.closer = { closeTool(t) }; tool.inTab = true
         tool.attach(t.web)
         tools[t.id] = tool
@@ -2332,6 +2337,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         // A picture of the tab we're leaving, for the tab overview.
         tabs.getOrNull(current)?.takeIf { it !== tabs[i] }?.let { snapThumb(it) }
         if (current != i) (tabs.getOrNull(current) as? GeckoTab)?.setActive(false)
+        if (current != i) tabs.getOrNull(current)?.let { tools[it.id] }?.onHidden()
         current = i
         (tabs[i] as? GeckoTab)?.setActive(true)
         applyStripColor()

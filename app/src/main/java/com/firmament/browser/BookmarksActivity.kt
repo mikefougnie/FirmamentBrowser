@@ -7,13 +7,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Bookmarks manager: folders, search, edit, move, import/export. */
-class BookmarksActivity : WebToolActivity() {
+class BookmarksTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page = "bookmarks/index.html"
     override fun bridge(): Any = BookmarksBridge()
 
-    override fun onCreate(savedInstanceState: Bundle?) {
+    override fun onAttached() {
         Bookmarks.init(this)
-        super.onCreate(savedInstanceState)
     }
 
     private fun openInBrowser(url: String, mode: String) {
@@ -61,3 +60,6 @@ class BookmarksActivity : WebToolActivity() {
         @JavascriptInterface fun currentPage(): String = MainActivity.instance?.tab()?.let { JSONObject().put("title", it.title).put("url", it.url).toString() } ?: "{}"
     }
 }
+
+/** The old way in: opens the tab. */
+class BookmarksActivity : ToolActivity("bookmarks")

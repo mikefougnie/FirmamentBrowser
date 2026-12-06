@@ -48,6 +48,10 @@ abstract class WebTool(val act: AppCompatActivity) : ContextWrapper(act) {
     open fun onAttached() {}
     /** The tool came to the front (its tab was switched to, or the app came back). */
     open fun onShown() {}
+    /** Another tab came to the front, or the app went to the background. */
+    open fun onHidden() {}
+    /** Opened again while already open (new extras: a tab to show, files to send…). */
+    open fun onNewIntent(intent: Intent) { this.intent = intent }
     open fun bridge(): Any = BaseBridge()
 
     fun runOnUiThread(r: () -> Unit) = act.runOnUiThread(r)
@@ -192,10 +196,32 @@ abstract class WebTool(val act: AppCompatActivity) : ContextWrapper(act) {
  * its page is https://appassets.androidplatform.net/assets/projects/index.html.
  */
 object Tools {
-    class Def(val id: String, val title: String, val glyph: String, val page: String, val cls: Class<*>, val make: (AppCompatActivity) -> WebTool)
+    /** [multi]: each opening gets a tab of its own (a document); otherwise the open tab is reused. */
+    class Def(val id: String, val title: String, val glyph: String, val page: String, val cls: Class<*>, val multi: Boolean = false, val make: (AppCompatActivity) -> WebTool)
     val all: List<Def> = listOf(
-        Def("files", "Server files", "", "projects/index.html", ProjectsActivity::class.java) { ProjectsTool(it) },
-        Def("sql", "SQL Editor", "", "sqleditor/index.html", SqlEditorActivity::class.java) { SqlEditorTool(it) },
+        Def("files", "Server files", "\uf07c", "projects/index.html", ProjectsActivity::class.java) { ProjectsTool(it) },
+        Def("sql", "SQL Editor", "\uf1c0", "sqleditor/index.html", SqlEditorActivity::class.java) { SqlEditorTool(it) },
+        Def("sandbox", "Sandbox", "\uf121", "playground/index.html", PlaygroundActivity::class.java) { PlaygroundTool(it) },
+        Def("editor", "Source editor", "\uf044", "editor/index.html", EditorActivity::class.java, multi = true) { EditorTool(it) },
+        Def("mail", "Email", "\uf0e0", "mail/index.html", MailActivity::class.java) { MailTool(it) },
+        Def("bookmarks", "Bookmarks", "\uf02e", "bookmarks/index.html", BookmarksActivity::class.java) { BookmarksTool(it) },
+        Def("history", "History", "\uf1da", "history/index.html", HistoryActivity::class.java) { HistoryTool(it) },
+        Def("passwords", "Passwords", "\uf084", "passwords/index.html", PasswordsActivity::class.java) { PasswordsTool(it) },
+        Def("toolbox", "Toolbox", "\uf7d9", "toolbox/index.html", ToolboxActivity::class.java) { ToolboxTool(it) },
+        Def("help", "Help", "\uf059", "help/index.html", HelpActivity::class.java) { HelpTool(it) },
+        Def("apps", "App installer", "\uf3ab", "apps/index.html", AppsActivity::class.java) { AppsTool(it) },
+        Def("git", "Git", "\uf1d3", "git/index.html", GitActivity::class.java) { GitTool(it) },
+        Def("share", "Send / Receive Files", "\uf1e0", "share/index.html", ShareActivity::class.java) { ShareTool(it) },
+        Def("pixel", "Pixel editor", "\uf1fc", "pixel/index.html", PixelActivity::class.java) { PixelTool(it) },
+        Def("feeds", "Feeds", "\uf09e", "feeds/index.html", FeedsActivity::class.java) { FeedsTool(it) },
+        Def("notes", "Notes", "\uf249", "notes/index.html", NotesActivity::class.java) { NotesTool(it) },
+        Def("reader", "Reader view", "\uf02d", "reader/index.html", ReaderActivity::class.java, multi = true) { ReaderTool(it) },
+        Def("design", "Design Tools", "\uf53f", "design/index.html", DesignActivity::class.java) { DesignTool(it) },
+        Def("extensions", "Extensions", "\uf12e", "extensions/index.html", ExtensionsActivity::class.java) { ExtensionsTool(it) },
+        Def("colors", "Color Studio", "\uf1fb", "colors/index.html", ColorStudioActivity::class.java) { ColorStudioTool(it) },
+        Def("scanner", "Scanner", "\uf02a", "scanner/index.html", ScannerActivity::class.java) { ScannerTool(it) },
+        Def("builder", "Site Builder", "\uf553", "builder/index.html", BuilderActivity::class.java) { BuilderTool(it) },
+        Def("nettools", "Network Tools", "\uf6ff", "nettools/index.html", NetToolsActivity::class.java) { NetToolsTool(it) },
     )
     /** The tool an old activity class stands for. */
     fun byActivity(c: Class<*>) = all.firstOrNull { it.cls == c }
@@ -233,24 +259,26 @@ object Tools {
 open class ToolActivity(private val toolId: String) : AppCompatActivity() {
     companion object {
         /** Open (or switch to) tool [id] as a browser tab. */
-        fun open(from: android.content.Context, id: String, topic: String? = null) {
+        fun open(from: android.content.Context, id: String, topic: String? = null, extras: android.os.Bundle? = null) {
             val m = MainActivity.instance
             if (m != null && !m.isFinishing && !m.isDestroyed) {
-                m.runOnUiThread { m.openTool(id, topic) }
+                m.runOnUiThread { m.openTool(id, topic, extras) }
                 if (from !== m) from.startActivity(Intent(from, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
                     (if (from is android.app.Activity) 0 else Intent.FLAG_ACTIVITY_NEW_TASK)))
-            } else from.startActivity(Intent(from, MainActivity::class.java).putExtra("openTool", id).putExtra("topic", topic)
+            } else from.startActivity(Intent(from, MainActivity::class.java).putExtra("openTool", id).putExtra("topic", topic).putExtra("toolExtras", extras)
                 .addFlags(if (from is android.app.Activity) 0 else Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
     private var tool: WebTool? = null
+    /** Run in a window of its own (to hand a result back, or for files another app shared). */
+    open fun windowed(i: Intent): Boolean = i.getStringExtra("topic")?.startsWith("pick=") == true
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         Breeze.applyNightMode(this)
         super.onCreate(savedInstanceState)
         val topic = intent.getStringExtra("topic")
         val def = Tools.byId(toolId)
-        if (def == null || topic?.startsWith("pick=") != true) { open(this, toolId, topic); finish(); return }
+        if (def == null || !windowed(intent)) { open(this, toolId, topic, intent.extras); finish(); return }
         // Picking for another tool: a window of its own.
         TextStore.init(this)
         val t = def.make(this).also { tool = it }
@@ -275,5 +303,7 @@ open class ToolActivity(private val toolId: String) : AppCompatActivity() {
         })
     }
     override fun onResume() { super.onResume(); tool?.onShown() }
+    override fun onPause() { tool?.onHidden(); super.onPause() }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); tool?.onNewIntent(intent) }
     override fun onDestroy() { tool?.let { t -> t.destroy(); if (t.hasWeb) runCatching { t.web.destroy() } }; super.onDestroy() }
 }

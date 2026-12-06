@@ -20,228 +20,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.File
 
-/**
- * Base for the app's own HTML tools (code editor, playground). Pages load from
- * https://appassets.androidplatform.net/assets/… and talk to Kotlin through "Fm".
- * Big text never touches the clipboard: it moves through TextStore and files.
- */
-@SuppressLint("SetJavaScriptEnabled")
-abstract class WebToolActivity : AppCompatActivity() {
-    protected lateinit var web: WebView
-    protected val hasWeb get() = ::web.isInitialized
-    protected abstract val page: String
-
-    private var pendingSaveText: String? = null
-    private var openCallback: String? = null
-
-    private val createDoc = registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
-        val t = pendingSaveText; pendingSaveText = null
-        if (uri != null && t != null) {
-            contentResolver.openOutputStream(uri, "wt")?.use { it.write(t.toByteArray()) }
-            toast("Saved")
-        }
-    }
-    private val openDoc = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val cb = openCallback; openCallback = null
-        if (uri != null && cb != null) {
-            val text = contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
-            val name = uri.lastPathSegment?.substringAfterLast('/') ?: "file"
-            incoming = text
-            web.evaluateJavascript("$cb(${JSONObject.quote(name)})", null)
-        }
-    }
-    private var pendingCam: android.webkit.PermissionRequest? = null
-    private val camPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        val r = pendingCam; pendingCam = null
-        if (r != null) { if (ok) r.grant(arrayOf(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else r.deny() }
-        if (!ok) toast("Camera permission is needed for this")
-    }
-    // Generic pickers for subclasses (results come back on the UI thread).
-    private var manyCb: ((List<Uri>) -> Unit)? = null
-    private var treeCb: ((Uri?) -> Unit)? = null
-    private val manyLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { manyCb?.invoke(it); manyCb = null }
-    private var saveCb: ((Uri?) -> Unit)? = null
-    private val saveLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { val f = saveCb; saveCb = null; f?.invoke(it) }
-    /** Ask where to save [name]; [cb] gets the chosen file (null = cancelled). */
-    protected fun saveAs(name: String, cb: (Uri?) -> Unit) { saveCb = cb; saveLauncher.launch(name) }
-    private val treeLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeCb?.invoke(it); treeCb = null }
-    protected fun pickMany(mimes: Array<String> = arrayOf("*/*"), cb: (List<Uri>) -> Unit) { manyCb = cb; manyLauncher.launch(mimes) }
-    protected fun pickTree(cb: (Uri?) -> Unit) { treeCb = cb; treeLauncher.launch(null) }
-    protected fun nameOf(u: Uri): String =
-        contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) c.getString(0) else null } ?: (u.lastPathSegment?.substringAfterLast('/') ?: "file")
-
-    /** Copy a picked folder (Storage Access Framework tree) into [dest], recursively. Returns files copied. */
-    protected fun copyTree(tree: Uri, dest: File): Int {
-        var n = 0
-        fun walk(d: androidx.documentfile.provider.DocumentFile, to: File) {
-            to.mkdirs()
-            for (c in d.listFiles()) {
-                val name = c.name ?: continue
-                if (c.isDirectory) walk(c, File(to, name))
-                else { contentResolver.openInputStream(c.uri)?.use { i -> File(to, name).outputStream().use { i.copyTo(it) } }; n++ }
-            }
-        }
-        walk(androidx.documentfile.provider.DocumentFile.fromTreeUri(this, tree) ?: return 0, dest)
-        return n
-    }
-
-    /** Text handed to JS by pull (Fm.incoming()) so it never goes through a JS string literal. */
-    @Volatile private var incoming: String = ""
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        Breeze.applyNightMode(this)
-        super.onCreate(savedInstanceState)
-        TextStore.init(this)
-        val loader = WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
-        web = WebView(this)
-        web.settings.javaScriptEnabled = true
-        web.settings.domStorageEnabled = true
-        // Previews (the Sandbox's frame of http://127.0.0.1) are third-party to these https pages. WebView
-        // blocks third-party cookies *and storage* by default, so a site reading localStorage at load would
-        // throw and stop its scripts. Allow them, as Chrome does, so local sites behave as they do online.
-        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
-        // Tools are https://appassets…; let them frame http://127.0.0.1 (local server previews).
-        web.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-        web.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? =
-                loader.shouldInterceptRequest(r.url)
-            // A tool never turns into another site: links that would leave Firmament's own pages
-            // open in a browser tab instead (the tool's bridge stays with the tool).
-            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
-                if (!r.isForMainFrame || r.url.host == "appassets.androidplatform.net") return false
-                val u = r.url.toString()
-                if (u.startsWith("http://") || u.startsWith("https://"))
-                    MainActivity.instance?.let { m -> m.runOnUiThread { m.newTab(u, false) } }
-                return true
-            }
-        }
-        web.settings.mediaPlaybackRequiresUserGesture = false
-        // prompt()/confirm() dialogs, and the camera for our own pages only (Color Studio, scanner)
-        web.webChromeClient = object : android.webkit.WebChromeClient() {
-            override fun onPermissionRequest(request: android.webkit.PermissionRequest) = runOnUiThread {
-                val video = android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE
-                if (request.origin.host != "appassets.androidplatform.net" || video !in request.resources) { request.deny(); return@runOnUiThread }
-                if (checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) request.grant(arrayOf(video))
-                else { pendingCam = request; camPerm.launch(android.Manifest.permission.CAMERA) }
-            }
-        }
-        // The bridge is for Firmament's own pages only. A Java bridge is visible to every frame,
-        // so under a random name a script hands it to our pages as "Fm" and removes it from any
-        // other frame (a local site in the Sandbox's preview, a page in a device preview, ads…).
-        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            val name = "Fm_" + java.util.UUID.randomUUID().toString().replace("-", "")
-            web.addJavascriptInterface(bridge(), name)
-            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(web,
-                "(function(){var n='$name',o=window[n];try{delete window[n]}catch(e){}" +
-                "if(window[n])try{Object.defineProperty(window,n,{value:undefined})}catch(e){}" +
-                "if(o&&location.origin==='https://appassets.androidplatform.net')window.Fm=o;})();", setOf("*"))
-        } else web.addJavascriptInterface(bridge(), "Fm")
-        // Firmament's own text boxes get spell check too (code editors are left alone).
-        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT))
-            runCatching { androidx.webkit.WebViewCompat.addDocumentStartJavaScript(web, assets.open("shared/spellcheck.js").bufferedReader().readText(), setOf("*")) }
-        // A WebView ignores its own padding, so inset a container around it instead.
-        val root = android.widget.FrameLayout(this).apply { setBackgroundColor(Breeze.pal(this@WebToolActivity).window) }
-        web.setBackgroundColor(Breeze.pal(this).window)
-        Breeze.systemBars(this)
-        root.addView(web, android.widget.FrameLayout.LayoutParams(-1, -1))
-        // Developer keyboard (Toolbox): Esc, Tab, Ctrl, Alt, F-keys… along the bottom.
-        devKeys = DevKeys(this) { currentFocus ?: web }
-        root.addView(devKeys.view, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM))
-        applyDevKeys()
-        setContentView(root)
-        applySystemInsets(root)
-        web.loadUrl("https://appassets.androidplatform.net/assets/$page" + (intent.getStringExtra("topic")?.let { "#$it" } ?: ""))
-        onBackPressedDispatcher.addCallback(this) {
-            web.evaluateJavascript("window.onAppBack ? onAppBack() : 'close'") { r -> if (r == "\"close\"") finish() }
-        }
-    }
-
-    protected fun toast(s: String) = notice(s)
-
-    /** Run [work] off the UI thread, then call window.fmDone(cbId, {ok, value|error}) in the page. */
-    protected fun async(cb: String, work: () -> Any?) = kotlin.concurrent.thread {
-        val res = try { JSONObject().put("ok", true).put("value", work() ?: JSONObject.NULL) }
-                  catch (e: Throwable) { JSONObject().put("ok", false).put("error", e.message ?: e.toString()) }
-        runOnUiThread { web.evaluateJavascript("fmDone(${JSONObject.quote(cb)}, $res)", null) }
-    }
-    protected fun cancelled(cb: String) = web.evaluateJavascript("fmDone(${JSONObject.quote(cb)}, {ok:false,error:'Cancelled'})", null)
-
-    /** Shared bridge; subclasses add their own methods by overriding bridge(). */
-    protected open fun bridge(): Any = BaseBridge()
-    override fun onResume() { super.onResume(); Extensions.top = this; if (::devKeys.isInitialized) applyDevKeys() }
-    private lateinit var devKeys: DevKeys
-    private fun applyDevKeys() {
-        val on = DevKeys.enabled(this)
-        devKeys.view.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
-        devKeys.view.post {
-            (web.layoutParams as android.view.ViewGroup.MarginLayoutParams).bottomMargin = if (on) devKeys.view.height else 0
-            web.requestLayout()
-        }
-    }
-
-    open inner class BaseBridge {
-        @JavascriptInterface fun scratchGet(): String = TextStore.scratchpad
-        @JavascriptInterface fun scratchSet(text: String) { TextStore.scratchpad = text; toast("Copied to scratchpad (${text.length / 1024} KB)") }
-        @JavascriptInterface fun incoming(): String = incoming.also { incoming = "" }
-        @JavascriptInterface fun toastMsg(s: String) = toast(s)
-        /** Pages call toastMsg(text, true) for a longer message; Android's JS bridge needs this overload. */
-        @JavascriptInterface fun toastMsg(s: String, long: Boolean) = runOnUiThread { notice(s, long) }
-        @JavascriptInterface fun close() = runOnUiThread { finish() }
-        /** "dark" or "light", for the page's Breeze colours. */
-        @JavascriptInterface fun theme(): String = if (Breeze.isDark(this@WebToolActivity)) "dark" else "light"
-        /** Open the Help guide at a topic (an anchor id in help/index.html). */
-        @JavascriptInterface fun help(topic: String) = runOnUiThread {
-            startActivity(Intent(this@WebToolActivity, HelpActivity::class.java).putExtra("topic", topic))
-        }
-
-        /** Copy to the system clipboard; [sensitive] hides the preview (Android 13+) for passwords. */
-        @JavascriptInterface fun copyText(text: String, sensitive: Boolean) = runOnUiThread {
-            val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            val clip = android.content.ClipData.newPlainText(if (sensitive) "password" else "text", text)
-            if (sensitive) clip.description.extras = android.os.PersistableBundle().apply {
-                putBoolean(if (android.os.Build.VERSION.SDK_INT >= 33) android.content.ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE", true) }
-            cm.setPrimaryClip(clip)
-            if (android.os.Build.VERSION.SDK_INT < 33) toast("Copied")
-        }
-        /** Save a login (site address, user, password) to Firmament's password store. */
-        @JavascriptInterface fun savePassword(site: String, user: String, pass: String): String = runCatching {
-            Passwords.init(this@WebToolActivity)
-            val origin = Passwords.originOf(if ("://" in site) site else "https://${site.trim()}")
-            require(origin.isNotEmpty()) { "Enter the site's address" }
-            Passwords.save(origin, user, pass)
-        }.getOrElse { "error: " + it.message }
-        /** Encrypted storage for small secrets (password maker presets). */
-        @JavascriptInterface fun secureGet(name: String): String = runCatching { Passwords.getBlob(this@WebToolActivity, name) }.getOrDefault("")
-        @JavascriptInterface fun securePut(name: String, text: String): Boolean = runCatching { Passwords.putBlob(this@WebToolActivity, name, text) }.isSuccess
-        @JavascriptInterface fun openColors() = runOnUiThread { startActivity(Intent(this@WebToolActivity, ColorStudioActivity::class.java)) }
-        /** The page open in the browser (to suggest a site for saving). */
-        @JavascriptInterface fun browserUrl(): String = MainActivity.instance?.tab()?.url ?: ""
-
-        /** Save text to a file the user picks (any size). */
-        @JavascriptInterface fun saveFile(name: String, text: String) = runOnUiThread {
-            pendingSaveText = text; createDoc.launch(name)
-        }
-        /** Pick a file; when loaded, calls window[callback](fileName) and the text is in Fm.incoming(). */
-        @JavascriptInterface fun openFile(callback: String) = runOnUiThread {
-            openCallback = callback; openDoc.launch(arrayOf("*/*"))
-        }
-        /** Share as a file attachment, which has no clipboard size limit. */
-        @JavascriptInterface fun shareFile(name: String, text: String) = runOnUiThread {
-            val dir = File(cacheDir, "share").apply { mkdirs() }
-            val f = File(dir, name.ifBlank { "source.txt" }); f.writeText(text)
-            val uri: Uri = FileProvider.getUriForFile(this@WebToolActivity, "$packageName.files", f)
-            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share $name"))
-        }
-    }
-}
-
-/** Full-screen CodeMirror editor for a page source, a blank page, or any file. */
-class EditorActivity : WebToolActivity() {
+class EditorTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page = "editor/index.html"
-    private val docId get() = intent.getStringExtra(EXTRA_DOC)
+    private val docId get() = intent.getStringExtra(EditorActivity.EXTRA_DOC)
     private val doc get() = TextStore.get(docId)
 
     override fun bridge(): Any = EditorBridge()
@@ -275,11 +56,10 @@ class EditorActivity : WebToolActivity() {
         }
     }
 
-    companion object { const val EXTRA_DOC = "doc" }
 }
 
 /** CodePen-style HTML/CSS/JS playground. */
-class PlaygroundActivity : WebToolActivity() {
+class PlaygroundTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page = "playground/index.html"
     private val pensDir by lazy { File(filesDir, "pens").apply { mkdirs() } }
     /** Sites' file browser in "pick" mode: the file tapped there comes back here to edit. */
@@ -311,16 +91,16 @@ class PlaygroundActivity : WebToolActivity() {
         /** Open the combined page in a real browser tab (fake screen, inspector, everything). */
         /** PHP mode: write the pen, start the server, return the URL to load in the preview. */
         @JavascriptInterface fun runPen(php: String, head: String, tail: String, cb: String) = async(cb) {
-            DevServer.init(this@PlaygroundActivity)
+            DevServer.init(this@PlaygroundTool)
             val url = DevServer.writePen(php, head, tail)
-            runOnUiThread { DevServerService.ensure(this@PlaygroundActivity) }
+            runOnUiThread { DevServerService.ensure(this@PlaygroundTool) }
             url
         }
         /** Run SQL against the "playground" database; MariaDB XML out. */
         @JavascriptInterface fun runSql(sql: String, cb: String) = async(cb) {
-            DevServer.init(this@PlaygroundActivity)
+            DevServer.init(this@PlaygroundTool)
             DevServer.query("CREATE DATABASE IF NOT EXISTS playground CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
-            runOnUiThread { DevServerService.ensure(this@PlaygroundActivity) }
+            runOnUiThread { DevServerService.ensure(this@PlaygroundTool) }
             DevServer.query(sql, "playground", 4_000_000, xml = true)
         }
         /**
@@ -355,21 +135,21 @@ class PlaygroundActivity : WebToolActivity() {
         }
         // ---- Projects mode: run a real multi-file project inside the playground ----
         @JavascriptInterface fun projects(): String {
-            DevServer.init(this@PlaygroundActivity)
+            DevServer.init(this@PlaygroundTool)
             val a = org.json.JSONArray()
             DevServer.projects().forEach { n -> a.put(JSONObject().put("name", n).put("template", DevServer.settings(n).optString("template"))) }
             return JSONObject().put("projects", a).put("templates", JSONObject(DevServer.TEMPLATES as Map<*, *>)).toString()
         }
         @JavascriptInterface fun createProject(template: String, cb: String) = async(cb) {
-            DevServer.init(this@PlaygroundActivity)
+            DevServer.init(this@PlaygroundTool)
             val n = DevServer.freeName(DevServer.defaultSiteName(template))
             DevServer.createFromTemplate(n, template); n
         }
         /** Serve [name] on the local server; value = its URL. */
         @JavascriptInterface fun serveProject(name: String, cb: String) = async(cb) {
-            DevServer.init(this@PlaygroundActivity)
+            DevServer.init(this@PlaygroundTool)
             DevServer.start(name)
-            runOnUiThread { DevServerService.ensure(this@PlaygroundActivity) }
+            runOnUiThread { DevServerService.ensure(this@PlaygroundTool) }
             val db = runCatching { DevServer.checkSiteDb(name) }.getOrElse { false to "Database check failed: ${it.message}" }
             JSONObject().put("url", "http://127.0.0.1:${DevServer.WEB_PORT}/").put("dbOk", db.first).put("db", db.second)
                 .put("docroot", DevServer.docRoot(name).relativeTo(DevServer.projectDir(name)).invariantSeparatorsPath.let { if (it == ".") "" else it })
@@ -390,7 +170,7 @@ class PlaygroundActivity : WebToolActivity() {
         // ---- /www file manager: every folder in /www is a site ----
         /** Folders and files in /www/<site>/<rel> (site "" = the /www folder itself, listing sites). */
         @JavascriptInterface fun wwwList(site: String, rel: String): String {
-            DevServer.init(this@PlaygroundActivity)
+            DevServer.init(this@PlaygroundTool)
             val dir = if (site.isEmpty()) DevServer.projectsDir else DevServer.projectFile(site, rel)
             val a = org.json.JSONArray()
             dir.listFiles()?.filter { it.name != ".firmament.json" }
@@ -401,14 +181,14 @@ class PlaygroundActivity : WebToolActivity() {
         }
         /** New empty site folder /www/<name>/ with a starter index.php. Value = the folder name. */
         @JavascriptInterface fun newSite(name: String, cb: String) = async(cb) {
-            DevServer.init(this@PlaygroundActivity)
+            DevServer.init(this@PlaygroundTool)
             val n = safeName(name.trim()).trim('.', ' ')
             require(n.isNotBlank()) { "Enter a name, e.g. example.com" }
             require(!DevServer.projectDir(n).exists()) { "/www/$n already exists" }
             DevServer.createProject(n).name
         }
         @JavascriptInterface fun newSample(template: String, cb: String) = async(cb) {
-            DevServer.init(this@PlaygroundActivity)
+            DevServer.init(this@PlaygroundTool)
             val n = DevServer.freeName(DevServer.defaultSiteName(template))
             DevServer.createFromTemplate(n, template); n
         }
@@ -445,7 +225,7 @@ class PlaygroundActivity : WebToolActivity() {
         /** Pick a folder on the phone and copy it into /www/<site>/<rel> (site "" = a new site). */
         @JavascriptInterface fun uploadFolderHere(site: String, rel: String, cb: String) = runOnUiThread {
             pickTree { t -> if (t == null) cancelled(cb) else async(cb) {
-                val label = androidx.documentfile.provider.DocumentFile.fromTreeUri(this@PlaygroundActivity, t)?.name ?: "folder"
+                val label = androidx.documentfile.provider.DocumentFile.fromTreeUri(this@PlaygroundTool, t)?.name ?: "folder"
                 val dest = if (site.isEmpty()) DevServer.projectDir(DevServer.freeName(label))
                     else java.io.File(DevServer.projectFile(site, rel), safeName(label))
                 "Added ${copyTree(t, dest)} file(s) in ${dest.name}/"
@@ -454,7 +234,7 @@ class PlaygroundActivity : WebToolActivity() {
         /** The site's own address, if its folder name works as a host name. */
         @JavascriptInterface fun siteHostUrl(site: String): String = DevServer.siteHostUrl(site) ?: ""
 
-        @JavascriptInterface fun openProjects() = runOnUiThread { startActivity(Intent(this@PlaygroundActivity, ProjectsActivity::class.java)) }
+        @JavascriptInterface fun openProjects() = runOnUiThread { startActivity(Intent(this@PlaygroundTool, ProjectsActivity::class.java)) }
         /** The Sandbox's Tools menu: open one of the app's tools over it. */
         @JavascriptInterface fun openTool(name: String) = runOnUiThread {
             val c: Class<*> = when (name) {
@@ -464,12 +244,12 @@ class PlaygroundActivity : WebToolActivity() {
                 "sql" -> SqlEditorActivity::class.java; "passwords" -> PasswordsActivity::class.java; "design" -> DesignActivity::class.java; "apps" -> AppsActivity::class.java
                 else -> return@runOnUiThread
             }
-            startActivity(Intent(this@PlaygroundActivity, c))
+            startActivity(Intent(this@PlaygroundTool, c))
         }
         /** Open the Sites file browser at /www/<site>/<dir>; a file tapped there opens in the Sandbox. */
         @JavascriptInterface fun browseSite(site: String, dir: String) = runOnUiThread {
             val path = "/www" + (if (site.isNotEmpty()) "/$site" + (if (dir.isNotEmpty()) "/$dir" else "") else "")
-            browseSite.launch(Intent(this@PlaygroundActivity, ProjectsActivity::class.java).putExtra("topic", "pick=" + android.net.Uri.encode(path, "/")))
+            browseSite.launch(Intent(this@PlaygroundTool, ProjectsActivity::class.java).putExtra("topic", "pick=" + android.net.Uri.encode(path, "/")))
         }
         /** The file a site's front page comes from (home.php, index.php…), relative to the site. */
         @JavascriptInterface fun frontPage(site: String): String = runCatching { DevServer.frontPage(site) }.getOrDefault("")
@@ -494,7 +274,7 @@ class PlaygroundActivity : WebToolActivity() {
             return JSONObject().put("mode", "php").put("html", php).put("css", t("style.css")).put("js", t("script.js")).put("sql", sql).toString()
         }
 
-        @JavascriptInterface fun phpAvailable(): Boolean { DevServer.init(this@PlaygroundActivity); return DevServer.available }
+        @JavascriptInterface fun phpAvailable(): Boolean { DevServer.init(this@PlaygroundTool); return DevServer.available }
         /**
          * A CodePen pen's code: {title, author, html, css, js, url}. Uses CodePen's raw views
          * (<pen>.html / .css / .js) and its oEmbed info for the title.
@@ -535,12 +315,12 @@ class PlaygroundActivity : WebToolActivity() {
 }
 
 /** Searchable guide to every feature. */
-class HelpActivity : WebToolActivity() {
+class HelpTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page = "help/index.html"
 }
 
 /** Everyday developer utilities, plus an HTTP client that isn't limited by CORS. */
-class ToolboxActivity : WebToolActivity() {
+class ToolboxTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page = "toolbox/index.html"
     private val http by lazy { okhttp3.OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build() }
 
@@ -570,3 +350,11 @@ class ToolboxActivity : WebToolActivity() {
         }
     }
 }
+
+/** The old way in: opens the tab. */
+class PlaygroundActivity : ToolActivity("sandbox")
+class EditorActivity : ToolActivity("editor") {
+    companion object { const val EXTRA_DOC = "doc" }
+}
+class HelpActivity : ToolActivity("help")
+class ToolboxActivity : ToolActivity("toolbox")

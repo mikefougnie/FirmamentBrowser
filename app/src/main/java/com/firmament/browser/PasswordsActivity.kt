@@ -13,7 +13,7 @@ import org.json.JSONObject
  * exporting a password needs the phone's screen lock (PIN, pattern, fingerprint…),
  * which then stays unlocked for two minutes.
  */
-class PasswordsActivity : WebToolActivity() {
+class PasswordsTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page = "passwords/index.html"
     override fun bridge(): Any = PwBridge()
 
@@ -30,9 +30,8 @@ class PasswordsActivity : WebToolActivity() {
         if (uri != null && t != null) runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(t.toByteArray()) }; toast("Exported") }
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
+    override fun onAttached() {
         runCatching { Passwords.init(this) }.onFailure { toast("Couldn't open the password store: ${it.message}") }
-        super.onCreate(savedInstanceState)
     }
 
     private fun emitJs(js: String) = runOnUiThread { if (hasWeb) web.evaluateJavascript(js, null) }
@@ -77,7 +76,7 @@ class PasswordsActivity : WebToolActivity() {
         @JavascriptInterface fun generate(len: Int): String = Passwords.generate(len.coerceIn(8, 64))
         @JavascriptInterface fun open(origin: String) = runOnUiThread {
             MainActivity.instance?.let { m -> m.runOnUiThread { m.newTab(origin, newSession = false) } }
-            startActivity(Intent(this@PasswordsActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)); finish()
+            startActivity(Intent(this@PasswordsTool, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)); finish()
         }
         @JavascriptInterface fun exportCsv() = withUnlock("Export saved passwords") {
             exportText = Passwords.exportCsv()
@@ -86,7 +85,10 @@ class PasswordsActivity : WebToolActivity() {
         /** After Fm.openFile("csvPicked"): import the CSV. */
         @JavascriptInterface fun importPicked(): Int = runCatching { Passwords.importCsv(incoming()) }.getOrDefault(-1)
         @JavascriptInterface fun maker() = runOnUiThread {
-            startActivity(Intent(this@PasswordsActivity, ToolboxActivity::class.java).putExtra("topic", "adder"))
+            startActivity(Intent(this@PasswordsTool, ToolboxActivity::class.java).putExtra("topic", "adder"))
         }
     }
 }
+
+/** The old way in: opens the tab. */
+class PasswordsActivity : ToolActivity("passwords")

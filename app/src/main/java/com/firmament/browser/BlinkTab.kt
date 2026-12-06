@@ -201,7 +201,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
                 val kinds = req.resources.mapNotNull {
                     when (it) { android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE -> SitePerms.CAMERA
                                 android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE -> SitePerms.MIC; else -> null } }
-                val host = req.origin.host
+                val host = req.origin.host?.let { if (it == "appassets.androidplatform.net" && navGuard != null) "Firmament" else it }
                 if (kinds.isEmpty() || host == null) { req.deny(); return }
                 SitePerms.decide(activity, host, kinds) { ok ->
                     runCatching { if (ok) req.grant(req.resources.filter { it == android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE || it == android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE }.toTypedArray()) else req.deny() }

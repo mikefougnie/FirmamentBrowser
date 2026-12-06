@@ -39,7 +39,7 @@ import kotlin.concurrent.thread
  * quietly falls back (e.g. ICMP ping → TCP connect timing; device capture → Firmament's
  * own tab traffic).
  */
-class NetToolsActivity : WebToolActivity() {
+class NetToolsTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page = "nettools/index.html"
     override fun bridge(): Any = NetBridge()
 
@@ -68,10 +68,10 @@ class NetToolsActivity : WebToolActivity() {
         intent.getStringExtra("tab")?.let { t -> if (hasWeb) web.evaluateJavascript("window.showTab && showTab(${JSONObject.quote(t)})", null) }
     }
 
-    override fun onDestroy() {
+    override fun destroy() {
         jobs.values.forEach { runCatching { it() } }
         NetLog.observing = false
-        super.onDestroy()
+        super.destroy()
     }
 
     /** Send an event to the page: fmEvent(id, data). */
@@ -290,7 +290,7 @@ class NetToolsActivity : WebToolActivity() {
                             override fun responseHeadersStart(call: Call) = mark("firstByte")
                             override fun responseBodyEnd(call: Call, byteCount: Long) { mark("done"); t.put("bytes", byteCount) }
                         }).build()
-                    val req = Request.Builder().url(url).header("User-Agent", "Firmament/${appVersion(this@NetToolsActivity)} (Network Tools)")
+                    val req = Request.Builder().url(url).header("User-Agent", "Firmament/${appVersion(this@NetToolsTool)} (Network Tools)")
                         .method(if (method == "HEAD") "HEAD" else "GET", null).build()
                     jobs[id] = { client.dispatcher.cancelAll() }
                     client.newCall(req).execute().use { r ->
@@ -444,13 +444,13 @@ class NetToolsActivity : WebToolActivity() {
         // ---------------------------------------------------------- traffic
         /** Start device-wide capture (VPN); the page falls back to tab traffic if this fails. */
         @JavascriptInterface fun captureStart(id: String) = runOnUiThread {
-            val consent = runCatching { VpnService.prepare(this@NetToolsActivity) }.getOrElse {
+            val consent = runCatching { VpnService.prepare(this@NetToolsTool) }.getOrElse {
                 emit(id, JSONObject().put("ok", false).put("why", it.message ?: "VPN not available")); return@runOnUiThread
             }
             if (consent == null) startVpnThen(id)
             else { vpnCb = id; runCatching { vpnConsent.launch(consent) }.onFailure { emit(id, JSONObject().put("ok", false).put("why", "VPN not available")) } }
         }
-        @JavascriptInterface fun captureStop() = CaptureVpnService.stop(this@NetToolsActivity)
+        @JavascriptInterface fun captureStop() = CaptureVpnService.stop(this@NetToolsTool)
         @JavascriptInterface fun captureState(): String {
             val r = CaptureVpnService.recorder
             return JSONObject().put("running", CaptureVpnService.running).put("since", CaptureVpnService.startedAt)
@@ -469,7 +469,7 @@ class NetToolsActivity : WebToolActivity() {
         @JavascriptInterface fun sharePcap() = runOnUiThread {
             val f = CaptureVpnService.pcapFile ?: return@runOnUiThread toast("Nothing captured yet")
             CaptureVpnService.recorder?.flush()
-            val uri = FileProvider.getUriForFile(this@NetToolsActivity, "$packageName.files", f)
+            val uri = FileProvider.getUriForFile(this@NetToolsTool, "$packageName.files", f)
             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/vnd.tcpdump.pcap")
                 .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share capture"))
         }
@@ -522,3 +522,6 @@ class NetToolsActivity : WebToolActivity() {
             8080 to "HTTP alt", 8443 to "HTTPS alt", 8888 to "HTTP alt", 9000 to "PHP-FPM", 27017 to "MongoDB")
     }
 }
+
+/** The old way in: opens the tab. */
+class NetToolsActivity : ToolActivity("nettools")

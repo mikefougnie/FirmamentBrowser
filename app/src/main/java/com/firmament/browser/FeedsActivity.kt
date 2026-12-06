@@ -7,7 +7,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** Feeds: an RSS / Atom reader. Subscriptions and recent items are kept in the app's files. */
-class FeedsActivity : WebToolActivity() {
+class FeedsTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page = "feeds/index.html"
     override fun bridge(): Any = FeedsBridge()
 
@@ -47,3 +47,6 @@ class FeedsActivity : WebToolActivity() {
         }
     }
 }
+
+/** The old way in: opens the tab. */
+class FeedsActivity : ToolActivity("feeds")

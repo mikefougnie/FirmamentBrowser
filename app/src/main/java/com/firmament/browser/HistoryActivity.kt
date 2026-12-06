@@ -7,11 +7,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Full browsing history: search, grouped by day, delete, clear. */
-class HistoryActivity : WebToolActivity() {
+class HistoryTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page = "history/index.html"
     override fun bridge(): Any = HistBridge()
 
-    override fun onCreate(savedInstanceState: Bundle?) { History.init(this); super.onCreate(savedInstanceState) }
+    override fun onAttached() { History.init(this); }
 
     inner class HistBridge : BaseBridge() {
         @JavascriptInterface fun list(q: String): String = JSONArray(History.search(q).map { v ->
@@ -27,8 +27,11 @@ class HistoryActivity : WebToolActivity() {
             if (m != null) m.runOnUiThread {
                 when (mode) { "new" -> m.newTab(url, newSession = false); "session" -> m.newTab(url, newSession = true); else -> m.tab()?.load(url) ?: m.newTab(url, newSession = false) }
             }
-            startActivity(Intent(this@HistoryActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)); finish()
+            startActivity(Intent(this@HistoryTool, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)); finish()
         }
-        @JavascriptInterface fun bookmark(url: String, title: String) { Bookmarks.init(this@HistoryActivity); Bookmarks.add(Bookmarks.lastFolder, title, url); toast("Bookmarked") }
+        @JavascriptInterface fun bookmark(url: String, title: String) { Bookmarks.init(this@HistoryTool); Bookmarks.add(Bookmarks.lastFolder, title, url); toast("Bookmarked") }
     }
 }
+
+/** The old way in: opens the tab. */
+class HistoryActivity : ToolActivity("history")

@@ -6,7 +6,7 @@ import org.json.JSONObject
 import java.io.File
 
 /** Notes: plain-text notes, optionally tied to the page you were on. Saved in the app's files. */
-class NotesActivity : WebToolActivity() {
+class NotesTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page = "notes/index.html"
     override fun bridge(): Any = NotesBridge()
 
@@ -42,3 +42,6 @@ class NotesActivity : WebToolActivity() {
         }
     }
 }
+
+/** The old way in: opens the tab. */
+class NotesActivity : ToolActivity("notes")
