@@ -273,6 +273,7 @@ object Tools {
         "server-logs" to ("files" to "logs"), "logs" to ("files" to "logs"), "deploy" to ("files" to "deploy"),
         "mail-server" to ("mail" to "server"), "local-mail" to ("mail" to "local"),
     )
+    fun byId(id: String) = all.firstOrNull { it.id == id }
     /** The address shown for a tool. */
     fun name(d: Def) = NAMES[d.id]?.first() ?: d.id
     private fun norm(n: String) = n.trim().lowercase().replace(Regex("[\\s_+./]+"), "-").trim('-')
