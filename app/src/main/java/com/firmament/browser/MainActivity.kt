@@ -104,6 +104,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         Passwords.offerToSave = getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("offerPasswords", true)
         setupAero()
         setContentView(buildUi())
+        window.decorView.post { if (urlBar.hasFocus()) urlBar.clearFocus() }
         window.decorView.post { CrashLog.offer(this) }
         if (savedInstanceState == null) window.decorView.postDelayed({ Support.maybeAsk(this) }, 3500)
         Breeze.systemBars(this); shownStripColor = 0; applyStripColor()
@@ -194,7 +195,12 @@ class MainActivity : AppCompatActivity(), TabHost {
         outerView = outer
         // The root is see-through: the outer background paints everything opaque except the glass
         // (the open tab and the navigation bar), which paint themselves translucent.
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            // Hold focus here so the address bar isn't focused on its own at start-up: while it has
+            // focus it isn't updated, so a tool or page opened from the menu showed no address.
+            isFocusableInTouchMode = true; descendantFocusability = android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS
+        }
         outer.addView(root, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         // Tab strip: real, always-visible tabs
@@ -2220,6 +2226,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         d.partsGroup?.let { g -> d = Tools.byId("toolbox")!!; topic = g }
         val open = if (d.multi) -1 else tabs.indexOfFirst { tools[it.id]?.defId == d.id }
         if (open >= 0 && splitOther !== tabs[open]) {
+            if (urlBar.hasFocus()) { urlBar.clearFocus(); hideKeyboard(urlBar) }
             switchTo(open)
             val tool = tools[tabs[open].id]
             if (extras != null || topic != null) tool?.onNewIntent(Intent().apply { extras?.let { putExtras(it) }; if (topic != null) putExtra("topic", topic) })
@@ -2227,8 +2234,11 @@ class MainActivity : AppCompatActivity(), TabHost {
             return
         }
         pendingToolExtras = extras
-        newTab("firmament://${d.id}" + (topic?.let { "#$it" } ?: ""), newSession = false, engine = Engine.BLINK)
+        val addr = "firmament://${d.id}" + (topic?.let { "#$it" } ?: "")
+        if (urlBar.hasFocus()) { urlBar.clearFocus(); hideKeyboard(urlBar) }
+        newTab(addr, newSession = false, engine = Engine.BLINK)
         pendingToolExtras = null
+        if (!urlBar.hasFocus()) urlBar.setText(Tools.display(addr))
     }
     private var pendingToolExtras: android.os.Bundle? = null
 
