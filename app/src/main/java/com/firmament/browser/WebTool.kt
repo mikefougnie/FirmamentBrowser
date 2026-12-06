@@ -132,6 +132,13 @@ abstract class WebTool(val act: AppCompatActivity) : ContextWrapper(act) {
                 "if(window[n])try{Object.defineProperty(window,n,{value:undefined})}catch(e){}" +
                 "if(o&&location.origin==='https://appassets.androidplatform.net')window.Fm=o;})();", setOf("*"))
         } else w.addJavascriptInterface(bridge(), "Fm")
+        // In a tab the page's own "close" button isn't needed: the tab closes like any other.
+        if (inTab && androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT))
+            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(w,
+                "(function(){if(location.origin!=='https://appassets.androidplatform.net')return;" +
+                "document.documentElement.classList.add('fm-tab');var st=document.createElement('style');" +
+                "st.textContent='html.fm-tab [onclick=\"Fm.close()\"],html.fm-tab .fm-close{display:none!important}';" +
+                "document.documentElement.appendChild(st);})();", setOf("*"))
         onAttached()
     }
 
@@ -226,28 +233,82 @@ object Tools {
     /** The tool an old activity class stands for. */
     fun byActivity(c: Class<*>) = all.firstOrNull { it.cls == c }
     private const val BASE = "https://appassets.androidplatform.net/assets/"
-    fun byId(id: String) = all.firstOrNull { it.id == id }
-    /** The tool a page address belongs to (null for anything else). */
-    fun forUrl(u: String?): Def? {
+
+    /** The address each tool shows (firmament://pixel-editor), and other names that also reach it. */
+    private val NAMES: Map<String, List<String>> = mapOf(
+        "files" to listOf("server-files", "files", "file-manager", "www", "sites", "server"),
+        "sql" to listOf("sql-editor", "sql", "database", "databases", "phpmyadmin", "db"),
+        "sandbox" to listOf("sandbox", "playground", "ide", "code", "codepen"),
+        "editor" to listOf("source-editor", "editor", "view-source", "source"),
+        "mail" to listOf("email", "mail", "inbox", "e-mail"),
+        "bookmarks" to listOf("bookmarks", "favorites", "favourites"),
+        "history" to listOf("history"),
+        "passwords" to listOf("passwords", "password-manager", "logins"),
+        "toolbox" to listOf("toolbox", "tools", "dev-tools"),
+        "help" to listOf("help", "guide", "manual", "about"),
+        "apps" to listOf("app-installer", "apps", "apk"),
+        "git" to listOf("git", "github"),
+        "share" to listOf("send-receive-files", "share", "send", "receive", "localsend", "nearby"),
+        "pixel" to listOf("pixel-editor", "pixel", "pixel-art", "sprites"),
+        "feeds" to listOf("feeds", "rss", "news", "atom"),
+        "notes" to listOf("notes", "notepad"),
+        "reader" to listOf("reader", "reader-view", "read"),
+        "design" to listOf("design-tools", "design", "audit"),
+        "extensions" to listOf("extensions", "add-ons", "addons", "userscripts"),
+        "colors" to listOf("color-studio", "colors", "colours", "color-picker", "palette"),
+        "scanner" to listOf("scanner", "qr", "qr-scanner", "barcode", "barcode-scanner"),
+        "builder" to listOf("site-builder", "builder", "website-builder"),
+        "nettools" to listOf("network-tools", "nettools", "network", "ping", "dns", "packet-capture"),
+    )
+    /** Names for one tool inside another: firmament://password-maker is the Toolbox at its Password maker. */
+    private val SUB: Map<String, Pair<String, String>> = mapOf(
+        "password-maker" to ("toolbox" to "adder"), "letter-adder" to ("toolbox" to "adder"), "password-generator" to ("toolbox" to "adder"),
+        "http-client" to ("toolbox" to "http"), "rest-client" to ("toolbox" to "http"), "api-tester" to ("toolbox" to "http"),
+        "json" to ("toolbox" to "json"), "json-formatter" to ("toolbox" to "json"),
+        "base64" to ("toolbox" to "b64"), "url-encoder" to ("toolbox" to "url"), "jwt" to ("toolbox" to "jwt"), "jwt-decoder" to ("toolbox" to "jwt"),
+        "hashes" to ("toolbox" to "hash"), "hash" to ("toolbox" to "hash"), "regex" to ("toolbox" to "regex"), "regex-tester" to ("toolbox" to "regex"),
+        "timestamps" to ("toolbox" to "time"), "uuid" to ("toolbox" to "uuid"), "uuids" to ("toolbox" to "uuid"),
+        "diff" to ("toolbox" to "diff"), "text-diff" to ("toolbox" to "diff"), "html-entities" to ("toolbox" to "entities"),
+        "case-converter" to ("toolbox" to "cases"), "css-units" to ("toolbox" to "units"), "lorem-ipsum" to ("toolbox" to "lorem"), "lorem" to ("toolbox" to "lorem"),
+        "server-logs" to ("files" to "logs"), "logs" to ("files" to "logs"), "deploy" to ("files" to "deploy"),
+        "mail-server" to ("mail" to "server"), "local-mail" to ("mail" to "local"),
+    )
+    /** The address shown for a tool. */
+    fun name(d: Def) = NAMES[d.id]?.first() ?: d.id
+    private fun norm(n: String) = n.trim().lowercase().replace(Regex("[\\s_+./]+"), "-").trim('-')
+
+    /** firmament://<name>[#topic] or the tool's page address → the tool and the topic to open it at. */
+    fun resolve(u: String?): Pair<Def, String?>? {
         if (u == null) return null
-        if (u.startsWith("firmament://")) return byId(u.removePrefix("firmament://").substringBefore('#').substringBefore('/').substringBefore('?'))
+        val frag = u.substringAfter('#', "").ifEmpty { null }
+        if (u.startsWith("firmament:", true)) {
+            val n = norm(u.substringAfter(':').trimStart('/').substringBefore('#').substringBefore('?').substringBefore('/'))
+            byId(n)?.let { return it to frag }
+            NAMES.entries.firstOrNull { n in it.value }?.let { e -> return byId(e.key)!! to frag }
+            SUB[n]?.let { (id, topic) -> return byId(id)!! to (frag ?: topic) }
+            return null
+        }
         if (!u.startsWith(BASE)) return null
         val path = u.removePrefix(BASE).substringBefore('#').substringBefore('?')
-        return all.firstOrNull { it.page == path }
+        return all.firstOrNull { it.page == path }?.let { it to frag }
     }
+    /** The tool a page address belongs to (null for anything else). */
+    fun forUrl(u: String?): Def? = resolve(u)?.first
     fun isTool(u: String?) = forUrl(u) != null
-    /** What the address bar shows: firmament://files#path=… */
+    /** What the address bar shows: firmament://pixel-editor, firmament://password-maker… */
     fun display(u: String): String {
-        val d = forUrl(u) ?: return u
-        val frag = u.substringAfter('#', "")
-        return "firmament://${d.id}" + (if (frag.isNotEmpty()) "#$frag" else "")
+        val (d, topic) = resolve(u) ?: return u
+        if (topic != null) SUB.entries.firstOrNull { it.value == (d.id to topic) }?.let { return "firmament://${it.key}" }
+        return "firmament://${name(d)}" + (topic?.let { "#$it" } ?: "")
     }
-    /** firmament://files#x → the page address. */
+    /** firmament://… → the page address. */
     fun pageUrl(u: String): String? {
-        val d = forUrl(u) ?: return null
-        val frag = u.substringAfter('#', "")
-        return BASE + d.page + (if (frag.isNotEmpty()) "#$frag" else "")
+        val (d, topic) = resolve(u) ?: return null
+        return BASE + d.page + (topic?.let { "#$it" } ?: "")
     }
+    /** Every name, for the address bar's suggestions and Help. */
+    fun allNames(): List<String> = NAMES.values.map { it.first() } + SUB.keys
+
 }
 
 /**

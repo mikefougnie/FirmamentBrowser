@@ -94,7 +94,7 @@ chips('#fonts', 'font', FONTS); chips('#widths', 'width', WIDTHS); chips('#theme
 $('#smaller').onclick = () => { st.fs = Math.max(12, st.fs - 1); apply(); };
 $('#bigger').onclick = () => { st.fs = Math.min(34, st.fs + 1); apply(); };
 $('#aa').onclick = () => { $('#panel').classList.toggle('open'); $('#aa').classList.toggle('on'); };
-$('#back').onclick = () => Fm.close();
+$('#back').onclick = () => Fm.close(); $('#back').classList.add('fm-close');
 apply();
 
 let pageUrl = '';

@@ -165,6 +165,8 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
                 // A tool tab (firmament://…) keeps to its own page; other addresses open elsewhere.
                 if (r.isForMainFrame) navGuard?.let { g -> if (g(r.url.toString())) return true }
                 val s = r.url.scheme ?: return false
+                // firmament://pixel-editor and friends: Firmament's own tools (from a link, a bookmark, Speed Dial…).
+                if (s == "firmament") { (host.activity as? MainActivity)?.let { m -> m.runOnUiThread { m.openFirmament(r.url.toString()) } }; return true }
                 // A userscript link (Greasy Fork's "Install" button): offer to install it.
                 if ((s == "http" || s == "https") && r.isForMainFrame && r.url.path?.endsWith(".user.js") == true) {
                     Extensions.offerUserscript(activity, r.url.toString()); return true
@@ -257,7 +259,11 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         if (profilesSupported) ProfileStore.getInstance().getProfile(profileName(session))!!.cookieManager
         else CookieManager.getInstance()
 
-    override fun load(url: String) = web.loadUrl(url)
+    override fun load(url: String) {
+        // firmament://… is one of Firmament's own tools: it opens as a tool tab.
+        if (url.startsWith("firmament:", true)) { (host.activity as? MainActivity)?.openFirmament(url); return }
+        web.loadUrl(url)
+    }
 
     /** Fetch a local http:// address for a page that asked for it over https:// (pretend HTTPS). */
     private fun localFetch(u: String, r: WebResourceRequest): android.webkit.WebResourceResponse? = runCatching {

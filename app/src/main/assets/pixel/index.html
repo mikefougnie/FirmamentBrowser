@@ -478,7 +478,7 @@ function sheet(html) { $('#sheetBox').innerHTML = html; $('#sheet').style.displa
 function closeSheet() { $('#sheet').style.display = 'none'; }
 $('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
 window.onAppBack = () => { if ($('#sheet').style.display === 'flex') { closeSheet(); return 'stay'; } return 'close'; };
-$('#back').onclick = () => Fm.close();
+$('#back').onclick = () => Fm.close(); $('#back').classList.add('fm-close');
 
 // ---------------- Autosave (this drawing comes back if you leave) ----------------
 let saveTimer = 0;

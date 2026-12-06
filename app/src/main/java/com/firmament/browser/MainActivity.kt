@@ -2226,10 +2226,26 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
     private var pendingToolExtras: android.os.Bundle? = null
 
+    /**
+     * A firmament:// address, from anywhere (typed, a bookmark, a Speed Dial tile, a link):
+     * firmament://pixel-editor, firmament://password-maker, firmament://speed-dial…
+     */
+    fun openFirmament(u: String) {
+        val n = u.substringAfter(':').trimStart('/').substringBefore('#').substringBefore('?').lowercase()
+        if (n in setOf("speed-dial", "speeddial", "home", "start", "newtab", "new-tab")) { tab()?.takeIf { it.engine == Engine.BLINK }?.load(Dial.URL) ?: newTab(Dial.URL, false, Engine.BLINK); return }
+        val (d, topic) = Tools.resolve(u) ?: run { notice("No Firmament page called “$n”. Try firmament://help"); return }
+        openTool(d.id, topic)
+    }
+    /** Open an address a tool's page asked for: Firmament's own pages as tools, the rest in a tab. */
+    private fun openAddress(u: String) {
+        if (u.startsWith("firmament:", true) || Tools.isTool(u)) Tools.resolve(u)?.let { (d, t) -> openTool(d.id, t) } ?: openFirmament(u)
+        else newTab(u, newSession = false)
+    }
+
     private fun attachTool(t: BlinkTab, d: Tools.Def, url: String) {
         val tool = d.make(this)
-        val frag = url.substringAfter('#', "")
-        tool.intent = Intent().apply { pendingToolExtras?.let { putExtras(it) }; if (frag.isNotEmpty()) putExtra("topic", frag) }
+        val topic = Tools.resolve(url)?.second
+        tool.intent = Intent().apply { pendingToolExtras?.let { putExtras(it) }; if (topic != null) putExtra("topic", topic) }
         tool.closer = { closeTool(t) }; tool.inTab = true
         // As the tools' own windows had: previews of the local server (http://127.0.0.1) inside the
         // tool's https page, and media without a tap. Safe here: a tool tab never leaves Firmament's pages.
@@ -2240,7 +2256,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         // A tool tab stays on Firmament's own page: other addresses open in a tab of their own.
         t.navGuard = { u ->
             if (Tools.forUrl(u)?.page == tool.page) false
-            else { runOnUiThread { Tools.forUrl(u)?.let { openTool(it.id, u.substringAfter('#', "").ifEmpty { null }) } ?: newTab(u, newSession = false) }; true }
+            else { runOnUiThread { openAddress(u) }; true }
         }
     }
 
@@ -2423,7 +2439,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
         val url = DevServer.localHttp(url0) ?: url0
         // firmament://files and friends: Firmament's own tools, as tabs.
-        Tools.forUrl(url)?.let { d -> urlBar.clearFocus(); hideKeyboard(urlBar); openTool(d.id, url.substringAfter('#', "").ifEmpty { null }); return }
+        if (url.startsWith("firmament:", true)) { urlBar.clearFocus(); hideKeyboard(urlBar); openFirmament(url); return }
         // Gecko can't show app pages: the Speed Dial opens in a Blink tab with the same login.
         if (Dial.isDial(url) && tab()?.engine == Engine.GECKO) newTab(url, false, Engine.BLINK, tab()?.session)
         else tab()?.load(url)

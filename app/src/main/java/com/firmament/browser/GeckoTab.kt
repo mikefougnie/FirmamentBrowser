@@ -103,6 +103,10 @@ class GeckoTab(host: TabHost, id: String, session: String, deferOpen: Boolean = 
             override fun onCanGoForward(session: GeckoSession, can: Boolean) { canFwd = can; changed() }
             // Pretend HTTPS on this phone's own server: https:// local pages load over http.
             override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): org.mozilla.geckoview.GeckoResult<org.mozilla.geckoview.AllowOrDeny>? {
+                if (request.uri.startsWith("firmament:", true)) {
+                    (host.activity as? MainActivity)?.let { m -> m.runOnUiThread { m.openFirmament(request.uri) } }
+                    return org.mozilla.geckoview.GeckoResult.fromValue(org.mozilla.geckoview.AllowOrDeny.DENY)
+                }
                 val http = DevServer.localHttp(request.uri) ?: return null
                 session.loadUri(http)
                 return org.mozilla.geckoview.GeckoResult.fromValue(org.mozilla.geckoview.AllowOrDeny.DENY)
@@ -154,7 +158,10 @@ class GeckoTab(host: TabHost, id: String, session: String, deferOpen: Boolean = 
             .put("dpr", s.osScale).put("ah", s.cssH - s.taskbarCss).put("scrolled", scrolled))
     }
 
-    override fun load(url: String) = gs.loadUri(url)
+    override fun load(url: String) {
+        if (url.startsWith("firmament:", true)) { (host.activity as? MainActivity)?.openFirmament(url); return }
+        gs.loadUri(url)
+    }
     override fun reload(hard: Boolean) =
         gs.reload(if (hard) GeckoSession.LOAD_FLAGS_BYPASS_CACHE else GeckoSession.LOAD_FLAGS_NONE)
     private var canBack = false
