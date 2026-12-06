@@ -108,7 +108,8 @@ class MediaGrabberActivity : Activity() {
             return
         }
 
-        val folder = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Media")
+        val baseFolder = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir, "Media")
+        val folder = File(baseFolder, System.currentTimeMillis().toString())
         if (!folder.exists() && !folder.mkdirs()) {
             status.text = "Could not create the temporary download folder."
             return
@@ -202,6 +203,7 @@ class MediaGrabberActivity : Activity() {
             val ready = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
             resolver.update(destination, ready, null, null)
             source.delete()
+            source.parentFile?.delete()
             return "Downloads/Firmament/${source.name}"
         } catch (e: Exception) {
             resolver.delete(destination, null, null)
