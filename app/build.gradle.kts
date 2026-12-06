@@ -76,5 +76,4 @@ dependencies {
     implementation("org.mozilla.geckoview:geckoview:161.0.20261118180411")
     // GPL-3.0 Android yt-dlp wrapper and FFmpeg post-processing.
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
-    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
 }
