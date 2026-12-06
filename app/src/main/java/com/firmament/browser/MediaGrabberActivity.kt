@@ -67,7 +67,7 @@ class MediaGrabberActivity : Activity() {
         })
         urlField = EditText(this).apply {
             hint = "https://example.com/video"
-            singleLine = false
+            setSingleLine(false)
             minLines = 2
             setTextIsSelectable(true)
         }
