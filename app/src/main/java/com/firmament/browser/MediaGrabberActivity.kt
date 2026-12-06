@@ -15,7 +15,6 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import com.yausername.youtubedl_android.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
@@ -43,7 +42,6 @@ class MediaGrabberActivity : Activity() {
         urlField.setText(intent.getStringExtra("url").orEmpty())
         try {
             YoutubeDL.getInstance().init(applicationContext)
-            FFmpeg.getInstance().init(applicationContext)
         } catch (e: Exception) {
             status.text = "Downloader initialization failed: ${e.message ?: e.javaClass.simpleName}"
             downloadButton.isEnabled = false
@@ -120,8 +118,7 @@ class MediaGrabberActivity : Activity() {
             addOption("--no-mtime")
             addOption("--no-playlist")
             addOption("--no-overwrites")
-            addOption("-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best")
-            addOption("--merge-output-format", "mp4")
+            addOption("-f", "best[ext=mp4]/best")
             addOption("-o", File(folder, "%(title).180B [%(id)s].%(ext)s").absolutePath)
         }
 
