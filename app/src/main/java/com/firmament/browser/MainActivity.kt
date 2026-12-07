@@ -134,7 +134,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         intent?.getStringExtra("openTool")?.let { openTool(it, intent.getStringExtra("topic"), intent.getBundleExtra("toolExtras")) }
         // Tool tabs restored from last time can come up blank (their page starts before the app is ready), so
         // they load once more after startup has settled. The Email client in particular.
-        window.decorView.postDelayed({ tabs.filter { tools[it.id] != null }.forEach { it.reload() } }, 700)
+        window.decorView.postDelayed({ tabs.filter { tools[it.id] != null }.forEach { it.reload(false) } }, 700)
     }
 
     /** Links other apps hand us: web pages only (no javascript:, file:, content: or app pages). */
