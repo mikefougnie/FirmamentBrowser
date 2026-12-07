@@ -88,6 +88,14 @@ class GeckoTab(host: TabHost, id: String, session: String, deferOpen: Boolean = 
             override fun onKill(session: GeckoSession) { revive("Android closed this page to save memory; reloaded it.") }
             override fun onCrash(session: GeckoSession) { revive("The page crashed; reloaded it.") }
             override fun onTitleChange(session: GeckoSession, t: String?) { title = t ?: title; changed() }
+            // A long press on the page (a link, an image, or any other spot): Firmament's long-press menu.
+            override fun onContextMenu(session: GeckoSession, screenX: Int, screenY: Int, element: GeckoSession.ContentDelegate.ContextElement) {
+                val m = host as? MainActivity ?: return
+                val loc = IntArray(2); gv.getLocationInWindow(loc)
+                val link = element.linkUri?.takeIf { it.isNotBlank() }
+                val img = if (element.type == GeckoSession.ContentDelegate.ContextElement.TYPE_IMAGE) element.srcUri?.takeIf { it.isNotBlank() } else null
+                m.runOnUiThread { m.pageMenu(this@GeckoTab, MainActivity.PressInfo(link = link, image = img), loc[0] + screenX, loc[1] + screenY) }
+            }
             // A Firefox add-on link (addons.mozilla.org "Add to Firefox"): install it.
             override fun onExternalResponse(session: GeckoSession, response: org.mozilla.geckoview.WebResponse) {
                 val ct = response.headers.entries.firstOrNull { it.key.equals("content-type", true) }?.value ?: ""

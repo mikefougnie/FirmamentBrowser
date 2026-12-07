@@ -48,6 +48,9 @@ object CtxMenu {
         val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         lateinit var popup: PopupWindow
         lateinit var scroll: ScrollView
+        // Where the menu sits for a height: a page menu at the bottom edge (above the navigation bar), a menu
+        // dropped from a bar at that bar's bottom edge.
+        lateinit var placeAt: (Int) -> Int
         lateinit var minBtn: TextView
         var minimized = false
         var fullHeight = 0
@@ -61,7 +64,8 @@ object CtxMenu {
             divider.visibility = if (m || rows.isEmpty()) View.GONE else View.VISIBLE
             minBtn.text = if (m) "\uf2d0" else "\uf2d1"
             minBtn.contentDescription = if (m) "Show the whole menu" else "Minimize to the icon bar"
-            popup.update(popup.width, if (m) WRAP_CONTENT else fullHeight)
+            val h = if (m) { box.measure(View.MeasureSpec.makeMeasureSpec(popup.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED); box.measuredHeight } else fullHeight
+            popup.update(0, placeAt(h), popup.width, h)
         }
         minBtn = TextView(a).apply {
             text = "\uf2d1"; typeface = fa; textSize = 13f; setTextColor(pal.muted); gravity = Gravity.CENTER
@@ -163,8 +167,8 @@ object CtxMenu {
         val maxH = (dm.heightPixels * 0.6).toInt()
         popup.height = min(box.measuredHeight, maxH)
         fullHeight = popup.height
-        if (below != null) popup.showAtLocation(parent, Gravity.TOP or Gravity.START, 0, below)
-        else popup.showAtLocation(parent, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, 0, 0)
+        placeAt = { h -> below ?: (parent.rootView.height - navInset - h) }
+        popup.showAtLocation(parent, Gravity.TOP or Gravity.START, 0, placeAt(popup.height))
         return popup
     }
 }
