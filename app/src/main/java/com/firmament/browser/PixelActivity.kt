@@ -8,14 +8,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import org.json.JSONObject
 
 /** Pixel editor: draws with transparency, opens images from the phone and saves PNGs back to it. */
+/** An image sent to the pixel editor from elsewhere in the browser. */
+class PixelPending(val name: String, val mime: String, val bytes: ByteArray)
+
 class PixelTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page = "pixel/index.html"
     override fun bridge(): Any = PixelBridge()
 
     companion object {
         /** An image another part of the browser sent here (for example "Open in pixel editor"); the page takes it once. */
-        @Volatile var pending: Pending? = null
-        class Pending(val name: String, val mime: String, val bytes: ByteArray)
+        @Volatile var pending: PixelPending? = null
     }
 
     /** The file that was opened (Save writes back to it); null for a new drawing. */

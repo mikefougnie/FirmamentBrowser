@@ -3226,7 +3226,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     /** Open an image the page showed in the pixel editor (as a new drawing). */
     private fun openImageInPixel(tab: BrowserTab, img: String) = fetchImage(tab, img) { f ->
-        PixelTool.pending = PixelTool.Pending(f.name, f.mime, f.bytes)
+        PixelTool.pending = PixelPending(f.name, f.mime, f.bytes)
         openTool("pixel")
     }
 
