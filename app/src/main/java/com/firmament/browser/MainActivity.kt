@@ -1192,7 +1192,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             } else {
                 unread(t).takeIf { it > 0 }?.let { n -> chip.addView(badge(n), LinearLayout.LayoutParams(WRAP_CONTENT, dp(17)).apply { marginStart = dp(6) }) }
                 // Sound: a speaker that drops down a volume slider with mute.
-                if (Playback.isPlaying(t.id) || t.muted || t.volume < 1f) chip.addView(TextView(this).apply {
+                if (Playback.isPlaying(t.id) || Playback.hasMedia(t.id) || t.muted || t.volume < 1f) chip.addView(TextView(this).apply {
                     text = if (t.muted || t.volume == 0f) "\uf6a9" else if (t.volume < 0.5f) "\uf027" else "\uf028"
                     typeface = Fa.font(this@MainActivity); textSize = 12f; gravity = Gravity.CENTER
                     setTextColor(if (t.muted) pal.muted else pal.accent); setPadding(dp(8), 0, dp(2), 0); minWidth = dp(30)

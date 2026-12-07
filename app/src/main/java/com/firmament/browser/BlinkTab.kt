@@ -79,8 +79,10 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
                 // Also keeps this tab's volume on media the page loads later (YouTube's next video, say).
                 val enforce = if (volume < 1f || muted) "m.forEach(function(x){x.volume=$volume;x.muted=$muted;});" else ""
                 web.evaluateJavascript("(function(){try{var m=[].slice.call(document.querySelectorAll('video,audio'));" + enforce +
-                    "return m.some(function(x){return !x.paused&&!x.ended&&x.readyState>2;})}catch(e){return false}})()") { raw ->
-                    val playing = raw == "true"
+                    "if(!m.length)return 'none';return m.some(function(x){return !x.paused&&!x.ended&&x.readyState>2;})?'playing':'paused'}catch(e){return 'none'}})()") { raw ->
+                    val playing = raw == "\"playing\""
+                    // A page with media keeps its speaker, paused or not, so it can play again without reopening the tab.
+                    Playback.hasMedia(id, raw != "\"none\"")
                     // Only tabs that have media (or had it, to report that it stopped) go to the playback list.
                     if (playing || Playback.isPlaying(id)) runCatching { Playback.update(activity, id, playing, title, runCatching { android.net.Uri.parse(url).host }.getOrNull() ?: "") }
                 }

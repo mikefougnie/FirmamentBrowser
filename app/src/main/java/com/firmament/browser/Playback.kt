@@ -23,10 +23,20 @@ import java.util.concurrent.ConcurrentHashMap
 object Playback {
     class State(val tabId: String, var playing: Boolean, var title: String, var site: String)
     private val tabs = ConcurrentHashMap<String, State>()
+    private val withMedia = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     /** Gecko tabs' media sessions, for the notification's buttons. */
     val gecko = ConcurrentHashMap<String, org.mozilla.geckoview.MediaSession>()
 
     fun isPlaying(tabId: String) = tabs[tabId]?.playing == true
+
+    /** Whether the tab's page has any media, playing or paused: its speaker stays up for play/restart. */
+    fun hasMedia(tabId: String) = withMedia.contains(tabId)
+
+    fun hasMedia(tabId: String, has: Boolean) {
+        val was = withMedia.contains(tabId)
+        if (has) withMedia.add(tabId) else withMedia.remove(tabId)
+        if (was != has) changed()
+    }
     /** Tabs with sound show a speaker; redraw the tab bar when that changes. */
     private fun changed() { MainActivity.instance?.let { m -> m.runOnUiThread { m.onPlaybackChanged() } } }
 
@@ -56,7 +66,7 @@ object Playback {
     }
 
     fun forget(c: Context, tabId: String) {
-        tabs.remove(tabId); gecko.remove(tabId); keepAwake(c); changed()
+        tabs.remove(tabId); withMedia.remove(tabId); gecko.remove(tabId); keepAwake(c); changed()
         if (tabs.isEmpty()) stop(c)
     }
 
