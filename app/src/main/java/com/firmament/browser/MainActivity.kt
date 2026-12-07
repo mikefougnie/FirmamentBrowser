@@ -773,7 +773,9 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     /** The open tab / bar colour: 65% opaque over the blur when the system can blur, else solid. */
     /** The fill a tab shows: the open tab's glass, or the strip colour for a tab that is not open. */
-    fun tabFill(t: BrowserTab): Int = if (t === tab()) glassColor() else stripColor()
+    fun tabFill(t: BrowserTab): Int = if (t === tab())
+        androidx.core.graphics.ColorUtils.compositeColors(glassColor(), stripColor())   // the open tab is see-through over the strip
+    else stripColor()
 
     fun glassColor(): Int = if (aeroOn) androidx.core.graphics.ColorUtils.setAlphaComponent(pal.window, 0xA6) else pal.window
 
@@ -1180,6 +1182,16 @@ class MainActivity : AppCompatActivity(), TabHost {
             else chip.addView(TextView(this).apply {
                 text = "\uf0ac"; typeface = Fa.font(this@MainActivity); textSize = 12f; setTextColor(pal.muted)
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(6) })
+            if (g == null) {
+                // Sound: a speaker that drops down a volume slider with mute.
+                if (Playback.isPlaying(t.id) || Playback.hasMedia(t.id) || t.muted || t.volume < 1f) chip.addView(TextView(this).apply {
+                    text = if (t.muted || t.volume == 0f) "\uf6a9" else if (t.volume < 0.5f) "\uf027" else "\uf028"
+                    typeface = Fa.font(this@MainActivity); textSize = 12f; gravity = Gravity.CENTER
+                    setTextColor(if (t.muted) pal.muted else pal.accent); setPadding(dp(8), 0, dp(2), 0); minWidth = dp(30)
+                    contentDescription = "Volume"
+                    setOnClickListener { v -> VolumePopup.show(this@MainActivity, v, t) { renderTabs() } }
+                }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+            }
             chip.addView(TextView(this).apply {
                 text = if (g != null) groups[g]!!.name + (if (active) " · " + face.title else "") else chipText(t)
                 setTextColor(if (active) pal.text else onStrip(true)); textSize = 12f
@@ -1196,14 +1208,6 @@ class MainActivity : AppCompatActivity(), TabHost {
                 }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
             } else {
                 unread(t).takeIf { it > 0 }?.let { n -> chip.addView(badge(n), LinearLayout.LayoutParams(WRAP_CONTENT, dp(17)).apply { marginStart = dp(6) }) }
-                // Sound: a speaker that drops down a volume slider with mute.
-                if (Playback.isPlaying(t.id) || Playback.hasMedia(t.id) || t.muted || t.volume < 1f) chip.addView(TextView(this).apply {
-                    text = if (t.muted || t.volume == 0f) "\uf6a9" else if (t.volume < 0.5f) "\uf027" else "\uf028"
-                    typeface = Fa.font(this@MainActivity); textSize = 12f; gravity = Gravity.CENTER
-                    setTextColor(if (t.muted) pal.muted else pal.accent); setPadding(dp(8), 0, dp(2), 0); minWidth = dp(30)
-                    contentDescription = "Volume"
-                    setOnClickListener { v -> VolumePopup.show(this@MainActivity, v, t) { renderTabs() } }
-                }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
             }
             if (g == null)
                 // Close: a big touch area (full tab height, wide to the left) but only a small gap on the right.
