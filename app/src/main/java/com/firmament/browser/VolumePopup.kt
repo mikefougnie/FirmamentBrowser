@@ -13,12 +13,33 @@ import android.widget.SeekBar
 import android.widget.TextView
 
 /**
- * A tab's speaker button: a bar that comes down from the tab strip, across the screen. Transport
- * controls for the tab's media (restart, back 10 s, play/pause, forward 10 s, next, download with
- * the Media Grabber, pop out) and a volume slider with mute underneath.
+ * A tab's speaker button: a bar that drops down from the tab, across the screen, and reads as part
+ * of the tab. Transport controls for the tab's media (restart, back 10 s, play/pause, forward 10 s,
+ * next, download with the Media Grabber, pop out) and a volume slider with mute underneath.
  */
 object VolumePopup {
     private var pop: PopupWindow? = null
+
+    /**
+     * A transport action on the tab's page: the playing video or audio (or the first one). It runs on the
+     * page directly, so it doesn't depend on a helper script. Says so when the page has no media.
+     */
+    fun media(a: Activity, tab: BrowserTab, action: String, arg: Int = 0) {
+        val step = when (action) {
+            "restart" -> "t.currentTime=0;"
+            "play" -> "var p=t.play();if(p&&p.catch)p.catch(function(){});"
+            "pause" -> "t.pause();"
+            "skip" -> "t.currentTime=Math.max(0,Math.min(t.duration||Infinity,t.currentTime+($arg)));"
+            "toggle" -> "if(t.paused){var p=t.play();if(p&&p.catch)p.catch(function(){});}else{t.pause();}"
+            "next" -> "var b=document.querySelector('.ytp-next-button');if(b){b.click();}else{document.dispatchEvent(new KeyboardEvent('keydown',{key:'N',code:'KeyN',shiftKey:true,bubbles:true}));}"
+            else -> ""
+        }
+        val js = "(function(){var m=[].slice.call(document.querySelectorAll('video,audio'));" +
+            "var on=m.filter(function(x){return !x.paused&&!x.ended;});" +
+            "var t=on[0]||m.filter(function(x){return x.currentTime>0;})[0]||m[0];" +
+            "if(!t)return 'none';" + step + "return 'ok';})()"
+        tab.evaluate(js) { r -> if (r?.contains("none") == true) a.notice("No video or audio on this page") }
+    }
 
     fun show(a: Activity, anchor: View, tab: BrowserTab, changed: () -> Unit) {
         pop?.dismiss()
@@ -28,11 +49,12 @@ object VolumePopup {
         fun playing() = Playback.isPlaying(tab.id)
         val m = a as? MainActivity
 
+        // Part of the tab: the same fill as the tab, no border along its top edge, rounded at the bottom.
         val box = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(4), dp(8), dp(8))
+            setPadding(dp(8), dp(2), dp(8), dp(8))
             background = GradientDrawable().apply {
-                setColor(pal.view); setStroke(dp(1), pal.border)
+                setColor(pal.view)
                 val r = dp(12).toFloat(); cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
             }
             elevation = dp(8).toFloat()
@@ -42,7 +64,7 @@ object VolumePopup {
         val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         lateinit var playIcon: TextView
         fun refreshPlay() { playIcon.text = if (playing()) "" else ""; playIcon.contentDescription = if (playing()) "Pause" else "Play" }
-        fun later(f: () -> Unit) { playIcon.postDelayed({ f() }, 250) }
+        fun later(f: () -> Unit) { playIcon.postDelayed({ f() }, 600) }
         fun cell(glyph: String, label: String, onTap: () -> Unit): TextView {
             val icon = TextView(a).apply { text = glyph; typeface = fa; textSize = 16f; gravity = Gravity.CENTER; setTextColor(pal.text) }
             val col = LinearLayout(a).apply {
@@ -58,16 +80,15 @@ object VolumePopup {
             row.addView(col, LinearLayout.LayoutParams(0, dp(58), 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
             return icon
         }
-        fun js(code: String) = tab.evaluate(code) {}
-        cell("", "Restart") { js("window.__fmMediaRestart&&__fmMediaRestart()") }
-        cell("", "Back 10 s") { js("window.__fmMediaSkip&&__fmMediaSkip(-10)") }
+        cell("", "Restart") { media(a, tab, "restart") }
+        cell("", "Back 10 s") { media(a, tab, "skip", -10) }
         playIcon = cell("", "Play") {
             Playback.gecko[tab.id]?.let { ms -> if (playing()) ms.pause() else ms.play() }
-                ?: js("window.__fmMediaToggle&&__fmMediaToggle('toggle')")
+                ?: media(a, tab, "toggle")
             later { refreshPlay() }
         }
-        cell("", "Forward 10 s") { js("window.__fmMediaSkip&&__fmMediaSkip(10)") }
-        cell("", "Next") { js("window.__fmMediaNext&&__fmMediaNext()"); later { refreshPlay() } }
+        cell("", "Forward 10 s") { media(a, tab, "skip", 10) }
+        cell("", "Next") { media(a, tab, "next"); later { refreshPlay() } }
         cell("", "Download") { a.startActivity(Intent(a, MediaGrabberActivity::class.java).putExtra("url", tab.url)) }
         cell("", "Pop out") { pop?.dismiss(); if (m != null) { if (m.tab() !== tab) m.switchTo(m.tabs.indexOf(tab)); m.popOutVideo() } }
         box.addView(row)

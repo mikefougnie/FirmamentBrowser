@@ -132,6 +132,9 @@ class MainActivity : AppCompatActivity(), TabHost {
             !restored -> newTab(home, newSession = false)
         }
         intent?.getStringExtra("openTool")?.let { openTool(it, intent.getStringExtra("topic"), intent.getBundleExtra("toolExtras")) }
+        // Tool tabs restored from last time can come up blank (their page starts before the app is ready), so
+        // they load once more after startup has settled. The Email client in particular.
+        window.decorView.postDelayed({ tabs.filter { tools[it.id] != null }.forEach { it.reload() } }, 700)
     }
 
     /** Links other apps hand us: web pages only (no javascript:, file:, content: or app pages). */
@@ -231,6 +234,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         glassBar = bar
         urlBar = EditText(this).apply {
             setSingleLine(); inputType = InputType.TYPE_TEXT_VARIATION_URI
+            customSelectionActionModeCallback = urlSelectionCallback()
             imeOptions = EditorInfo.IME_ACTION_GO; setTextColor(p.text); setHintTextColor(p.muted); textSize = 14f
             hint = "Search with ${Settings.searchName(this@MainActivity)} or type an address"
             typeface = android.graphics.Typeface.MONOSPACE
@@ -897,7 +901,42 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     fun sessionInUse(session: String) = tabs.any { it.session == session }
     /** A tab started or stopped playing: show or hide its speaker. */
-    fun onPlaybackChanged() { if (::tabRow.isInitialized) renderTabs() }
+    fun onPlaybackChanged() {
+        unparkSilent()
+        if (::tabRow.isInitialized) renderTabs()
+    }
+
+    /**
+     * A tab that is playing media is not removed from the window when another tab is shown: its page stays
+     * attached in a hidden 1-pixel holder, so the browser doesn't freeze it and the sound carries on.
+     */
+    private val parkHolder: android.widget.FrameLayout by lazy {
+        android.widget.FrameLayout(this).apply { alpha = 0.01f }.also {
+            (window.decorView.findViewById<android.view.ViewGroup>(android.R.id.content)).addView(it, android.widget.FrameLayout.LayoutParams(1, 1))
+        }
+    }
+
+    /** Move the views of playing tabs out of the frame (into the holder) before the frame is cleared. */
+    private fun parkPlaying(except: BrowserTab) {
+        for (idx in (frame.childCount - 1) downTo 0) {
+            val c = frame.getChildAt(idx)
+            val owner = tabs.firstOrNull { it.view === c } ?: continue
+            if (owner === except || !Playback.isPlaying(owner.id)) continue
+            frame.removeViewAt(idx)
+            parkHolder.addView(c, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+        }
+    }
+
+    /** Parked tabs whose media has stopped go back to being ordinary (detached) tabs. */
+    private fun unparkSilent() {
+        if (!parkHolder.isAttachedToWindow && parkHolder.childCount == 0) return
+        for (idx in (parkHolder.childCount - 1) downTo 0) {
+            val c = parkHolder.getChildAt(idx)
+            val owner = tabs.firstOrNull { it.view === c } ?: continue
+            if (owner === tabs.getOrNull(current) || Playback.isPlaying(owner.id)) continue
+            parkHolder.removeViewAt(idx)
+        }
+    }
 
     // Speed Dial wallpaper: pick a picture from the phone.
     // ---------------- Firmament User Settings file ----------------
@@ -2401,8 +2440,9 @@ class MainActivity : AppCompatActivity(), TabHost {
         current = i
         (tabs[i] as? GeckoTab)?.setActive(true)
         applyStripColor()
-        frame.removeAllViews()
         val t = tabs[i]
+        parkPlaying(except = t)
+        frame.removeAllViews()
         frame.screen = t.screen; frame.fill = t.scrolled || Settings.fillPhone(this)
         (t.view.parent as? android.view.ViewGroup)?.removeView(t.view)
         frame.addView(t.view)
@@ -3191,6 +3231,34 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     fun hideSelectionMenu() {
         selPop?.dismiss(); selPop = null
+    }
+
+    /**
+     * Selecting text in the address bar: Firmament's cut, copy, paste, select all and share menu comes up
+     * at the bottom (where the navigation bar is), instead of the system's toolbar.
+     */
+    private fun urlSelectionCallback() = object : android.view.ActionMode.Callback {
+        private var sheet: android.widget.PopupWindow? = null
+        override fun onCreateActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean {
+            // An empty floating bar: the system shows nothing, and this menu takes its place.
+            sheet?.dismiss()
+            val bar = listOf(
+                CtxMenu.Act("\uf0c4", "Cut") { urlBar.onTextContextMenuItem(android.R.id.cut) },
+                CtxMenu.Act("\uf0c5", "Copy") { urlBar.onTextContextMenuItem(android.R.id.copy) },
+                CtxMenu.Act("\uf0ea", "Paste") { urlBar.onTextContextMenuItem(android.R.id.paste) },
+                CtxMenu.Act("\uf065", "Select all") { urlBar.onTextContextMenuItem(android.R.id.selectAll) },
+                CtxMenu.Act("\uf1e0", "Share") {
+                    val a0 = urlBar.selectionStart.coerceAtLeast(0); val a1 = urlBar.selectionEnd.coerceAtLeast(a0)
+                    val text = urlBar.text.substring(a0, a1).ifBlank { urlBar.text.toString() }
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+                },
+            )
+            sheet = CtxMenu.show(this@MainActivity, frame, 0, 0, bar, emptyList(), focusable = false)
+            return true
+        }
+        override fun onPrepareActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean = false
+        override fun onActionItemClicked(mode: android.view.ActionMode, item: android.view.MenuItem): Boolean = false
+        override fun onDestroyActionMode(mode: android.view.ActionMode) { sheet?.dismiss(); sheet = null }
     }
 
     /** An image the page showed, fetched with the page's cookies (on a background thread). */

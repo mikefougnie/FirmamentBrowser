@@ -10,6 +10,9 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.support.v4.media.MediaMetadataCompat
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
 import androidx.core.app.NotificationCompat
 import java.util.concurrent.ConcurrentHashMap
 
@@ -59,13 +62,24 @@ object Playback {
 
     fun stop(c: Context) { if (tabs.values.none { it.playing }) runCatching { c.applicationContext.stopService(Intent(c.applicationContext, PlaybackService::class.java)) } }
 
-    /** "toggle", "play", "pause" from the notification. */
+    /**
+     * A control from the notification, the lock screen or a headset: "toggle", "play", "pause", "next",
+     * "back" (10 s), "fwd" (10 s) or "restart". Acts on the page of the tab that is playing.
+     */
     fun command(c: Context, cmd: String) {
         val s = current() ?: return
         val m = MainActivity.instance ?: return
         m.runOnUiThread {
-            gecko[s.tabId]?.let { ms -> if (cmd == "pause" || (cmd == "toggle" && s.playing)) ms.pause() else ms.play(); return@runOnUiThread }
-            m.tabs.firstOrNull { it.id == s.tabId }?.evaluate("window.__fmMediaToggle&&__fmMediaToggle('$cmd')") {}
+            gecko[s.tabId]?.let { ms ->
+                when (cmd) { "pause" -> ms.pause(); "play" -> ms.play(); "toggle" -> if (s.playing) ms.pause() else ms.play() }
+                return@runOnUiThread
+            }
+            val tab = m.tabs.firstOrNull { it.id == s.tabId } ?: return@runOnUiThread
+            when (cmd) {
+                "toggle", "play", "pause", "next", "restart" -> VolumePopup.media(m, tab, cmd)
+                "back" -> VolumePopup.media(m, tab, "skip", -10)
+                "fwd" -> VolumePopup.media(m, tab, "skip", 10)
+            }
         }
     }
 }
@@ -96,7 +110,23 @@ class PlaybackService : Service() {
         return START_NOT_STICKY
     }
 
-    override fun onDestroy() { running = false; super.onDestroy() }
+    /** The media session: lock screen, headset and notification controls for whatever tab is playing. */
+    private var session: MediaSessionCompat? = null
+    private fun session(): MediaSessionCompat = session ?: MediaSessionCompat(this, "Firmament").also { ms ->
+        val svc = this
+        ms.setCallback(object : MediaSessionCompat.Callback() {
+            override fun onPlay() { Playback.command(svc, "play") }
+            override fun onPause() { Playback.command(svc, "pause") }
+            override fun onStop() { Playback.command(svc, "pause") }
+            override fun onSkipToNext() { Playback.command(svc, "next") }
+            override fun onRewind() { Playback.command(svc, "back") }
+            override fun onFastForward() { Playback.command(svc, "fwd") }
+        })
+        ms.isActive = true
+        session = ms
+    }
+
+    override fun onDestroy() { running = false; session?.release(); session = null; super.onDestroy() }
 
     private fun build(): Notification {
         val nm = getSystemService(NotificationManager::class.java)
@@ -107,12 +137,24 @@ class PlaybackService : Service() {
         fun act(cmd: String, req: Int) = PendingIntent.getService(this, req, Intent(this, PlaybackService::class.java).putExtra("cmd", cmd), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         val playing = s?.playing == true
+        val ms = session()
+        ms.setMetadata(MediaMetadataCompat.Builder()
+            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, s?.title?.ifBlank { null } ?: "Playing in Firmament")
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, s?.site ?: "")
+            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, "Firmament").build())
+        ms.setPlaybackState(PlaybackStateCompat.Builder()
+            .setState(if (playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED, PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, 1f)
+            .setActions(PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or PlaybackStateCompat.ACTION_PLAY_PAUSE or
+                PlaybackStateCompat.ACTION_SKIP_TO_NEXT or PlaybackStateCompat.ACTION_REWIND or PlaybackStateCompat.ACTION_FAST_FORWARD or PlaybackStateCompat.ACTION_STOP).build())
         return NotificationCompat.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(s?.title?.ifBlank { null } ?: "Playing in Firmament").setContentText(s?.site ?: "")
             .setContentIntent(open).setOngoing(playing).setOnlyAlertOnce(true).setSilent(true)
+            .addAction(android.R.drawable.ic_media_rew, "Back 10 s", act("back", 3))
             .addAction(if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play, if (playing) "Pause" else "Play", act("toggle", 1))
+            .addAction(android.R.drawable.ic_media_ff, "Forward 10 s", act("fwd", 4))
+            .addAction(android.R.drawable.ic_media_next, "Next", act("next", 5))
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Close", act("close", 2))
-            .setStyle(androidx.media.app.NotificationCompat.MediaStyle().setShowActionsInCompactView(0, 1))
+            .setStyle(androidx.media.app.NotificationCompat.MediaStyle().setMediaSession(ms.sessionToken).setShowActionsInCompactView(1, 3))
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
     }

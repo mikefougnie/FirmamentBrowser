@@ -69,7 +69,9 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         override fun run() {
             if (!mediaPolling) return
             runCatching {
-                web.evaluateJavascript("(function(){try{var m=[].slice.call(document.querySelectorAll('video,audio'));" +
+                // Also keeps this tab's volume on media the page loads later (YouTube's next video, say).
+                val enforce = if (volume < 1f || muted) "m.forEach(function(x){x.volume=$volume;x.muted=$muted;});" else ""
+                web.evaluateJavascript("(function(){try{var m=[].slice.call(document.querySelectorAll('video,audio'));" + enforce +
                     "return m.some(function(x){return !x.paused&&!x.ended&&x.readyState>2;})}catch(e){return false}})()") { raw ->
                     val playing = raw == "true"
                     // Only tabs that have media (or had it, to report that it stopped) go to the playback list.
@@ -151,7 +153,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             }
         }, "FmMedia")
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
-            runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/bgplay.js"), setOf("https://*", "http://*")) }
+            runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/bgplay.js"), setOf("*")) }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
             runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/notify.js"), setOf("https://*", "http://*")) }
         // Pull-to-refresh only when the touch didn't start in something scrolled down (innerscroll.js).
@@ -597,7 +599,9 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         @android.webkit.JavascriptInterface fun close(nid: Int) = Notifier.close(activity, nid)
     }
 
-    override fun applyVolume() { web.evaluateJavascript("window.__fmSetVolume&&__fmSetVolume($volume,$muted)", null) }
+    override fun applyVolume() {
+        web.evaluateJavascript("(function(){[].slice.call(document.querySelectorAll('video,audio')).forEach(function(x){x.volume=$volume;x.muted=$muted;});})()", null)
+    }
 
     /** Delete this site's cookies and storage (in this tab's login session). */
     fun clearSiteData(host: String, done: () -> Unit) {
