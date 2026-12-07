@@ -48,14 +48,20 @@ object VolumePopup {
         val fa = Fa.font(a)
         fun playing() = Playback.isPlaying(tab.id)
         val m = a as? MainActivity
+        // The bar takes the playing tab's own fill, so it reads as part of that tab, selected or not.
+        val fill = m?.tabFill(tab) ?: pal.view
 
-        // Part of the tab: the same fill as the tab, no border along its top edge, rounded at the bottom.
+        // Part of the tab: the same fill as the tab, with the tab's own top line running along the top edge,
+        // so the bar reads as attached to the tab it drops from. Rounded at the bottom only.
         val box = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(2), dp(8), dp(8))
-            background = GradientDrawable().apply {
-                setColor(pal.view)
-                val r = dp(12).toFloat(); cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+            val r = dp(12).toFloat()
+            val radii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+            val edge = GradientDrawable().apply { setColor(pal.border); cornerRadii = radii }
+            val body = GradientDrawable().apply { setColor(fill); cornerRadii = radii }
+            background = android.graphics.drawable.LayerDrawable(arrayOf(edge, body)).apply {
+                setLayerInset(1, 0, dp(1), 0, 0)   // the fill starts 1 dp down, leaving the top line
             }
             elevation = dp(8).toFloat()
         }
@@ -70,7 +76,7 @@ object VolumePopup {
             val col = LinearLayout(a).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(4))
                 // A raised key, like the buttons on an old cassette deck.
-                background = GradientDrawable().apply { setColor(pal.view); setStroke(dp(1), pal.border); cornerRadius = dp(6).toFloat() }
+                background = GradientDrawable().apply { setColor(fill); setStroke(dp(1), pal.border); cornerRadius = dp(6).toFloat() }
                 foreground = TypedValue().let { tv -> a.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true); a.getDrawable(tv.resourceId) }
                 contentDescription = label
                 setOnClickListener { onTap() }

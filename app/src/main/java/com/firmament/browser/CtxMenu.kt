@@ -117,7 +117,9 @@ object CtxMenu {
         box.setPadding(0, if (below != null) dp(10) else 0, 0, if (below != null) dp(4) else navInset)
         popup = PopupWindow(box, sheetW, WRAP_CONTENT, focusable).apply {
             setBackgroundDrawable(GradientDrawable().apply {
-                setColor(pal.view); setStroke(dp(1), pal.border)
+                setColor(pal.view)
+                // Dropped down from a bar: no border, so no line shows where the sheet meets the bar.
+                if (below == null) setStroke(dp(1), pal.border)
                 cornerRadii = if (below != null) floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) else floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             })
             elevation = dp(12).toFloat()

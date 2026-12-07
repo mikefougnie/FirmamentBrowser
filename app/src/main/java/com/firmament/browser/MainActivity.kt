@@ -767,7 +767,10 @@ class MainActivity : AppCompatActivity(), TabHost {
     private var blurListener: java.util.function.Consumer<Boolean>? = null
 
     /** The open tab / bar colour: 65% opaque over the blur when the system can blur, else solid. */
-    private fun glassColor(): Int = if (aeroOn) androidx.core.graphics.ColorUtils.setAlphaComponent(pal.window, 0xA6) else pal.window
+    /** The fill a tab shows: the open tab's glass, or the strip colour for a tab that is not open. */
+    fun tabFill(t: BrowserTab): Int = if (t === tab()) glassColor() else stripColor()
+
+    fun glassColor(): Int = if (aeroOn) androidx.core.graphics.ColorUtils.setAlphaComponent(pal.window, 0xA6) else pal.window
 
     /** Turn the window blur on when the device allows it (Android 12+, not in battery saver). */
     private fun setupAero() {
@@ -2164,7 +2167,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         "Orange" to "#c0611a", "Teal" to "#117a7a", "Graphite" to "#3b4045", "Paper" to "#e8e6e1")
 
     /** The colour of the status bar strip, tab bar and the tabs that aren't open. */
-    private fun stripColor(): Int = when (val m = tabBarMode()) {
+    fun stripColor(): Int = when (val m = tabBarMode()) {
         "theme" -> pal.alt
         "accent" -> darken(pal.accent, 0.82f)
         "page" -> tab()?.themeColor ?: pal.alt
