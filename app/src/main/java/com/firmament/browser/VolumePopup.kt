@@ -51,17 +51,14 @@ object VolumePopup {
         // The bar takes the playing tab's own fill, so it reads as part of that tab, selected or not.
         val fill = m?.tabFill(tab) ?: pal.view
 
-        // Part of the tab: the same fill as the tab, with the tab's own top line running along the top edge,
-        // so the bar reads as attached to the tab it drops from. Rounded at the bottom only.
+        // Part of the playing tab: the tab's own fill, with no line along its top edge, so nothing separates
+        // the bar from that tab. Rounded at the bottom only.
         val box = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(2), dp(8), dp(8))
-            val r = dp(12).toFloat()
-            val radii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
-            val edge = GradientDrawable().apply { setColor(pal.border); cornerRadii = radii }
-            val body = GradientDrawable().apply { setColor(fill); cornerRadii = radii }
-            background = android.graphics.drawable.LayerDrawable(arrayOf(edge, body)).apply {
-                setLayerInset(1, 0, dp(1), 0, 0)   // the fill starts 1 dp down, leaving the top line
+            setPadding(dp(8), dp(8), dp(8), dp(8))   // a little space between the tab bar and the buttons
+            background = GradientDrawable().apply {
+                setColor(fill)
+                val r = dp(12).toFloat(); cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
             }
             elevation = dp(8).toFloat()
         }
