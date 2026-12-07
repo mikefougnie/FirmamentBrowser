@@ -30,6 +30,8 @@ interface TabHost {
     fun download(url: String, userAgent: String, contentDisposition: String?, mime: String?, cookies: String?, referer: String)
     /** Long-press on a link or image. */
     fun showLinkMenu(tab: BrowserTab, linkUrl: String?, imageUrl: String?)
+    /** Long-press on an empty text box: paste from the clipboard, select all, and the page's rows. */
+    fun showFieldMenu(tab: BrowserTab) {}
     /** Element picker result: send to the playground. */
     fun onElementPicked(html: String, css: String, pageUrl: String)
     fun onFindResult(active: Int, total: Int)

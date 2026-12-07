@@ -60,6 +60,8 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     @Volatile private var pressLink = ""
     @Volatile private var pressOwn = false
     private var selectionTick = 0
+    /** Counts only real selections (non-blank text), so an insertion toolbar on an empty box does not count. */
+    private var selTextTick = 0
     /** True while Firmament's selection menu is showing for this tab. */
     var selectionMenuUp = false
     private val pressBridge = object {
@@ -306,7 +308,16 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             if (Dial.isDial(url)) return@setOnLongClickListener false
             val h = web.hitTestResult
             when (h.type) {
-                WebView.HitTestResult.EDIT_TEXT_TYPE -> false   // a text box: the system's own menu
+                // A text box: WebView selects a word and its selection menu follows. Nothing selected: Firmament's
+                // field menu (paste from the clipboard, select all) with the page's rows.
+                WebView.HitTestResult.EDIT_TEXT_TYPE -> {
+                    val mark = selTextTick
+                    web.postDelayed({
+                        if (selTextTick != mark) return@postDelayed
+                        probeSelection { t, _ -> if (t.isBlank() && selTextTick == mark) host.showFieldMenu(this) }
+                    }, 600)
+                    false
+                }
                 WebView.HitTestResult.SRC_ANCHOR_TYPE -> { host.showLinkMenu(this, h.extra, null); true }
                 WebView.HitTestResult.IMAGE_TYPE -> { host.showLinkMenu(this, null, h.extra); true }
                 WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
@@ -317,13 +328,19 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
                     web.requestFocusNodeHref(msg); true
                 }
                 else -> {
-                    // Nothing special under the finger: WebView selects text on a long press. If it did not
-                    // start a selection, offer the page menu instead.
+                    // Nothing special under the finger: WebView selects text on a long press. If no text got
+                    // selected, the page menu comes up (bookmark, speed dial, reload…). Any stale selection
+                    // menu is taken down first, so the page menu is not blocked by an earlier one.
                     // (Checked after the selection has had time to start, so the page menu doesn't cover it.)
-                    val mark = selectionTick
-                    if (!pressText && !pressOwn) web.postDelayed({
-                        if (selectionTick != mark || selectionMenuUp) return@postDelayed
-                        probeSelection { t, _ -> if (t.isBlank() && selectionTick == mark && !selectionMenuUp) host.showLinkMenu(this, null, null) }
+                    val mark = selTextTick
+                    if (!pressOwn) web.postDelayed({
+                        if (selTextTick != mark) return@postDelayed
+                        probeSelection { t, _ ->
+                            if (t.isBlank() && selTextTick == mark) {
+                                if (selectionMenuUp) (host as? MainActivity)?.hideSelectionMenu()
+                                host.showLinkMenu(this, null, null)
+                            }
+                        }
                     }, 600)
                     false
                 }
@@ -346,6 +363,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         if (text.isBlank() && !fromTop) return
         if (text.isBlank()) { lastSelection = ""; if (selectionMenuUp) m.hideSelectionMenu(); return }
         if (text == lastSelection && selectionMenuUp) return   // same text: keep the menu as it is
+        selTextTick++
         lastSelection = text
         m.showSelectionMenu(this, text, editable)
     }

@@ -3124,6 +3124,22 @@ class MainActivity : AppCompatActivity(), TabHost {
         pageMenu(tab, PressInfo(link = linkUrl, image = imageUrl, frame = (tab as? BlinkTab)?.pressedFrame(), linkText = linkText), x, y)
     }
 
+    override fun showFieldMenu(tab: BrowserTab) {
+        val (x, y) = (tab as? BlinkTab)?.lastTouch() ?: (frame.width / 2 to frame.height / 2)
+        val clip = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        val hasClip = clip.hasPrimaryClip() && (clip.primaryClip?.itemCount ?: 0) > 0
+        val bar = buildList<CtxMenu.Act> {
+            if (hasClip) add(CtxMenu.Act("\uf0ea", "Paste") {
+                val t = clip.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString().orEmpty()
+                tab.evaluate("document.execCommand('insertText',false,${org.json.JSONObject.quote(t)})") {}
+            })
+            add(CtxMenu.Act("\uf065", "Select all") {
+                tab.evaluate("(function(){var a=document.activeElement;if(a&&a.select)a.select();else document.execCommand('selectAll');})()") {}
+            })
+        }
+        pageMenu(tab, PressInfo(), x, y, bar = bar, lead = listOf(CtxMenu.header("Text box")))
+    }
+
     /** What was long-pressed on a page. */
     class PressInfo(val link: String? = null, val image: String? = null, val frame: String? = null, val linkText: String? = null)
     /** The long-press menu showing now (Back closes it). */

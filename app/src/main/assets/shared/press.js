@@ -18,9 +18,20 @@
       var el = document.elementFromPoint(t.clientX, t.clientY);
       // On text: the caret position under the finger lands in a text node (works inside nested elements too).
       var caret = document.caretRangeFromPoint ? document.caretRangeFromPoint(t.clientX, t.clientY) : null;
-      var text = !!(el && caret && caret.startContainer && caret.startContainer.nodeType === 3 &&
-                    caret.startContainer.textContent.trim() &&
-                    !/^(INPUT|TEXTAREA|SELECT|IMG|VIDEO|AUDIO)$/.test(el.tagName) && !el.isContentEditable);
+      // The caret lands in the nearest text even when the finger is well away from it (a blank spot beside a
+      // paragraph), so count it only when the finger is on a character itself.
+      var text = false;
+      if (el && caret && caret.startContainer && caret.startContainer.nodeType === 3 &&
+          !/^(INPUT|TEXTAREA|SELECT|IMG|VIDEO|AUDIO)$/.test(el.tagName) && !el.isContentEditable) {
+        var node = caret.startContainer, off = caret.startOffset, rg = document.createRange();
+        if (node.length > 0 && node.textContent.trim()) {
+          if (off < node.length) { rg.setStart(node, off); rg.setEnd(node, off + 1); }
+          else { rg.setStart(node, node.length - 1); rg.setEnd(node, node.length); }
+          var rc = rg.getBoundingClientRect();
+          text = rc.width > 0 && t.clientX >= rc.left - 6 && t.clientX <= rc.right + 6 &&
+                 t.clientY >= rc.top - 6 && t.clientY <= rc.bottom + 6;
+        }
+      }
       var a = el && el.closest ? el.closest('a[href]') : null;
       var link = a ? ((a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim()) : '';
       // A list or other tool item that handles its own long press (data-own-press) keeps it.
