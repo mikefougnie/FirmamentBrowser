@@ -60,6 +60,27 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         /** The selected text changed (from the page or a message frame): keep the selection menu in step with it. */
         @JavascriptInterface fun sel(text: String, editable: Boolean, fromTop: Boolean) { web.post { onSelectionChanged(text, editable, fromTop) } }
     }
+    /**
+     * Whether this tab's page has video or audio playing. Asked of the page every second and a half
+     * (the page script's reports can arrive before the app is listening, so they are not relied on).
+     */
+    private var mediaPolling = true
+    private val mediaPoll = object : Runnable {
+        override fun run() {
+            if (!mediaPolling) return
+            runCatching {
+                web.evaluateJavascript("(function(){try{var m=[].slice.call(document.querySelectorAll('video,audio'));" +
+                    "return m.some(function(x){return !x.paused&&!x.ended&&x.readyState>2;})}catch(e){return false}})()") { raw ->
+                    val playing = raw == "true"
+                    // Only tabs that have media (or had it, to report that it stopped) go to the playback list.
+                    if (playing || Playback.isPlaying(id)) runCatching { Playback.update(activity, id, playing, title, runCatching { android.net.Uri.parse(url).host }.getOrNull() ?: "") }
+                }
+            }
+            web.postDelayed(this, 1500)
+        }
+    }
+    init { web.postDelayed(mediaPoll, 1500) }
+
     /** Set for a tool tab: return true to stop a main-frame navigation (it was opened elsewhere). */
     var navGuard: ((String) -> Boolean)? = null
     override val view: View get() = web
@@ -681,6 +702,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     }
 
     override fun destroy() {
+        mediaPolling = false
         Playback.forget(activity, id)
         Extensions.detach(this); cdp?.close(); web.stopLoading(); web.destroy()
         // Private tab: wipe its cookie jar and storage once no other tab uses that session.
