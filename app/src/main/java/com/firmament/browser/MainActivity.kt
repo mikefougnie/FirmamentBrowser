@@ -725,12 +725,17 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     /** Tab background: border on top and sides with rounded top corners. The open tab is the
      *  address bar's colour and covers the strip's bottom line; the others stop above it. */
-    private fun tabBackground(open: Boolean): android.graphics.drawable.Drawable {
+    private fun tabBackground(open: Boolean, playing: Boolean = false): android.graphics.drawable.Drawable {
         if (open) return TabShape(glassColor(), pal.border, dp(1).toFloat(), dp(6).toFloat(), dp(4).toFloat())
         val p = pal; val r = dp(6).toFloat()
         val top = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
         val edge = android.graphics.drawable.GradientDrawable().apply { setColor(p.border); cornerRadii = top }
         val fill = android.graphics.drawable.GradientDrawable().apply { setColor(stripColor()); cornerRadii = top }
+        if (playing) {
+            // A playing tab that is not open: its fill runs down over the strip's line, so its media bar hangs
+            // from it, like the open tab. The line stays under the other tabs.
+            return android.graphics.drawable.LayerDrawable(arrayOf(edge, fill)).apply { setLayerInset(0, 0, 0, 0, 0); setLayerInset(1, dp(1), dp(1), dp(1), 0) }
+        }
         return android.graphics.drawable.LayerDrawable(arrayOf(edge, fill)).apply { setLayerInset(0, 0, 0, 0, dp(1)); setLayerInset(1, dp(1), dp(1), dp(1), dp(1)) }
     }
 
@@ -1148,7 +1153,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             val chip = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), 0, 0, 0)
-                background = tabBackground(active)
+                background = tabBackground(active, g == null && !active && (Playback.isPlaying(t.id) || Playback.hasMedia(t.id)))
                 if (g != null) {
                     // A group: tap for its tabs, in a drop-down.
                     setOnClickListener { v -> showGroup(g, v) }

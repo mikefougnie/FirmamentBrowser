@@ -126,11 +126,11 @@ object VolumePopup {
 
         refreshPlay(); refreshVol()
         // Drop down from the tab strip, across the whole screen.
-        // Start at the tab strip's bottom edge and cover its 1 dp line, so no line shows between the bar and the tab.
+        // Start at the tab strip's bottom edge: the playing tab already runs down over the strip's line.
         var strip: View? = anchor
         while (strip != null && strip.tag != "strip") strip = strip.parent as? View
         val loc = IntArray(2); anchor.getLocationInWindow(loc)
-        val top = strip?.let { s -> val sl = IntArray(2); s.getLocationInWindow(sl); sl[1] + s.height - dp(1) }
+        val top = strip?.let { s -> val sl = IntArray(2); s.getLocationInWindow(sl); sl[1] + s.height }
         pop = PopupWindow(box, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT, true).apply {
             isOutsideTouchable = true; elevation = dp(8).toFloat()
             setBackgroundDrawable(ColorDrawable(0))

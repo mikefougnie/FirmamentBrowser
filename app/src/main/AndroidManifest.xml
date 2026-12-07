@@ -17,6 +17,7 @@
     <!-- Claude connector: stays connected to the relay while you chat in the Claude app -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
@@ -44,7 +45,9 @@
         android:theme="@style/Theme.Firmament"
         android:hardwareAccelerated="true"
         android:largeHeap="true">
-        <activity android:name=".MediaGrabberActivity" android:exported="false" android:label="Media Grabber" />
+        <activity android:name=".MediaGrabberActivity" android:exported="false" android:label="Media Grabber"
+            android:theme="@android:style/Theme.DeviceDefault.Dialog" />
+        <service android:name=".MediaGrabService" android:exported="false" android:foregroundServiceType="dataSync" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
