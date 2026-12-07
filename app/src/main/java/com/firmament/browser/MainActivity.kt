@@ -1187,10 +1187,10 @@ class MainActivity : AppCompatActivity(), TabHost {
                 if (Playback.isPlaying(t.id) || Playback.hasMedia(t.id) || t.muted || t.volume < 1f) chip.addView(TextView(this).apply {
                     text = if (t.muted || t.volume == 0f) "\uf6a9" else if (t.volume < 0.5f) "\uf027" else "\uf028"
                     typeface = Fa.font(this@MainActivity); textSize = 12f; gravity = Gravity.CENTER
-                    setTextColor(if (t.muted) pal.muted else pal.accent); setPadding(dp(8), 0, dp(2), 0); minWidth = dp(30)
+                    setTextColor(if (t.muted) pal.muted else pal.accent); setPadding(0, 0, 0, 0)
                     contentDescription = "Volume"
                     setOnClickListener { v -> VolumePopup.show(this@MainActivity, v, t) { renderTabs() } }
-                }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+                }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginEnd = dp(6) })
             }
             chip.addView(TextView(this).apply {
                 text = if (g != null) groups[g]!!.name + (if (active) " · " + face.title else "") else chipText(t)
