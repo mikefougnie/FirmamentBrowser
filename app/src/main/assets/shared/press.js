@@ -40,7 +40,12 @@
         var editable = !!(a && (a.isContentEditable || box));
         var text = '';
         if (box) text = a.value.substring(a.selectionStart, a.selectionEnd);
-        else { var s = window.getSelection(); text = s ? s.toString() : ''; }
+        else {
+          var s = window.getSelection();
+          // Text inside a list row that handles its own long press (a mail subject, say) is not selectable here.
+          var n = s && s.anchorNode, host = n && (n.nodeType === 1 ? n : n.parentElement);
+          text = s && !(host && host.closest && host.closest('[data-own-press]')) ? s.toString() : '';
+        }
         // Also from message frames (fromTop false): their selection is not the page's.
         window.FmPress.sel(text, editable, window === window.top);
       } catch (_) {}

@@ -85,7 +85,7 @@
   .pane .pe { color: var(--muted); font-size: 12.5px; margin: 2px 10px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .item.tag { box-shadow: inset 3px 0 0 var(--tag); padding-left: 10px; }
   /* Long-press options and selecting several messages */
-  .item { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .item, .item * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .item .ck { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border); margin-top: 1px; display: none; align-items: center; justify-content: center; font: 900 11px FA; color: var(--on-accent); }
   body.selecting .item .ck { display: flex; } body.selecting .item .dot { display: none; }
   .item.picked { background: var(--selected); } .item.picked .ck { background: var(--accent); border-color: var(--accent); }
@@ -177,6 +177,7 @@ async function loadAll(first) {
   total = Object.values(allPages).some(p => p.items.length < p.total) ? msgs.length + 1 : msgs.length;
 }
 function drawList() {
+  try { getSelection().removeAllRanges(); } catch (_) {}   // the list never keeps a text selection
   const m = $('#main');
   if (!msgs.length) {
     m.innerHTML = acc === 'all' ? '<div class="empty"><span class="fa" style="font-size:34px;color:var(--accent)">&#xf01c;</span><br><br>Nothing in your inboxes.<br><br><button id="addAcc">Add an email account</button></div>'

@@ -321,7 +321,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     /** The selected text, and whether the focused box is editable (for the selection menu). */
     fun probeSelection(then: (text: String, editable: Boolean) -> Unit) {
         // The page's selection, or else the selection inside a message frame (same-origin iframes).
-        web.evaluateJavascript("(function(){function st(w){try{var s=w.getSelection();return s?s.toString():''}catch(e){return ''}}" +
+        web.evaluateJavascript("(function(){function st(w){try{var s=w.getSelection();if(!s)return '';var n=s.anchorNode;var h=n&&(n.nodeType===1?n:n.parentElement);if(h&&h.closest&&h.closest('[data-own-press]'))return '';return s.toString()}catch(e){return ''}}" +
             "var t=st(window);if(!t){var fs=document.querySelectorAll('iframe');for(var i=0;i<fs.length;i++){try{t=st(fs[i].contentWindow);if(t)break;}catch(e){}}}" +
             "var a=document.activeElement;return JSON.stringify({t:t,e:!!(a&&(a.isContentEditable||/^(input|textarea)$/i.test(a.tagName)))});})()") { raw ->
             val (t, e) = runCatching {
