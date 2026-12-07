@@ -38,7 +38,7 @@ object CtxMenu {
      * (taps outside go through to the page, which ends the selection and closes the menu).
      */
     fun show(a: Activity, parent: View, x: Int, y: Int, bar: List<Act>, rows: List<Row>, focusable: Boolean = true,
-             onDismiss: () -> Unit = {}, below: Int? = null): PopupWindow {
+             below: Int? = null, onDismiss: () -> Unit = {}): PopupWindow {
         val d = a.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).roundToInt()
         val pal = Breeze.pal(a)
