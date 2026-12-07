@@ -53,6 +53,8 @@ object CtxMenu {
         lateinit var placeAt: (Int) -> Int
         lateinit var minBtn: TextView
         var minimized = false
+        val cells = mutableListOf<View>()
+        var barStrip: LinearLayout? = null
         var fullHeight = 0
 
         val divider = View(a).apply { setBackgroundColor(pal.border) }
@@ -61,6 +63,9 @@ object CtxMenu {
         fun setMinimized(m: Boolean) {
             minimized = m
             scroll.visibility = if (m) View.GONE else View.VISIBLE
+            // Minimized, the icon bar is shorter: smaller cells and less padding.
+            cells.forEach { c -> (c.layoutParams as? LinearLayout.LayoutParams)?.let { it.height = dp(if (m) 40 else 54); c.layoutParams = it } }
+            barStrip?.setPadding(dp(6), dp(if (m) 2 else 6), dp(6), dp(if (m) 2 else 6))
             divider.visibility = if (m || rows.isEmpty()) View.GONE else View.VISIBLE
             minBtn.text = if (m) "\uf2d0" else "\uf2d1"
             minBtn.contentDescription = if (m) "Show the whole menu" else "Minimize to the icon bar"
@@ -83,6 +88,7 @@ object CtxMenu {
         // ---- the icon bar ----
         if (bar.isNotEmpty()) {
             val strip = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), dp(6), dp(6), dp(6)) }
+            barStrip = strip
             bar.forEach { act ->
                 // Each action: its icon (paired with a second icon if it has one) and its name underneath.
                 val cell = LinearLayout(a).apply {
@@ -98,6 +104,7 @@ object CtxMenu {
                     })
                     addView(TextView(a).apply { text = act.label; textSize = 10f; setTextColor(pal.muted); maxLines = 1; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.CENTER })
                 }
+                cells += cell
                 strip.addView(cell, LinearLayout.LayoutParams(0, dp(54), 1f))
             }
             strip.addView(controls, LinearLayout.LayoutParams(WRAP_CONTENT, dp(54)))

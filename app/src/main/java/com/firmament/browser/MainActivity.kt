@@ -3281,9 +3281,22 @@ class MainActivity : AppCompatActivity(), TabHost {
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
                 },
             )
+            // What the selection (or the whole address) is, taken now, as the menu opens.
+            val a0 = urlBar.selectionStart.coerceAtLeast(0); val a1 = urlBar.selectionEnd.coerceAtLeast(a0)
+            val picked = urlBar.text.substring(a0, a1).ifBlank { urlBar.text.toString() }
+            fun copyText(what: String, text: String) { (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(what, text)); if (android.os.Build.VERSION.SDK_INT < 33) notice("$what copied") }
+            fun shareText(text: String) = startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+            val rows = listOf(
+                CtxMenu.Row("Go to it", "\uf061", picked.take(80), false, false) { go(picked) },
+                CtxMenu.Row("Search the web for it", "\uf002", null, false, false) { newTab("https://www.google.com/search?q=" + Uri.encode(picked), false) },
+                CtxMenu.Row("Paste and go", "\uf0ea", null, false, false) { urlBar.onTextContextMenuItem(android.R.id.paste); go(urlBar.text.toString()) },
+                CtxMenu.Row("Copy page address", "\uf0c5", null, false, false) { tab()?.url?.let { copyText("Page address", it) } },
+                CtxMenu.Row("Share page", "\uf1e0", null, false, false) { tab()?.url?.let { shareText(it) } },
+                CtxMenu.Row("Clear the address", "\uf00d", null, true, false) { urlBar.setText("") },
+            )
             // Dropped down from the address bar, across the page width, like the media bar from a tab.
             val loc = IntArray(2); urlBar.getLocationInWindow(loc)
-            sheet = CtxMenu.show(this@MainActivity, frame, 0, 0, bar, emptyList(), focusable = false, below = loc[1] + urlBar.height)
+            sheet = CtxMenu.show(this@MainActivity, frame, 0, 0, bar, rows, focusable = false, below = loc[1] + urlBar.height)
             return true
         }
         override fun onPrepareActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean = false
