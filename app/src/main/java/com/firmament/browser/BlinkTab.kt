@@ -331,7 +331,6 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             then(t, e)
         }
     }
-    }
 
     /** The frame the last long press was in (its address), if it was in a frame. */
     fun pressedFrame(): String? = pressFrame?.takeIf { it.isNotBlank() }
