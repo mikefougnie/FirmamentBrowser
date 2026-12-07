@@ -86,6 +86,7 @@
   .item.tag { box-shadow: inset 3px 0 0 var(--tag); padding-left: 10px; }
   /* Long-press options and selecting several messages */
   .item, .item * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  body.listing, body.listing * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .item .ck { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border); margin-top: 1px; display: none; align-items: center; justify-content: center; font: 900 11px FA; color: var(--on-accent); }
   body.selecting .item .ck { display: flex; } body.selecting .item .dot { display: none; }
   .item.picked { background: var(--selected); } .item.picked .ck { background: var(--accent); border-color: var(--accent); }
@@ -178,6 +179,7 @@ async function loadAll(first) {
 }
 function drawList() {
   try { getSelection().removeAllRanges(); } catch (_) {}   // the list never keeps a text selection
+  document.body.classList.add('listing');                  // no text selection in the inbox (only in an open message)
   const m = $('#main');
   if (!msgs.length) {
     m.innerHTML = acc === 'all' ? '<div class="empty"><span class="fa" style="font-size:34px;color:var(--accent)">&#xf01c;</span><br><br>Nothing in your inboxes.<br><br><button id="addAcc">Add an email account</button></div>'
@@ -312,7 +314,7 @@ async function open(x) {
 let allowImages = false;
 function showRead(r, again) {
   if (!r) return showList(true);
-  view = 'read'; $('#compose').style.display = 'none';
+  view = 'read'; document.body.classList.remove('listing'); $('#compose').style.display = 'none';
   const A = r.acc || acc, F = r.folder || folder;
   $('#heading').textContent = r.subject; $('#sub').textContent = accName(A);
   const m = $('#main');

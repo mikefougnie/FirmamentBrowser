@@ -53,6 +53,19 @@
     var t = media.filter(function (m) { return !m.paused; })[0] || media.filter(function (m) { return m.currentTime > 0; })[0] || media[0];
     if (t) t.currentTime = Math.max(0, Math.min(t.duration || Infinity, t.currentTime + sec));
   };
+  // Restart the playing video or audio from the beginning.
+  window.__fmMediaRestart = function () {
+    var media = [].slice.call(document.querySelectorAll('video, audio'));
+    var t = media.filter(function (m) { return !m.paused; })[0] || media.filter(function (m) { return m.currentTime > 0; })[0] || media[0];
+    if (t) t.currentTime = 0;
+  };
+  // Next item: the page's own next button when it has one (YouTube), else its Shift+N shortcut.
+  window.__fmMediaNext = function () {
+    var b = document.querySelector('.ytp-next-button, [aria-label="Next"], [aria-label="Next track"], [title="Next"]');
+    if (b && b.offsetParent !== null) { b.click(); return; }
+    var k = { key: 'N', code: 'KeyN', shiftKey: true, bubbles: true };
+    (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', k));
+  };
   window.__fmMediaToggle = function (cmd) {
     var media = [].slice.call(document.querySelectorAll('video, audio'));
     var on = media.filter(function (m) { return !m.paused; });
