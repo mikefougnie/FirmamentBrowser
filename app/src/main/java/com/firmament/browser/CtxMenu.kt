@@ -12,6 +12,8 @@ import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -39,7 +41,6 @@ object CtxMenu {
         val pal = Breeze.pal(a)
         val fa = Fa.font(a)
         val dm = a.resources.displayMetrics
-        val width = min((dm.widthPixels * 0.86).toInt(), dp(300))
         val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         lateinit var popup: PopupWindow
 
@@ -96,19 +97,25 @@ object CtxMenu {
         val scroll = ScrollView(a).apply { addView(list); isVerticalScrollBarEnabled = false }
         box.addView(scroll)
 
-        popup = PopupWindow(box, width, WRAP_CONTENT, focusable).apply {
-            setBackgroundDrawable(GradientDrawable().apply { setColor(pal.view); setStroke(dp(1), pal.border); cornerRadius = dp(8).toFloat() })
+        // A sheet: the full width of the page, stuck to the bottom edge (above the navigation bar),
+        // with rounded top corners, like the app's other menus.
+        val r = dp(14).toFloat()
+        val sheetW = if (parent.width > 0) parent.width else dm.widthPixels
+        val navInset = ViewCompat.getRootWindowInsets(parent)?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+        box.setPadding(0, 0, 0, navInset)
+        popup = PopupWindow(box, sheetW, WRAP_CONTENT, focusable).apply {
+            setBackgroundDrawable(GradientDrawable().apply {
+                setColor(pal.view); setStroke(dp(1), pal.border)
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            })
             elevation = dp(12).toFloat(); isOutsideTouchable = true
             setOnDismissListener { onDismiss() }
         }
-        // Fit on screen: measure, cap the height, and open away from the edges.
-        box.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.AT_MOST))
-        val maxH = (dm.heightPixels * 0.72).toInt()
-        val h = min(box.measuredHeight, maxH)
-        popup.height = h
-        val left = (x - width / 2).coerceIn(dp(8), dm.widthPixels - width - dp(8))
-        val top = if (y + dp(16) + h < dm.heightPixels - dp(24)) y + dp(16) else (y - h - dp(16)).coerceAtLeast(dp(24))
-        popup.showAtLocation(parent, Gravity.NO_GRAVITY, left, top)
+        // Measure, and cap the height so the sheet never covers the whole page.
+        box.measure(View.MeasureSpec.makeMeasureSpec(sheetW, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.AT_MOST))
+        val maxH = (dm.heightPixels * 0.6).toInt()
+        popup.height = min(box.measuredHeight, maxH)
+        popup.showAtLocation(parent, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, 0, 0)
         return popup
     }
 }

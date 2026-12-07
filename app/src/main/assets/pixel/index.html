@@ -392,8 +392,11 @@ async function saveFile(as) {
 }
 $('#saveBtn').onclick = () => saveFile(false);
 async function openFile() {
+  try { await loadOpened(await call('openImage')); } catch (e) { if (e !== 'Cancelled') toast(e); }
+}
+// Open an image (a picked file, or one sent from the browser): {name, canSave, data}.
+async function loadOpened(r) {
   try {
-    const r = await call('openImage');
     const img = new Image();
     img.onload = () => {
       let w = img.naturalWidth, h = img.naturalHeight;
@@ -502,6 +505,8 @@ drawTools(); drawColors();
 resize();
 if (!load()) newDoc(32, 32); else { fit(); title(); draw(); }
 new ResizeObserver(() => resize()).observe($('#stage'));
+// An image sent from the browser ("Open in pixel editor") opens when the editor starts.
+call('pendingImage').then(r => { if (r && r.data) loadOpened(r); }).catch(() => {});
 }
 </script>
 </body>

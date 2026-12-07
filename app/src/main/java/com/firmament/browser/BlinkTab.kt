@@ -48,11 +48,14 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     /** Set by the page script (press.js) when a finger goes down: the frame it is in, and whether it is on text. */
     @Volatile private var pressFrame: String? = null
     @Volatile private var pressText = false
+    @Volatile private var pressLink = ""
     private var selectionTick = 0
     /** True while Firmament's selection menu is showing for this tab. */
     var selectionMenuUp = false
     private val pressBridge = object {
-        @JavascriptInterface fun set(frame: String, text: Boolean) { pressFrame = frame; pressText = text }
+        @JavascriptInterface fun set(frame: String, text: Boolean, link: String) { pressFrame = frame; pressText = text; pressLink = link }
+        /** The selected text changed (from the page script): keep the selection menu in step with it. */
+        @JavascriptInterface fun sel(text: String, editable: Boolean) { web.post { onSelectionChanged(text, editable) } }
     }
     /** Set for a tool tab: return true to stop a main-frame navigation (it was opened elsewhere). */
     var navGuard: ((String) -> Boolean)? = null
@@ -292,7 +295,14 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     /** The WebView asked for a selection toolbar: the text is selected, so show Firmament's menu for it. */
     private fun selectionStarted() {
         selectionTick++
-        probeSelection { t, editable -> if (t.isNotBlank()) (host as? MainActivity)?.showSelectionMenu(this, t, editable) }
+        probeSelection { t, editable -> onSelectionChanged(t, editable) }
+    }
+
+    /** The selection changed: show (or refresh) Firmament's menu for it, or take it down when nothing is selected. */
+    private fun onSelectionChanged(text: String, editable: Boolean) {
+        val m = host as? MainActivity ?: return
+        if (text.isBlank()) { if (selectionMenuUp) m.hideSelectionMenu(); return }
+        m.showSelectionMenu(this, text, editable)
     }
 
     /** The selected text, and whether the focused box is editable (for the selection menu). */
@@ -309,6 +319,9 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
 
     /** The frame the last long press was in (its address), if it was in a frame. */
     fun pressedFrame(): String? = pressFrame?.takeIf { it.isNotBlank() }
+
+    /** The text of the link the last long press was on, if it was on a link. */
+    fun pressedLinkText(): String? = pressLink.takeIf { it.isNotBlank() }
 
     /** Where the last touch went down, in window coordinates (for placing a menu). */
     fun lastTouch(): Pair<Int, Int> {

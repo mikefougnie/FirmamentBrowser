@@ -12,6 +12,12 @@ class PixelTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page = "pixel/index.html"
     override fun bridge(): Any = PixelBridge()
 
+    companion object {
+        /** An image another part of the browser sent here (for example "Open in pixel editor"); the page takes it once. */
+        @Volatile var pending: Pending? = null
+        class Pending(val name: String, val mime: String, val bytes: ByteArray)
+    }
+
     /** The file that was opened (Save writes back to it); null for a new drawing. */
     private var current: Uri? = null
     private var currentName = ""
@@ -58,6 +64,13 @@ class PixelTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
             saveCb = cb; savePng = Base64.decode(pngBase64.substringAfter(','), Base64.DEFAULT); saveAs.launch(suggested)
         }
         @JavascriptInterface fun newDrawing() { current = null; currentName = "" }
+        /** The image sent from the browser (if any), once: the page opens it as a new drawing. */
+        @JavascriptInterface fun pendingImage(cb: String) = async(cb) {
+            val p = pending ?: return@async null
+            pending = null; current = null; currentName = p.name
+            JSONObject().put("name", p.name).put("canSave", false)
+                .put("data", "data:${p.mime};base64," + Base64.encodeToString(p.bytes, Base64.NO_WRAP)).toString()
+        }
         /** Share the PNG with another app. */
         @JavascriptInterface fun sharePng(pngBase64: String, name: String) = runOnUiThread {
             val dir = java.io.File(cacheDir, "share").apply { mkdirs() }

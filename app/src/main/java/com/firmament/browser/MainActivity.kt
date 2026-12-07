@@ -3068,7 +3068,8 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     override fun showLinkMenu(tab: BrowserTab, linkUrl: String?, imageUrl: String?) {
         val (x, y) = (tab as? BlinkTab)?.lastTouch() ?: (frame.width / 2 to frame.height / 2)
-        pageMenu(tab, PressInfo(link = linkUrl, image = imageUrl, frame = (tab as? BlinkTab)?.pressedFrame()), x, y)
+        val linkText = if (linkUrl != null) (tab as? BlinkTab)?.pressedLinkText() else null
+        pageMenu(tab, PressInfo(link = linkUrl, image = imageUrl, frame = (tab as? BlinkTab)?.pressedFrame(), linkText = linkText), x, y)
     }
 
     /** What was long-pressed on a page. */
@@ -3090,10 +3091,24 @@ class MainActivity : AppCompatActivity(), TabHost {
         val web = tab.url.startsWith("http")
         fun share(text: String, subject: String? = null) = startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).apply { subject?.let { putExtra(Intent.EXTRA_SUBJECT, it) } }, null))
         fun copy(text: String, what: String) { (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(what, text)); if (android.os.Build.VERSION.SDK_INT < 33) notice("$what copied") }
-        val icons = bar ?: when {
-            info.link != null -> listOf(CtxMenu.Act("\uf0c5", "Copy link") { copy(info.link, "Link") }, CtxMenu.Act("\uf1e0", "Share link") { share(info.link) })
-            info.image != null -> listOf(CtxMenu.Act("\uf0c5", "Copy image address") { copy(info.image, "Image address") }, CtxMenu.Act("\uf1e0", "Share image link") { share(info.image) })
-            else -> listOf(CtxMenu.Act("\uf0c5", "Copy page address") { copy(pageAddr, "Address") }, CtxMenu.Act("\uf1e0", "Share page") { share(pageAddr, tab.title) })
+        val ua = (tab as? BlinkTab)?.web?.settings?.userAgentString ?: ""
+        // The icon bar: for a link, copy its address or its text, and share it; for an image, copy it,
+        // download it, or open it in the pixel editor; otherwise copy and share the page's address.
+        val icons = bar ?: buildList<CtxMenu.Act> {
+            info.link?.let { l ->
+                add(CtxMenu.Act("\uf0c5", "Copy link address") { copy(l, "Link address") })
+                info.linkText?.takeIf { it.isNotBlank() }?.let { t -> add(CtxMenu.Act("\uf031", "Copy link text") { copy(t, "Link text") }) }
+                add(CtxMenu.Act("\uf1e0", "Share link") { share(l) })
+            }
+            info.image?.let { img ->
+                add(CtxMenu.Act("\uf0c5", "Copy image") { copyImage(tab, img) })
+                add(CtxMenu.Act("\uf019", "Download image") { download(img, ua, null, null, tab.cookieHeader(img), tab.url) })
+                add(CtxMenu.Act("\uf1fc", "Open in pixel editor") { openImageInPixel(tab, img) })
+            }
+            if (isEmpty()) {
+                add(CtxMenu.Act("\uf0c5", "Copy page address") { copy(pageAddr, "Address") })
+                add(CtxMenu.Act("\uf1e0", "Share page") { share(pageAddr, tab.title) })
+            }
         }
 
         val rows = mutableListOf<CtxMenu.Row>()
@@ -3104,13 +3119,11 @@ class MainActivity : AppCompatActivity(), TabHost {
             rows += CtxMenu.Row("Open in background tab", "\uf24d", null, false, false) { val cur = current; newTab(l, false); switchTo(cur) }
             rows += CtxMenu.Row("Open with a separate login", "\uf21b", null, false, false) { newTab(l, true) }
             rows += CtxMenu.Row("Open in split screen", "\uf0db", null, false, false) { val cur = current; newTab(l, false); val nt = current; switchTo(cur); runCatching { startSplit(tabs[nt]) } }
-            if (!l.startsWith("firmament:")) rows += CtxMenu.Row("Download linked file", "\uf019", null, false, false) { download(l, (tab as? BlinkTab)?.web?.settings?.userAgentString ?: "", null, null, tab.cookieHeader(l), tab.url) }
-            info.linkText?.takeIf { it.isNotBlank() }?.let { t -> rows += CtxMenu.Row("Copy link text", "\uf031", t.take(80), false, false) { copy(t, "Text") } }
+            if (!l.startsWith("firmament:")) rows += CtxMenu.Row("Download linked file", "\uf019", null, false, false) { download(l, ua, null, null, tab.cookieHeader(l), tab.url) }
         }
         info.image?.let { img ->
             rows += CtxMenu.header("Image")
             rows += CtxMenu.Row("Open image in new tab", "\uf03e", null, false, false) { newTab(img, false) }
-            rows += CtxMenu.Row("Save image", "\uf019", null, false, false) { download(img, (tab as? BlinkTab)?.web?.settings?.userAgentString ?: "", null, null, tab.cookieHeader(img), tab.url) }
             rows += CtxMenu.Row("Search for this image", "\uf002", null, false, false) { newTab("https://lens.google.com/uploadbyurl?url=" + Uri.encode(img), false) }
         }
         rows += CtxMenu.header(if (isTool) "This tool" else "Page")
@@ -3178,6 +3191,43 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     fun hideSelectionMenu() {
         selPop?.dismiss(); selPop = null
+    }
+
+    /** An image the page showed, fetched with the page's cookies (on a background thread). */
+    private class Fetched(val name: String, val mime: String, val bytes: ByteArray)
+
+    private fun fetchImage(tab: BrowserTab, img: String, then: (Fetched) -> Unit) {
+        kotlin.concurrent.thread {
+            runCatching {
+                val conn = java.net.URL(img).openConnection() as java.net.HttpURLConnection
+                conn.instanceFollowRedirects = true; conn.connectTimeout = 15_000; conn.readTimeout = 30_000
+                (tab as? BlinkTab)?.web?.settings?.userAgentString?.let { conn.setRequestProperty("User-Agent", it) }
+                tab.cookieHeader(img)?.let { conn.setRequestProperty("Cookie", it) }
+                if (tab.url.isNotBlank()) conn.setRequestProperty("Referer", tab.url)
+                val bytes = conn.inputStream.use { it.readBytes() }
+                if (bytes.size > 25_000_000) error("that image is too big")
+                val mime = (conn.contentType ?: "image/png").substringBefore(';').trim()
+                val name = runCatching { java.net.URI(img).path.substringAfterLast('/') }.getOrDefault("").ifBlank { "image" }
+                Fetched(name, mime, bytes)
+            }.onSuccess { f -> runOnUiThread { then(f) } }
+             .onFailure { e -> runOnUiThread { notice("Couldn't load that image: ${e.message}") } }
+        }
+    }
+
+    /** Copy an image to the clipboard as an image (other apps can paste it). */
+    private fun copyImage(tab: BrowserTab, img: String) = fetchImage(tab, img) { f ->
+        val ext = when (f.mime) { "image/jpeg" -> "jpg"; "image/gif" -> "gif"; "image/webp" -> "webp"; else -> "png" }
+        val file = java.io.File(java.io.File(cacheDir, "share").apply { mkdirs() }, "copied-image.$ext")
+        file.writeBytes(f.bytes)
+        val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", file)
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newUri(contentResolver, "image", uri))
+        toast("Image copied")
+    }
+
+    /** Open an image the page showed in the pixel editor (as a new drawing). */
+    private fun openImageInPixel(tab: BrowserTab, img: String) = fetchImage(tab, img) { f ->
+        PixelTool.pending = PixelTool.Pending(f.name, f.mime, f.bytes)
+        openTool("pixel")
     }
 
     private fun copySmall(s: String) {
