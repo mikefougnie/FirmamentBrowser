@@ -187,7 +187,7 @@ function drawList() {
     return;
   }
   const all = acc === 'all';
-  m.innerHTML = msgs.map((x, i) => '<div class="item' + (x.seen ? ' seen' : '') + (all ? ' tag" style="--tag:' + accColor(x.acc) : '') + '" data-i="' + i + '"><div class="ck">&#xf00c;</div><div class="dot"></div><div class="body"><div class="top"><div class="who">' +
+  m.innerHTML = msgs.map((x, i) => '<div class="item' + (x.seen ? ' seen' : '') + (all ? ' tag" style="--tag:' + accColor(x.acc) : '') + '" data-own-press data-i="' + i + '"><div class="ck">&#xf00c;</div><div class="dot"></div><div class="body"><div class="top"><div class="who">' +
     esc(folder === 'Sent' ? 'To: ' + (x.to || '') : x.from || x.fromFull || '(unknown)') + '</div><div class="when">' + esc(ago(x.date)) + '</div></div><div class="sub">' + esc(x.subject) + '</div></div></div>').join('') +
     (msgs.length < total ? '<div class="btns" style="justify-content:center"><button id="more">Show older</button></div>' : '');
   m.querySelectorAll('.item').forEach(el => {
@@ -202,11 +202,18 @@ function drawList() {
 // ---------------- Long-press options, selecting ----------------
 const picked = new Map();
 const key = x => (x.acc || acc) + '|' + (x.folder || folder) + '|' + x.uid;
+// A long press on a row: touch events, which the WebView keeps delivering while it starts its own long press
+// (pointer events get cancelled by it). A mouse long press works too.
 function holdItem(el, fn) {
   let t = null, sx = 0, sy = 0;
-  el.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; clearTimeout(t); t = setTimeout(() => { t = null; el.dataset.held = '1'; if (navigator.vibrate) navigator.vibrate(12); fn(); }, 450); });
-  el.addEventListener('pointermove', e => { if (t && (Math.abs(e.clientX - sx) > 8 || Math.abs(e.clientY - sy) > 8)) { clearTimeout(t); t = null; } });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => el.addEventListener(ev, () => { clearTimeout(t); t = null; }));
+  const start = (x, y) => { sx = x; sy = y; clearTimeout(t); t = setTimeout(() => { t = null; el.dataset.held = '1'; if (navigator.vibrate) navigator.vibrate(12); fn(); }, 450); };
+  const stop = () => { clearTimeout(t); t = null; };
+  el.addEventListener('touchstart', e => { const p = e.touches[0]; if (p) start(p.clientX, p.clientY); }, { passive: true });
+  el.addEventListener('touchmove', e => { const p = e.touches[0]; if (t && p && (Math.abs(p.clientX - sx) > 8 || Math.abs(p.clientY - sy) > 8)) stop(); }, { passive: true });
+  ['touchend', 'touchcancel'].forEach(ev => el.addEventListener(ev, stop));
+  el.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') start(e.clientX, e.clientY); });
+  el.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && t && (Math.abs(e.clientX - sx) > 8 || Math.abs(e.clientY - sy) > 8)) stop(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => el.addEventListener(ev, e => { if (e.pointerType === 'mouse' || ev !== 'pointerup') stop(); }));
   el.addEventListener('contextmenu', e => e.preventDefault());
 }
 function sheet(title, sub, opts) {

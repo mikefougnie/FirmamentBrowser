@@ -10,7 +10,7 @@
       var t = e.touches && e.touches[0];
       if (!t || !window.FmPress) return;
       var frame = '';
-      if (window !== window.top) frame = location.href;
+      if (window !== window.top) frame = /^https?:/i.test(location.href) ? location.href : '';
       else {
         var at = document.elementFromPoint(t.clientX, t.clientY);
         if (at && at.tagName === 'IFRAME') frame = at.src || '';
@@ -23,13 +23,14 @@
                     !/^(INPUT|TEXTAREA|SELECT|IMG|VIDEO|AUDIO)$/.test(el.tagName) && !el.isContentEditable);
       var a = el && el.closest ? el.closest('a[href]') : null;
       var link = a ? ((a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim()) : '';
-      window.FmPress.set(frame, text, link);
+      // A list or other tool item that handles its own long press (data-own-press) keeps it.
+      var own = !!(el && el.closest && el.closest('[data-own-press]'));
+      window.FmPress.set(frame, text, link, own);
     } catch (_) {}
   }, { capture: true, passive: true });
 
   var selTimer = 0;
   document.addEventListener('selectionchange', function () {
-    if (window !== window.top) return;
     clearTimeout(selTimer);
     selTimer = setTimeout(function () {
       try {
@@ -40,7 +41,8 @@
         var text = '';
         if (box) text = a.value.substring(a.selectionStart, a.selectionEnd);
         else { var s = window.getSelection(); text = s ? s.toString() : ''; }
-        window.FmPress.sel(text, editable);
+        // Also from message frames (fromTop false): their selection is not the page's.
+        window.FmPress.sel(text, editable, window === window.top);
       } catch (_) {}
     }, 250);
   });

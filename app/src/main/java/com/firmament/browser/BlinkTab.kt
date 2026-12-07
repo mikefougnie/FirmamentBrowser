@@ -51,13 +51,14 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     @Volatile private var pressFrame: String? = null
     @Volatile private var pressText = false
     @Volatile private var pressLink = ""
+    @Volatile private var pressOwn = false
     private var selectionTick = 0
     /** True while Firmament's selection menu is showing for this tab. */
     var selectionMenuUp = false
     private val pressBridge = object {
-        @JavascriptInterface fun set(frame: String, text: Boolean, link: String) { pressFrame = frame; pressText = text; pressLink = link }
-        /** The selected text changed (from the page script): keep the selection menu in step with it. */
-        @JavascriptInterface fun sel(text: String, editable: Boolean) { web.post { onSelectionChanged(text, editable) } }
+        @JavascriptInterface fun set(frame: String, text: Boolean, link: String, own: Boolean) { pressFrame = frame; pressText = text; pressLink = link; pressOwn = own }
+        /** The selected text changed (from the page or a message frame): keep the selection menu in step with it. */
+        @JavascriptInterface fun sel(text: String, editable: Boolean, fromTop: Boolean) { web.post { onSelectionChanged(text, editable, fromTop) } }
     }
     /** Set for a tool tab: return true to stop a main-frame navigation (it was opened elsewhere). */
     var navGuard: ((String) -> Boolean)? = null
@@ -288,7 +289,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
                     // start a selection, offer the page menu instead.
                     // (Checked after the selection has had time to start, so the page menu doesn't cover it.)
                     val mark = selectionTick
-                    if (!pressText) web.postDelayed({
+                    if (!pressText && !pressOwn) web.postDelayed({
                         if (selectionTick != mark || selectionMenuUp) return@postDelayed
                         probeSelection { t, _ -> if (t.isBlank() && selectionTick == mark && !selectionMenuUp) host.showLinkMenu(this, null, null) }
                     }, 600)
@@ -307,8 +308,10 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     private var lastSelection = ""
 
     /** The selection changed: show (or refresh) Firmament's menu for it, or take it down when nothing is selected. */
-    private fun onSelectionChanged(text: String, editable: Boolean) {
+    private fun onSelectionChanged(text: String, editable: Boolean, fromTop: Boolean = true) {
         val m = host as? MainActivity ?: return
+        // A message frame reporting no selection says nothing about the page's own selection.
+        if (text.isBlank() && !fromTop) return
         if (text.isBlank()) { lastSelection = ""; if (selectionMenuUp) m.hideSelectionMenu(); return }
         if (text == lastSelection && selectionMenuUp) return   // same text: keep the menu as it is
         lastSelection = text
@@ -317,14 +320,17 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
 
     /** The selected text, and whether the focused box is editable (for the selection menu). */
     fun probeSelection(then: (text: String, editable: Boolean) -> Unit) {
-        web.evaluateJavascript("(function(){var s=window.getSelection();var a=document.activeElement;" +
-            "return JSON.stringify({t:s?s.toString():'',e:!!(a&&(a.isContentEditable||/^(input|textarea)$/i.test(a.tagName)))});})()") { raw ->
+        // The page's selection, or else the selection inside a message frame (same-origin iframes).
+        web.evaluateJavascript("(function(){function st(w){try{var s=w.getSelection();return s?s.toString():''}catch(e){return ''}}" +
+            "var t=st(window);if(!t){var fs=document.querySelectorAll('iframe');for(var i=0;i<fs.length;i++){try{t=st(fs[i].contentWindow);if(t)break;}catch(e){}}}" +
+            "var a=document.activeElement;return JSON.stringify({t:t,e:!!(a&&(a.isContentEditable||/^(input|textarea)$/i.test(a.tagName)))});})()") { raw ->
             val (t, e) = runCatching {
                 val o = JSONObject(JSONTokener(raw).nextValue() as String)
                 o.getString("t") to o.getBoolean("e")
             }.getOrDefault("" to false)
             then(t, e)
         }
+    }
     }
 
     /** The frame the last long press was in (its address), if it was in a frame. */
