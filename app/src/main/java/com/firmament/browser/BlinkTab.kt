@@ -21,6 +21,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.appcompat.view.menu.MenuBuilder
 import androidx.webkit.ProfileStore
 import androidx.webkit.ScriptHandler
 import androidx.webkit.UserAgentMetadata
@@ -36,9 +37,10 @@ import java.io.File
 class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id, session) {
     override val engine = Engine.BLINK
     val web: WebView = object : WebView(host.activity) {
-        // Text selection shows Firmament's own menu (CtxMenu) instead of the system's floating toolbar.
+        // Text selection shows Firmament's own menu (CtxMenu) instead of the system's floating toolbar. The
+        // WebView drops a selection whose toolbar came back null, so it gets a silent stand-in instead.
         override fun startActionMode(callback: android.view.ActionMode.Callback?, type: Int): android.view.ActionMode? {
-            if (type == android.view.ActionMode.TYPE_FLOATING) { this@BlinkTab.selectionStarted(); return null }
+            if (type == android.view.ActionMode.TYPE_FLOATING) { this@BlinkTab.selectionStarted(); return QuietActionMode(context) }
             return super.startActionMode(callback, type)
         }
     }
@@ -694,3 +696,20 @@ fun safeName(s: String) = s.replace(Regex("[^A-Za-z0-9._ -]"), "_").take(60).ifB
 private val assetCache = HashMap<String, String>()
 fun asset(ctx: Context, path: String): String =
     assetCache.getOrPut(path) { ctx.assets.open(path).bufferedReader().readText() }
+
+/** An action mode that shows nothing: it keeps a text selection alive while Firmament's menu is up. */
+private class QuietActionMode(private val ctx: Context) : android.view.ActionMode() {
+    private val menu = MenuBuilder(ctx)
+    override fun setTitle(title: CharSequence?) {}
+    override fun setTitle(resId: Int) {}
+    override fun setSubtitle(subtitle: CharSequence?) {}
+    override fun setSubtitle(resId: Int) {}
+    override fun getTitle(): CharSequence? = null
+    override fun getSubtitle(): CharSequence? = null
+    override fun setCustomView(view: View?) {}
+    override fun getCustomView(): View? = null
+    override fun invalidate() {}
+    override fun finish() {}
+    override fun getMenu(): android.view.Menu = menu
+    override fun getMenuInflater(): android.view.MenuInflater = android.view.MenuInflater(ctx)
+}
