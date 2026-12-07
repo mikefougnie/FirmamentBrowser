@@ -16,8 +16,11 @@
         if (at && at.tagName === 'IFRAME') frame = at.src || '';
       }
       var el = document.elementFromPoint(t.clientX, t.clientY);
-      var text = !!(el && el.children.length === 0 && (el.innerText || '').trim() &&
-                    !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !el.isContentEditable);
+      // On text: the caret position under the finger lands in a text node (works inside nested elements too).
+      var caret = document.caretRangeFromPoint ? document.caretRangeFromPoint(t.clientX, t.clientY) : null;
+      var text = !!(el && caret && caret.startContainer && caret.startContainer.nodeType === 3 &&
+                    caret.startContainer.textContent.trim() &&
+                    !/^(INPUT|TEXTAREA|SELECT|IMG|VIDEO|AUDIO)$/.test(el.tagName) && !el.isContentEditable);
       var a = el && el.closest ? el.closest('a[href]') : null;
       var link = a ? ((a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim()) : '';
       window.FmPress.set(frame, text, link);

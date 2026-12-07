@@ -24,7 +24,10 @@ import kotlin.math.roundToInt
  */
 object CtxMenu {
     /** An icon in the top bar. */
-    class Act(val glyph: String, val label: String, val run: () -> Unit)
+    class Act(val glyph: String, val label: String, val run: () -> Unit) {
+        /** A second glyph drawn beside the first (a small copy mark beside a link, say). */
+        var extra: String? = null
+    }
     /** A row; [header] makes it a section heading. */
     class Row(val label: String, val glyph: String? = null, val sub: String? = null, val danger: Boolean = false,
               val header: Boolean = false, val run: () -> Unit = {})
@@ -48,13 +51,21 @@ object CtxMenu {
         if (bar.isNotEmpty()) {
             val strip = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), dp(6), dp(6), dp(6)) }
             bar.forEach { act ->
-                strip.addView(TextView(a).apply {
-                    text = act.glyph; typeface = fa; textSize = 16f; setTextColor(pal.text); gravity = Gravity.CENTER
-                    contentDescription = act.label
+                // Each action: its icon (paired with a second icon if it has one) and its name underneath.
+                val cell = LinearLayout(a).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                     background = android.util.TypedValue().let { tv -> a.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true); a.getDrawable(tv.resourceId) }
+                    contentDescription = act.label
                     setOnClickListener { popup.dismiss(); act.run() }
                     setOnLongClickListener { a.notice(act.label); true }
-                }, LinearLayout.LayoutParams(0, dp(42), 1f))
+                    addView(LinearLayout(a).apply {
+                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+                        addView(TextView(a).apply { text = act.glyph; typeface = fa; textSize = 16f; setTextColor(pal.text); gravity = Gravity.CENTER })
+                        act.extra?.let { x -> addView(TextView(a).apply { text = x; typeface = fa; textSize = 11f; setTextColor(pal.text); gravity = Gravity.CENTER; setPadding(dp(2), dp(5), 0, 0) }) }
+                    })
+                    addView(TextView(a).apply { text = act.label; textSize = 10f; setTextColor(pal.muted); maxLines = 1; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.CENTER })
+                }
+                strip.addView(cell, LinearLayout.LayoutParams(0, dp(54), 1f))
             }
             box.addView(strip)
             if (rows.isNotEmpty()) box.addView(View(a).apply { setBackgroundColor(pal.border) }, LinearLayout.LayoutParams(-1, dp(1)))
@@ -108,7 +119,10 @@ object CtxMenu {
                 setColor(pal.view); setStroke(dp(1), pal.border)
                 cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             })
-            elevation = dp(12).toFloat(); isOutsideTouchable = true
+            elevation = dp(12).toFloat()
+            // A focusable menu closes on an outside tap. A selection menu (not focusable) stays up while the
+            // selection handles are dragged, and closes when the selection clears.
+            isOutsideTouchable = focusable
             setOnDismissListener { onDismiss() }
         }
         // Measure, and cap the height so the sheet never covers the whole page.

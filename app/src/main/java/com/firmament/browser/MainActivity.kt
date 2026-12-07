@@ -3096,8 +3096,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         // download it, or open it in the pixel editor; otherwise copy and share the page's address.
         val icons = bar ?: buildList<CtxMenu.Act> {
             info.link?.let { l ->
-                add(CtxMenu.Act("\uf0c5", "Copy link address") { copy(l, "Link address") })
-                info.linkText?.takeIf { it.isNotBlank() }?.let { t -> add(CtxMenu.Act("\uf031", "Copy link text") { copy(t, "Link text") }) }
+                add(CtxMenu.Act("\uf0c1", "Copy link") { copy(l, "Link address") }.apply { extra = "\uf0c5" })
+                info.linkText?.takeIf { it.isNotBlank() }?.let { t -> add(CtxMenu.Act("\uf036", "Copy text") { copy(t, "Link text") }.apply { extra = "\uf0c5" }) }
                 add(CtxMenu.Act("\uf1e0", "Share link") { share(l) })
             }
             info.image?.let { img ->

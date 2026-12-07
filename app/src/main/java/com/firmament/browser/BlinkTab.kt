@@ -284,8 +284,12 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
                 else -> {
                     // Nothing special under the finger: WebView selects text on a long press. If it did not
                     // start a selection, offer the page menu instead.
+                    // (Checked after the selection has had time to start, so the page menu doesn't cover it.)
                     val mark = selectionTick
-                    if (!pressText) web.postDelayed({ if (selectionTick == mark && !selectionMenuUp) host.showLinkMenu(this, null, null) }, 350)
+                    if (!pressText) web.postDelayed({
+                        if (selectionTick != mark || selectionMenuUp) return@postDelayed
+                        probeSelection { t, _ -> if (t.isBlank() && selectionTick == mark && !selectionMenuUp) host.showLinkMenu(this, null, null) }
+                    }, 600)
                     false
                 }
             }
@@ -298,10 +302,14 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         probeSelection { t, editable -> onSelectionChanged(t, editable) }
     }
 
+    private var lastSelection = ""
+
     /** The selection changed: show (or refresh) Firmament's menu for it, or take it down when nothing is selected. */
     private fun onSelectionChanged(text: String, editable: Boolean) {
         val m = host as? MainActivity ?: return
-        if (text.isBlank()) { if (selectionMenuUp) m.hideSelectionMenu(); return }
+        if (text.isBlank()) { lastSelection = ""; if (selectionMenuUp) m.hideSelectionMenu(); return }
+        if (text == lastSelection && selectionMenuUp) return   // same text: keep the menu as it is
+        lastSelection = text
         m.showSelectionMenu(this, text, editable)
     }
 
