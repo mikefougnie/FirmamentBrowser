@@ -3253,7 +3253,9 @@ class MainActivity : AppCompatActivity(), TabHost {
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
                 },
             )
-            sheet = CtxMenu.show(this@MainActivity, frame, 0, 0, bar, emptyList(), focusable = false)
+            // Dropped down from the address bar, across the page width, like the media bar from a tab.
+            val loc = IntArray(2); urlBar.getLocationInWindow(loc)
+            sheet = CtxMenu.show(this@MainActivity, frame, 0, 0, bar, emptyList(), focusable = false, below = loc[1] + urlBar.height)
             return true
         }
         override fun onPrepareActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean = false

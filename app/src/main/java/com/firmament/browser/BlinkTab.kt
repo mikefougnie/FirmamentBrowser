@@ -37,6 +37,13 @@ import java.io.File
 class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id, session) {
     override val engine = Engine.BLINK
     val web: WebView = object : WebView(host.activity) {
+        // WebView pauses a page's media as soon as its window goes hidden (another tab, another app, the screen
+        // off). While this tab's media is playing, the window is reported as still visible.
+        override fun onWindowVisibilityChanged(visibility: Int) {
+            val keep = visibility != VISIBLE && Playback.isPlaying(this@BlinkTab.id)
+            super.onWindowVisibilityChanged(if (keep) VISIBLE else visibility)
+        }
+
         // Text selection shows Firmament's own menu (CtxMenu) instead of the system's floating toolbar. The
         // WebView drops a selection whose toolbar came back null, so it gets a silent stand-in instead.
         override fun startActionMode(callback: android.view.ActionMode.Callback?, type: Int): android.view.ActionMode? {

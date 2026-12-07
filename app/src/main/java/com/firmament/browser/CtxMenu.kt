@@ -38,7 +38,7 @@ object CtxMenu {
      * (taps outside go through to the page, which ends the selection and closes the menu).
      */
     fun show(a: Activity, parent: View, x: Int, y: Int, bar: List<Act>, rows: List<Row>, focusable: Boolean = true,
-             onDismiss: () -> Unit = {}): PopupWindow {
+             onDismiss: () -> Unit = {}, below: Int? = null): PopupWindow {
         val d = a.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).roundToInt()
         val pal = Breeze.pal(a)
@@ -113,11 +113,12 @@ object CtxMenu {
         val r = dp(14).toFloat()
         val sheetW = if (parent.width > 0) parent.width else dm.widthPixels
         val navInset = ViewCompat.getRootWindowInsets(parent)?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
-        box.setPadding(0, 0, 0, navInset)
+        // Dropped down from something above (below = its bottom edge): a little space above the buttons, rounded at the bottom.
+        box.setPadding(0, if (below != null) dp(10) else 0, 0, if (below != null) dp(4) else navInset)
         popup = PopupWindow(box, sheetW, WRAP_CONTENT, focusable).apply {
             setBackgroundDrawable(GradientDrawable().apply {
                 setColor(pal.view); setStroke(dp(1), pal.border)
-                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                cornerRadii = if (below != null) floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) else floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             })
             elevation = dp(12).toFloat()
             // A focusable menu closes on an outside tap. A selection menu (not focusable) stays up while the
@@ -129,7 +130,8 @@ object CtxMenu {
         box.measure(View.MeasureSpec.makeMeasureSpec(sheetW, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.AT_MOST))
         val maxH = (dm.heightPixels * 0.6).toInt()
         popup.height = min(box.measuredHeight, maxH)
-        popup.showAtLocation(parent, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, 0, 0)
+        if (below != null) popup.showAtLocation(parent, Gravity.TOP or Gravity.START, 0, below)
+        else popup.showAtLocation(parent, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, 0, 0)
         return popup
     }
 }
