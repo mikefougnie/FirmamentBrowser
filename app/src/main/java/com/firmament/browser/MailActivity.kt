@@ -48,6 +48,15 @@ class MailTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
         @JavascriptInterface fun unsubscribe(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.unsubscribe(acc, folder, uid).toString() }
         @JavascriptInterface fun spam(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.spam(acc, folder, uid); MailWatch.recount(this@MailTool); "true" }
         @JavascriptInterface fun send(json: String, cb: String) = async(cb) { JSONObject.quote(Mail.send(JSONObject(json))) }
+        /** Gmail-style action on several messages: uids is a JSON array, or "all" for the whole folder. */
+        @JavascriptInterface fun bulk(acc: String, folder: String, uids: String, op: String, arg: String, cb: String) = async(cb) {
+            val list = if (uids == "all") null else JSONArray(uids).let { a -> (0 until a.length()).map { a.getString(it) } }
+            Mail.bulk(acc, folder, list, op, arg).also { MailWatch.recount(this@MailTool) }.toString()
+        }
+        @JavascriptInterface fun search(acc: String, folder: String, q: String, cb: String) = async(cb) { Mail.search(acc, folder, q).toString() }
+        @JavascriptInterface fun blockSender(addr: String, cb: String) = async(cb) { Mail.blockSender(addr).also { MailWatch.recount(this@MailTool) }.toString() }
+        @JavascriptInterface fun blocked(): String = Mail.blocked().toString()
+        @JavascriptInterface fun unblock(addr: String) = Mail.unblock(addr)
         @JavascriptInterface fun del(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.delete(acc, folder, uid); MailWatch.recount(this@MailTool); "true" }
         @JavascriptInterface fun seen(acc: String, folder: String, uid: String, seen: Boolean, cb: String) = async(cb) { Mail.setSeen(acc, folder, uid, seen); MailWatch.recount(this@MailTool); "true" }
         @JavascriptInterface fun unread(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.markUnread(acc, folder, uid); MailWatch.recount(this@MailTool); "true" }

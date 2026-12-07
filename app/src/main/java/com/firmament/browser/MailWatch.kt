@@ -61,7 +61,11 @@ object MailWatch {
             runCatching { counts[id] = Mail.inboxUnread(id) }
             runCatching {
                 val last = p.getLong("last_$id", 0L)
-                val (top, fresh) = Mail.newSince(id, last)
+                val (top, arrived) = Mail.newSince(id, last)
+                // Blocked senders' new mail goes straight to Spam, and is not announced.
+                val fresh = arrived.filterNot { j ->
+                    Mail.isBlocked(j.optString("fromFull")) && runCatching { Mail.bulk(id, "INBOX", listOf(j.optString("uid")), "spam") }.isSuccess
+                }
                 if (top != last) p.edit().putLong("last_$id", top).apply()
                 if (notify && fresh.isNotEmpty() && Mail.notifyMode() != "off" && !mailOpen) notifyNew(c, id, fresh)
             }

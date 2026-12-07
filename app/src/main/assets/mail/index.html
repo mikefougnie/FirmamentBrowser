@@ -91,7 +91,8 @@
   body.selecting .item .ck { display: flex; } body.selecting .item .dot { display: none; }
   .item.picked { background: var(--selected); } .item.picked .ck { background: var(--accent); border-color: var(--accent); }
   .selbar { position: fixed; left: 10px; right: 10px; bottom: 14px; display: flex; gap: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 8px; box-shadow: 0 4px 18px rgba(0,0,0,.4); z-index: 20; }
-  .selbar button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11.5px; padding: 6px 2px; min-height: 52px; }
+  .selbar { overflow-x: auto; } .lbls { color: var(--accent); font-size: 12px; margin-left: 6px; }
+  .selbar button { flex: none; min-width: 62px; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11.5px; padding: 6px 2px; min-height: 52px; }
   .selbar .fa { font-size: 17px; }
   .shBg { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 45; display: flex; align-items: flex-end; }
   .sheet { width: 100%; background: var(--panel); border-radius: 16px 16px 0 0; padding: 8px 0 14px; animation: shIn .15s ease-out; }
@@ -111,6 +112,8 @@
 <div class="bar">
   <button class="fa" id="gear" aria-label="Accounts, folders and settings">&#xf0c9;</button>
   <button class="title" id="where"><span class="fa">&#xf0e0;</span><span class="t"><span id="heading">Email</span><small id="sub"></small></span></button>
+  <button class="fa" id="search" aria-label="Search">&#xf002;</button>
+  <button class="fa" id="lmenu" aria-label="More">&#xf141;</button>
   <button class="fa" id="refresh" aria-label="Refresh">&#xf021;</button>
 </div>
 <main id="main"></main>
@@ -191,7 +194,7 @@ function drawList() {
   }
   const all = acc === 'all';
   m.innerHTML = msgs.map((x, i) => '<div class="item' + (x.seen ? ' seen' : '') + (all ? ' tag" style="--tag:' + accColor(x.acc) : '') + '" data-own-press data-i="' + i + '"><div class="ck">&#xf00c;</div><div class="dot"></div><div class="body"><div class="top"><div class="who">' +
-    esc(folder === 'Sent' ? 'To: ' + (x.to || '') : x.from || x.fromFull || '(unknown)') + '</div><div class="when">' + esc(ago(x.date)) + '</div></div><div class="sub">' + esc(x.subject) + '</div></div></div>').join('') +
+    esc(folder === 'Sent' ? 'To: ' + (x.to || '') : x.from || x.fromFull || '(unknown)') + '</div><div class="when">' + esc(ago(x.date)) + '</div></div><div class="sub">' + (x.starred ? '<span class="fa" style="color:#e0a800;font-size:12px">&#xf005;</span> ' : '') + (x.important ? '<span class="fa" style="color:#d93025;font-size:12px">&#xf12a;</span> ' : '') + esc(x.subject) + (labelsOf(x).length ? ' <span class="lbls">' + esc(labelsOf(x).join(' · ')) + '</span>' : '') + '</div></div></div>').join('') +
     (msgs.length < total ? '<div class="btns" style="justify-content:center"><button id="more">Show older</button></div>' : '');
   m.querySelectorAll('.item').forEach(el => {
     const x = msgs[+el.dataset.i];
@@ -237,6 +240,12 @@ function itemMenu(x, el) {
     ['&#xf14a;', 'Select', () => togglePick(x, el)],
     ...(x.unsub ? [['&#xf506;', 'Unsubscribe', () => unsubscribe([x])]] : []),
     ...(A !== 'local' ? [['&#xf05e;', 'Report spam', () => spamMsgs([x]), true]] : []),
+    ['&#xf005;', x.starred ? 'Unstar' : 'Star', () => flagMsgs([x], 'star', 'starred', null)],
+    ['&#xf12a;', x.important ? 'Not important' : 'Mark important', () => flagMsgs([x], 'important', 'important', null)],
+    ['&#xf187;', 'Archive', () => archiveMsgs([x])],
+    ['&#xf07b;', 'Move to…', () => moveMsgs([x])],
+    ['&#xf02b;', 'Label…', () => labelMsgs([x], null)],
+    ...(addrOf(x.fromFull || x.from) ? [['&#xf502;', 'Block sender', () => blockAsk([addrOf(x.fromFull || x.from)]), true]] : []),
     ['&#xf1f8;', F === 'Trash' ? 'Delete forever' : 'Delete', () => removeMsgs([x]), true],
   ]);
 }
@@ -252,18 +261,37 @@ function selBar() {
   $('#heading').textContent = picked.size + ' selected';
   if (!b) { b = document.createElement('div'); b.className = 'selbar'; document.body.appendChild(b); }
   const xs = [...picked.values()], anyUnread = xs.some(x => !x.seen);
-  b.innerHTML = '<button id="sAll"><span class="fa">&#xf560;</span>All</button>' +
-    '<button id="sRead"><span class="fa">' + (anyUnread ? '&#xf2b6;' : '&#xf0e0;') + '</span>' + (anyUnread ? 'Read' : 'Unread') + '</button>' +
-    (xs.some(x => x.unsub) ? '<button id="sUns"><span class="fa">&#xf506;</span>Unsubscribe</button>' : '') +
-    (xs.some(x => (x.acc || acc) !== 'local') ? '<button id="sSpam"><span class="fa">&#xf05e;</span>Spam</button>' : '') +
-    '<button id="sDel" style="color:var(--negative)"><span class="fa">&#xf1f8;</span>Delete</button>' +
-    '<button id="sX"><span class="fa">&#xf00d;</span>Cancel</button>';
+  const btn = (id, icon, label, css) => '<button id="' + id + '"' + (css ? ' style="' + css + '"' : '') + '><span class="fa">' + icon + '</span>' + label + '</button>';
+  b.innerHTML = btn('sAll', '&#xf560;', 'All') +
+    btn('sRead', anyUnread ? '&#xf2b6;' : '&#xf0e0;', anyUnread ? 'Read' : 'Unread') +
+    btn('sStar', '&#xf005;', xs.every(x => x.starred) ? 'Unstar' : 'Star') +
+    btn('sImp', '&#xf12a;', xs.every(x => x.important) ? 'Not important' : 'Important') +
+    btn('sArc', '&#xf187;', 'Archive') +
+    btn('sMv', '&#xf07b;', 'Move') +
+    btn('sLb', '&#xf02b;', 'Label') +
+    btn('sSpam', '&#xf05e;', 'Spam') +
+    btn('sDel', '&#xf1f8;', 'Delete', 'color:var(--negative)') +
+    btn('sMore', '&#xf141;', 'More') +
+    btn('sX', '&#xf00d;', 'Cancel');
   $('#sAll').onclick = () => { msgs.forEach(x => picked.set(key(x), x)); drawList(); selBar(); };
   $('#sRead').onclick = () => setSeen(xs, anyUnread);
-  const un = $('#sUns'); if (un) un.onclick = () => unsubscribe(xs.filter(x => x.unsub));
-  const sp = $('#sSpam'); if (sp) sp.onclick = () => spamMsgs(xs.filter(x => (x.acc || acc) !== 'local'));
+  $('#sStar').onclick = () => flagMsgs(xs, 'star', 'starred', null);
+  $('#sImp').onclick = () => flagMsgs(xs, 'important', 'important', null);
+  $('#sArc').onclick = () => archiveMsgs(xs);
+  $('#sMv').onclick = () => moveMsgs(xs);
+  $('#sLb').onclick = () => labelMsgs(xs, null);
+  $('#sSpam').onclick = () => spamMsgs(xs);
   $('#sDel').onclick = () => removeMsgs(xs);
+  $('#sMore').onclick = () => selMore(xs);
   $('#sX').onclick = clearPicks;
+}
+function selMore(xs) {
+  const opts = [];
+  if (xs.some(x => x.unsub)) opts.push(['&#xf506;', 'Unsubscribe', () => unsubscribe(xs.filter(x => x.unsub))]);
+  const senders = [...new Set(xs.map(x => addrOf(x.fromFull || x.from)).filter(Boolean))];
+  if (senders.length) opts.push(['&#xf502;', senders.length === 1 ? 'Block ' + senders[0] : 'Block ' + senders.length + ' senders', () => blockAsk(senders)]);
+  opts.push(['&#xf00d;', 'Cancel', () => {}]);
+  sheet(xs.length + (xs.length === 1 ? ' message' : ' messages'), '', opts);
 }
 function clearPicks() { picked.clear(); document.querySelectorAll('.item.picked').forEach(e => e.classList.remove('picked')); selBar(); }
 async function setSeen(xs, seen) {
@@ -305,6 +333,117 @@ async function unsubscribe(xs) {
   if (confirm) toast(confirm + (confirm === 1 ? ' needs' : ' need') + ' a confirmation on their site: open ' + (confirm === 1 ? 'it' : 'them') + ' one at a time');
 }
 
+// ---------------- Gmail-style actions ----------------
+const addrOf = s => { const m = /[^\s<>,"';]+@[^\s<>,"';]+/.exec(String(s || '')); return m ? m[0].toLowerCase() : ''; };
+const labelStore = () => { try { return JSON.parse(localStorage.getItem('mailLabels') || '{}'); } catch (e) { return {}; } };
+const labelsOf = x => labelStore()[key(x)] || [];
+function setLabels(xs, name, on) {
+  const st = labelStore();
+  for (const x of xs) { const k = key(x), set = new Set(st[k] || []); on ? set.add(name) : set.delete(name); if (set.size) st[k] = [...set]; else delete st[k]; }
+  try { localStorage.setItem('mailLabels', JSON.stringify(st)); } catch (e) {}
+}
+const allLabels = () => { const out = new Set(); Object.values(labelStore()).forEach(a => a.forEach(n => out.add(n))); return [...out].sort(); };
+// Groups the messages by account and folder, then runs one server action per group.
+async function bulk(xs, op, arg) {
+  const groups = new Map();
+  for (const x of xs) { const A = x.acc || acc, F = x.folder || folder, k = A + '|' + F; if (!groups.has(k)) groups.set(k, { A, F, us: [] }); groups.get(k).us.push(x.uid); }
+  let n = 0;
+  for (const g of groups.values()) n += await call('bulk', g.A, g.F, JSON.stringify(g.us), op, arg || '');
+  return n;
+}
+function dropMsgs(xs) { const set = new Set(xs.map(key)); msgs = msgs.filter(y => !set.has(key(y))); total = Math.max(0, total - xs.length); }
+// After messages leave this folder: take them off the list, and close the open message if that is where we are.
+function settleGone(xs, msg) {
+  dropMsgs(xs); picked.clear();
+  if (view === 'read') { stack.pop(); view = 'list'; $('#compose').style.display = ''; $('#heading').textContent = folderLabel; $('#sub').textContent = accName(acc); }
+  selBar(); drawList(); if (msg) toast(msg);
+}
+async function flagMsgs(xs, op, prop, after) {
+  const on = !xs.every(x => x[prop]);
+  try { await bulk(xs, op, on ? 'on' : 'off'); xs.forEach(x => x[prop] = on); if (after) after(on); else { picked.clear(); selBar(); drawList(); } }
+  catch (e) { toast(e); }
+}
+async function archiveMsgs(xs) {
+  try { await bulk(xs, 'archive'); settleGone(xs, xs.length === 1 ? 'Archived' : xs.length + ' archived'); }
+  catch (e) { toast(e); }
+}
+async function moveMsgs(xs) {
+  const A = xs[0].acc || acc, F = xs[0].folder || folder;
+  let fl = [];
+  try { fl = await call('folders', A); } catch (e) { return toast(e); }
+  const opts = fl.filter(f => f.name !== F).map(f => ['&#xf07b;', f.label || f.name, async () => {
+    try { await bulk(xs, 'move', f.name); settleGone(xs, (xs.length === 1 ? 'Moved' : xs.length + ' moved') + ' to ' + (f.label || f.name)); }
+    catch (e) { toast(e); }
+  }]);
+  if (!opts.length) return toast('No other folder to move to');
+  sheet('Move to', accName(A), opts);
+}
+function labelMsgs(xs, after) {
+  const redo = after || (() => { if (view === 'list') { picked.clear(); selBar(); drawList(); } });
+  const opts = allLabels().map(n => { const has = xs.every(x => labelsOf(x).includes(n)); return [has ? '&#xf00c;' : '&#xf02b;', n, () => { setLabels(xs, n, !has); redo(); }]; });
+  opts.push(['&#xf067;', 'New label…', () => askText('New label', v => { setLabels(xs, v, true); redo(); })]);
+  sheet('Label ' + (xs.length === 1 ? 'message' : xs.length + ' messages'), 'Tap a label to add or remove it', opts);
+}
+// Block senders: their mail goes to Spam from now on, and what they already sent to the Inboxes moves there.
+function blockAsk(addrs) {
+  addrs = addrs.filter(Boolean);
+  if (!addrs.length) return toast('No email address to block');
+  const names = addrs.length === 1 ? addrs[0] : addrs.length + ' senders';
+  sheet('Block ' + names + '?', 'Their mail goes to Spam from now on, and what they already sent moves there too.', [
+    ['&#xf502;', 'Block ' + names, async () => {
+      let n = 0;
+      try { for (const a of addrs) n += await call('blockSender', a); }
+      catch (e) { toast(e); }
+      if (view === 'list') { dropMsgs(msgs.filter(y => addrs.includes(addrOf(y.fromFull || y.from)))); picked.clear(); selBar(); drawList(); }
+      toast('Blocked ' + names + (n ? ' · ' + n + ' moved to Spam' : ''));
+    }, true],
+    ['&#xf00d;', 'Cancel', () => {}],
+  ]);
+}
+function askText(title, ok) {
+  const bg = document.createElement('div'); bg.className = 'shBg';
+  bg.innerHTML = '<div class="sheet"><div class="sh"><b>' + esc(title) + '</b></div><div style="padding:8px 18px"><input class="t" id="askIn" autocomplete="off"></div>' +
+    '<div class="btns" style="padding:0 18px"><button class="go" id="askOk">OK</button><button id="askNo">Cancel</button></div></div>';
+  bg.onclick = e => { if (e.target === bg) bg.remove(); };
+  document.body.appendChild(bg);
+  const inp = bg.querySelector('#askIn'); setTimeout(() => inp.focus(), 50);
+  const take = () => { const v = inp.value.trim(); bg.remove(); if (v) ok(v); };
+  bg.querySelector('#askOk').onclick = take;
+  bg.querySelector('#askNo').onclick = () => bg.remove();
+  inp.onkeydown = e => { if (e.key === 'Enter') take(); };
+}
+function searchAsk() { askText('Search mail', q => runSearch(q)); }
+// Searches the sender, subject and body. "All accounts" searches each Inbox.
+async function runSearch(q) {
+  const ids = acc === 'all' ? accounts.map(a => a.id) : [acc];
+  const F = acc === 'all' ? 'INBOX' : folder;
+  $('#main').innerHTML = '<div class="empty">Searching…</div>';
+  try {
+    let out = [];
+    for (const A of ids) { const r = await call('search', A, F, q); out = out.concat(r.map(x => Object.assign(x, { acc: A, folder: F }))); }
+    msgs = out; total = out.length; picked.clear(); $('#heading').textContent = 'Search: ' + q; $('#sub').textContent = out.length + ' found';
+    drawList();
+  } catch (e) { toast(e); showList(true); }
+}
+function listMenu() {
+  sheet(folderLabel, accName(acc), [
+    ['&#xf002;', 'Search', searchAsk],
+    ['&#xf560;', 'Select all', () => { msgs.forEach(x => picked.set(key(x), x)); drawList(); selBar(); }],
+    ['&#xf1f8;', 'Delete all in this folder', emptyAsk, true],
+    ['&#xf021;', 'Refresh', () => showList(true)],
+  ]);
+}
+function emptyAsk() {
+  if (acc === 'all') return toast('Open one account to empty a folder');
+  sheet('Delete everything in ' + folderLabel + '?', 'Messages move to Trash. In Trash they are deleted for good.', [
+    ['&#xf1f8;', 'Delete all in ' + folderLabel, async () => {
+      try { const n = await call('bulk', acc, folder, 'all', 'delete', ''); msgs = []; total = 0; picked.clear(); drawList(); toast(n + (n === 1 ? ' message' : ' messages') + ' deleted'); }
+      catch (e) { toast(e); }
+    }, true],
+    ['&#xf00d;', 'Cancel', () => {}],
+  ]);
+}
+
 // ---------------- Reading ----------------
 async function open(x) {
   const A = x.acc || acc, F = x.folder || folder;
@@ -322,7 +461,9 @@ function showRead(r, again) {
   m.innerHTML = '<div class="head"><h2>' + esc(r.subject) + '</h2><div class="m"><b>' + esc(r.from) + '</b><br>To ' + esc(r.to) +
     (r.cc ? '<br>Cc ' + esc(r.cc) : '') + '<br>' + esc(r.date ? new Date(r.date).toLocaleString() : '') + '</div>' +
     '<div class="acts"><button id="rp"><span class="fa">&#xf3e5;</span>Reply</button><button id="ra"><span class="fa">&#xf122;</span>Reply all</button>' +
-    '<button id="fw"><span class="fa">&#xf064;</span>Forward</button><button id="ur" aria-label="Mark unread" class="fa">&#xf2b6;</button>' + (r.unsub ? '<button id="un" aria-label="Unsubscribe" class="fa">&#xf506;</button>' : '') + (A !== 'local' ? '<button id="sp" aria-label="Report spam" class="fa">&#xf05e;</button>' : '') + '<button id="dl" aria-label="Delete" class="fa">&#xf1f8;</button></div></div>' +
+    '<button id="fw"><span class="fa">&#xf064;</span>Forward</button><button id="ur" aria-label="Mark unread" class="fa">&#xf2b6;</button>' + (r.unsub ? '<button id="un" aria-label="Unsubscribe" class="fa">&#xf506;</button>' : '') + (A !== 'local' ? '<button id="sp" aria-label="Report spam" class="fa">&#xf05e;</button>' : '') + '<button id="dl" aria-label="Delete" class="fa">&#xf1f8;</button>' +
+    '<button id="ar" aria-label="Archive" class="fa">&#xf187;</button><button id="st" aria-label="Star" class="fa">&#xf005;</button><button id="im" aria-label="Mark important" class="fa">&#xf12a;</button>' +
+    '<button id="mv" aria-label="Move to folder" class="fa">&#xf07b;</button><button id="lb" aria-label="Labels" class="fa">&#xf02b;</button><button id="bk" aria-label="Block sender" class="fa">&#xf502;</button></div></div>' +
     (remote && !allowImages ? '<div class="imgs"><span>Pictures from the internet are hidden, so senders can’t tell you opened this.</span><button id="showImg">Show</button></div>' : '') +
     (r.attachments.length ? r.attachments.map((a, i) => '<div class="att"><span class="fa" style="color:var(--accent)">&#xf0c6;</span><span class="l">' + esc(a.name) + '</span><small>' + esc(size(a.size)) + '</small><button data-a="' + i + '">Save</button></div>').join('') : '') +
     (r.html ? '<iframe class="msg" id="frame" sandbox="allow-same-origin"></iframe>' : '<pre class="msg">' + linkify(esc(r.text)) + '</pre>');
@@ -357,6 +498,14 @@ function showRead(r, again) {
     try { await call('spam', A, F, r.uid); msgs = msgs.filter(y => !(y.uid === r.uid && (y.acc || acc) === A)); toast('Reported as spam'); stack.pop(); view = 'list'; drawList(); $('#heading').textContent = folderLabel; $('#compose').style.display = ''; } catch (e) { toast(e); }
   };
   $('#dl').onclick = async () => { try { await call('del', A, F, r.uid); msgs = msgs.filter(y => !(y.uid === r.uid && (y.acc || acc) === A)); toast(F === 'Trash' ? 'Deleted' : 'Moved to Trash'); stack.pop(); view = 'list'; drawList(); $('#heading').textContent = folderLabel; $('#compose').style.display = ''; } catch (e) { toast(e); } };
+  const here = () => ({ uid: r.uid, acc: A, folder: F });
+  const ghost = () => msgs.find(y => y.uid === r.uid && (y.acc || acc) === A && (y.folder || folder) === F) || here();
+  $('#ar').onclick = () => archiveMsgs([here()]);
+  $('#st').onclick = () => flagMsgs([ghost()], 'star', 'starred', on => toast(on ? 'Starred' : 'Star removed'));
+  $('#im').onclick = () => flagMsgs([ghost()], 'important', 'important', on => toast(on ? 'Marked important' : 'Not important'));
+  $('#mv').onclick = () => moveMsgs([here()]);
+  $('#lb').onclick = () => labelMsgs([ghost()], () => toast('Labels updated'));
+  $('#bk').onclick = () => blockAsk([addrOf(r.from)]);
 }
 function linkify(s) { return s.replace(/https?:\/\/[^\s<]+/g, u => '<a href="' + u + '">' + u + '</a>'); }
 function htmlText(h) { const d = document.createElement('div'); d.innerHTML = (h || '').replace(/<(script|style)[\s\S]*?<\/\1>/gi, ''); return d.innerText || ''; }
@@ -471,6 +620,8 @@ function openDrawer(which) {
   }).catch(e => { if ($('#dPane')) pane.innerHTML = '<div class="pt">' + esc(a.name || a.email) + '</div><div class="pe">' + esc(a.email) + '</div><div class="row" style="color:var(--negative)">' + esc(e) + '</div>' + row('&#xf013;', 'Fix account settings', 0, false, 'id="dFix"'); const fx = $('#dFix'); if (fx) fx.onclick = () => { closeDrawer(); editAccount(a); }; });
 }
 $('#where').onclick = () => openDrawer();
+$('#search').onclick = () => { if (view === 'list' && !picked.size) searchAsk(); };
+$('#lmenu').onclick = () => { if (view === 'list' && !picked.size) listMenu(); };
 
 // ---------------- Notifications ----------------
 function showNotify(again) {

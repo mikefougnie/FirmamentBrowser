@@ -27,6 +27,12 @@ import javax.mail.Store
 import javax.mail.Transport
 import javax.mail.UIDFolder
 import javax.mail.internet.InternetAddress
+import javax.mail.FetchProfile
+import javax.mail.search.BodyTerm
+import javax.mail.search.FromStringTerm
+import javax.mail.search.OrTerm
+import javax.mail.search.SearchTerm
+import javax.mail.search.SubjectTerm
 import javax.mail.internet.MimeBodyPart
 import javax.mail.internet.MimeMessage
 import javax.mail.internet.MimeMultipart
@@ -44,7 +50,7 @@ object Mail {
     private lateinit var app: Context
     private fun prefs() = app.getSharedPreferences("mail", Context.MODE_PRIVATE)
     private val root get() = File(app.filesDir, "mail").apply { mkdirs() }
-    val localFolders = listOf("INBOX", "Sent", "Trash")
+    val localFolders = listOf("INBOX", "Sent", "Archive", "Spam", "Trash")
     private fun localDir(folder: String) = File(root, "local/" + folder.replace("/", "_")).apply { mkdirs() }
     private val logFile get() = File(root, "delivery-log.json")
 
@@ -193,6 +199,8 @@ object Mail {
     private fun summary(m: Message, uid: String) = JSONObject().put("uid", uid).put("from", shortAddr(m.from)).put("fromFull", addr(m.from))
         .put("subject", m.subject ?: "(no subject)").put("date", (m.sentDate ?: m.receivedDate)?.time ?: 0L)
         .put("seen", m.isSet(Flags.Flag.SEEN)).put("to", addr(m.getRecipients(Message.RecipientType.TO)))
+        .put("starred", runCatching { m.isSet(Flags.Flag.FLAGGED) }.getOrDefault(false))
+        .put("important", runCatching { m.flags.contains(Flags(IMPORTANT_KW)) }.getOrDefault(false))
 
     // ---------------- Local mailbox ----------------
     private fun localList(folder: String): List<Pair<File, JSONObject>> =
@@ -355,6 +363,122 @@ object Mail {
         if (id == LOCAL) { setLocalSeen(folder, uid, seen); return }
         val (m, f) = open(id, folder, uid, true)
         try { m.setFlag(Flags.Flag.SEEN, seen) } finally { f?.let { runCatching { it.close(false) } } }
+    }
+
+    // ---------------- Gmail-style actions ----------------
+    /** The IMAP keyword that marks a message important (Gmail and most servers understand it). */
+    private const val IMPORTANT_KW = "\$Important"
+
+    /** A server folder whose name contains one of the words (Trash, Spam, All Mail…), or null. */
+    private fun findFolder(st: Store, words: List<String>): Folder? =
+        runCatching { st.defaultFolder.list("*").firstOrNull { f -> words.any { f.fullName.contains(it, true) } } }.getOrNull()
+
+    private fun localUids(folder: String): List<String> =
+        (localDir(folder).listFiles { f -> f.name.endsWith(".eml") } ?: emptyArray()).map { it.name.removeSuffix(".eml") }
+
+    /**
+     * One action on several messages in one folder. uids = null means every message in the folder.
+     * ops: delete, spam, archive, move (arg = folder), star, important, read (arg "on" or "off").
+     * Returns how many messages it touched.
+     */
+    fun bulk(id: String, folder: String, uids: List<String>?, op: String, arg: String = ""): Int {
+        if (id == LOCAL) return bulkLocal(folder, uids ?: localUids(folder), op, arg)
+        val st = store(id)
+        val f = st.getFolder(folder); f.open(Folder.READ_WRITE)
+        try {
+            val uf = f as UIDFolder
+            val msgs: Array<Message> = if (uids == null) f.messages
+                else uids.mapNotNull { uf.getMessageByUID(it.toLong()) }.toTypedArray()
+            if (msgs.isEmpty()) return 0
+            fun moveTo(dest: Folder) { if (dest.fullName != folder) { f.copyMessages(msgs, dest); msgs.forEach { it.setFlag(Flags.Flag.DELETED, true) } } }
+            when (op) {
+                "delete" -> {
+                    val t = findFolder(st, listOf("Trash", "Deleted", "Bin"))
+                    if (t != null && t.fullName != folder) moveTo(t) else msgs.forEach { it.setFlag(Flags.Flag.DELETED, true) }
+                }
+                "spam" -> moveTo(findFolder(st, listOf("Spam", "Junk")) ?: throw IllegalStateException("This account has no Spam or Junk folder"))
+                "archive" -> moveTo(findFolder(st, listOf("All Mail", "Archive")) ?: throw IllegalStateException("This account has no Archive folder"))
+                "move" -> moveTo(st.getFolder(arg).also { if (!it.exists()) throw IllegalStateException("No folder called $arg") })
+                "star" -> msgs.forEach { it.setFlag(Flags.Flag.FLAGGED, arg == "on") }
+                "important" -> msgs.forEach { it.setFlags(Flags(IMPORTANT_KW), arg == "on") }
+                "read" -> msgs.forEach { it.setFlag(Flags.Flag.SEEN, arg == "on") }
+                else -> throw IllegalArgumentException("Unknown action $op")
+            }
+            return msgs.size
+        } finally { runCatching { f.close(true) } }
+    }
+
+    private fun bulkLocal(folder: String, uids: List<String>, op: String, arg: String): Int {
+        var n = 0
+        for (uid in uids) {
+            val eml = localFile(folder, uid)
+            if (!eml.exists()) continue
+            val meta = File(localDir(folder), "$uid.json")
+            fun patch(k: String, v: Boolean) = runCatching {
+                val j = if (meta.exists()) JSONObject(meta.readText()) else JSONObject()
+                meta.writeText(j.put(k, v).toString())
+            }
+            fun moveTo(dest: String) {
+                if (dest == folder) return
+                val d = localDir(dest)
+                eml.renameTo(File(d, eml.name))
+                if (meta.exists()) meta.renameTo(File(d, meta.name))
+            }
+            when (op) {
+                "delete" -> if (folder == "Trash") { eml.delete(); meta.delete() } else moveTo("Trash")
+                "spam" -> moveTo("Spam")
+                "archive" -> moveTo("Archive")
+                "move" -> moveTo(arg)
+                "star" -> patch("starred", arg == "on")
+                "important" -> patch("important", arg == "on")
+                "read" -> patch("seen", arg == "on")
+                else -> throw IllegalArgumentException("Unknown action $op")
+            }
+            n++
+        }
+        return n
+    }
+
+    /** Messages in a folder whose sender, subject or body contain the text. Searches the account's server. */
+    fun search(id: String, folder: String, q: String): JSONArray {
+        if (q.isBlank()) return JSONArray()
+        if (id == LOCAL) return JSONArray(localList(folder).filter { (_, j) ->
+            listOf(j.optString("from"), j.optString("fromFull"), j.optString("subject")).any { it.contains(q, true) }
+        }.map { it.second }.take(200))
+        val f = store(id).getFolder(folder); f.open(Folder.READ_ONLY)
+        try {
+            val uf = f as UIDFolder
+            val found = f.search(OrTerm(arrayOf<SearchTerm>(FromStringTerm(q), SubjectTerm(q), BodyTerm(q))))
+            if (found.isEmpty()) return JSONArray()
+            f.fetch(found, FetchProfile().apply { add(FetchProfile.Item.ENVELOPE); add(FetchProfile.Item.FLAGS); add(UIDFolder.FetchProfileItem.UID) })
+            return JSONArray(found.toList().takeLast(200).reversed().map { summary(it, uf.getUID(it).toString()) })
+        } finally { runCatching { f.close(false) } }
+    }
+
+    /** Blocked senders (lower-case addresses). Their new mail goes to Spam when Firmament checks. */
+    fun blocked(): JSONArray = runCatching { JSONArray(prefs().getString("blocked", "[]")) }.getOrDefault(JSONArray())
+    private fun setBlocked(list: List<String>) = prefs().edit().putString("blocked", JSONArray(list).toString()).apply()
+    fun isBlocked(text: String): Boolean = (0 until blocked().length()).any { text.contains(blocked().getString(it), true) }
+
+    fun unblock(addr: String) = setBlocked((0 until blocked().length()).map { blocked().getString(it) }.filterNot { it.equals(addr.trim(), true) })
+
+    /** Block a sender, and move the mail they already sent to every Inbox into Spam. Returns how many moved. */
+    fun blockSender(addr: String): Int {
+        val a = addr.trim().lowercase()
+        require(Regex("^[^@\\s]+@[^@\\s]+$").matches(a)) { "Not an email address" }
+        setBlocked((0 until blocked().length()).map { blocked().getString(it) } + a)
+        var moved = 0
+        for (id in accountIds()) runCatching {
+            if (id == LOCAL) {
+                val uids = localList("INBOX").filter { it.second.optString("fromFull").contains(a, true) }.map { it.second.optString("uid") }
+                moved += bulkLocal("INBOX", uids, "spam", "")
+            } else {
+                val f = store(id).getFolder("INBOX"); f.open(Folder.READ_ONLY)
+                val uids = try { (f as UIDFolder).let { uf -> f.search(FromStringTerm(a)).map { uf.getUID(it).toString() } } } finally { runCatching { f.close(false) } }
+                if (uids.isNotEmpty()) moved += bulk(id, "INBOX", uids, "spam")
+            }
+        }
+        return moved
     }
 
     // ---------------- Sending ----------------
