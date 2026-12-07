@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.PopupWindow
@@ -46,6 +47,34 @@ object CtxMenu {
         val dm = a.resources.displayMetrics
         val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         lateinit var popup: PopupWindow
+        lateinit var scroll: ScrollView
+        lateinit var minBtn: TextView
+        var minimized = false
+        var fullHeight = 0
+
+        val divider = View(a).apply { setBackgroundColor(pal.border) }
+        val controls = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        // Every menu: minimize (down to just its icon bar, or back up), and close.
+        fun setMinimized(m: Boolean) {
+            minimized = m
+            scroll.visibility = if (m) View.GONE else View.VISIBLE
+            divider.visibility = if (m || rows.isEmpty()) View.GONE else View.VISIBLE
+            minBtn.text = if (m) "\uf2d0" else "\uf2d1"
+            minBtn.contentDescription = if (m) "Show the whole menu" else "Minimize to the icon bar"
+            popup.update(popup.width, if (m) WRAP_CONTENT else fullHeight)
+        }
+        minBtn = TextView(a).apply {
+            text = "\uf2d1"; typeface = fa; textSize = 13f; setTextColor(pal.muted); gravity = Gravity.CENTER
+            setPadding(dp(9), dp(6), dp(9), dp(6)); contentDescription = "Minimize to the icon bar"
+            setOnClickListener { setMinimized(!minimized) }
+        }
+        controls.addView(minBtn)
+        controls.addView(TextView(a).apply {
+            text = "\uf00d"; typeface = fa; textSize = 13f; setTextColor(pal.muted); gravity = Gravity.CENTER
+            setPadding(dp(9), dp(6), dp(9), dp(6)); contentDescription = "Close menu"
+            setOnClickListener { popup.dismiss() }
+        })
+        if (bar.isEmpty()) box.addView(controls, LinearLayout.LayoutParams(-1, dp(32)).apply { gravity = Gravity.END })
 
         // ---- the icon bar ----
         if (bar.isNotEmpty()) {
@@ -67,8 +96,9 @@ object CtxMenu {
                 }
                 strip.addView(cell, LinearLayout.LayoutParams(0, dp(54), 1f))
             }
+            strip.addView(controls, LinearLayout.LayoutParams(WRAP_CONTENT, dp(54)))
             box.addView(strip)
-            if (rows.isNotEmpty()) box.addView(View(a).apply { setBackgroundColor(pal.border) }, LinearLayout.LayoutParams(-1, dp(1)))
+            if (rows.isNotEmpty()) box.addView(divider, LinearLayout.LayoutParams(-1, dp(1)))
         }
 
         // ---- the rows ----
@@ -105,7 +135,7 @@ object CtxMenu {
                 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             })
         }
-        val scroll = ScrollView(a).apply { addView(list); isVerticalScrollBarEnabled = false }
+        scroll = ScrollView(a).apply { addView(list); isVerticalScrollBarEnabled = false }
         box.addView(scroll)
 
         // A sheet: the full width of the page, stuck to the bottom edge (above the navigation bar),
@@ -132,6 +162,7 @@ object CtxMenu {
         box.measure(View.MeasureSpec.makeMeasureSpec(sheetW, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.AT_MOST))
         val maxH = (dm.heightPixels * 0.6).toInt()
         popup.height = min(box.measuredHeight, maxH)
+        fullHeight = popup.height
         if (below != null) popup.showAtLocation(parent, Gravity.TOP or Gravity.START, 0, below)
         else popup.showAtLocation(parent, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, 0, 0)
         return popup
