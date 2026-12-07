@@ -47,6 +47,9 @@ jobs:
             echo "FIRMAMENT_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
             echo "Signing with the private key from secrets"
           else echo "Signing with the public test key (signing/firmament-test.jks)"; fi
+      # The page scripts (JavaScript in the app's HTML and .js files) are parsed before the build.
+      - name: Check page scripts
+        run: tools/check-assets.sh app/src/main/assets
       - name: Build
         env:
           FIRMAMENT_KEYSTORE_PASSWORD: ${{ secrets.FIRMAMENT_KEYSTORE_PASSWORD }}
@@ -57,14 +60,14 @@ jobs:
           [ -z "$FIRMAMENT_KEYSTORE_PASSWORD" ] && unset FIRMAMENT_KEYSTORE_PASSWORD
           [ -z "$FIRMAMENT_KEY_ALIAS" ] && unset FIRMAMENT_KEY_ALIAS
           [ -z "$FIRMAMENT_KEY_PASSWORD" ] && unset FIRMAMENT_KEY_PASSWORD
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon assembleRelease
       - name: Show resolved GeckoView version
         if: always()
         run: ./gradlew --no-daemon -q :app:dependencies --configuration debugRuntimeClasspath | grep -m1 geckoview || true
       - uses: actions/upload-artifact@v4
         with:
-          name: firmament-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: firmament-release-apk
+          path: app/build/outputs/apk/release/*.apk
       # Publish a Release with a direct APK download link: push a v* tag, or run this
       # workflow by hand (Actions → Build APK → Run workflow), which tags v<versionName>.
       - name: Publish release
@@ -74,7 +77,7 @@ jobs:
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then TAG="$GITHUB_REF_NAME"; else
             TAG="v$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)"; fi
-          cp app/build/outputs/apk/debug/app-debug.apk "Firmament-$TAG.apk"
+          cp app/build/outputs/apk/release/app-release.apk "Firmament-$TAG.apk"
           gh release create "$TAG" "Firmament-$TAG.apk" --target "$GITHUB_SHA" \
             --title "Firmament $TAG" --prerelease \
             --notes "Test build for arm64 Android phones. Download the APK on your phone and open it (allow installs from your browser). Not yet tested on a device; please report problems."
