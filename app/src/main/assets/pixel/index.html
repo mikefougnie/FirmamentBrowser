@@ -14,14 +14,14 @@
   .bar { gap: 4px; }
   .bar button.fa { min-width: 40px; min-height: 40px; padding: 0 8px; }
   .bar h1 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
-  #stage { flex: 1; position: relative; overflow: hidden; background: var(--view); touch-action: none; }
+  #stage { flex: 1; position: relative; overflow: hidden; background: var(--bg); touch-action: none; }
   #view { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
-  #info { position: absolute; left: 8px; bottom: 6px; font: 12px "Hack", ui-monospace, monospace; color: var(--muted); background: color-mix(in srgb, var(--window) 80%, transparent); padding: 2px 6px; border-radius: 4px; pointer-events: none; }
-  .tools { display: flex; gap: 4px; padding: 6px 8px 2px; overflow-x: auto; background: var(--window); border-top: 1px solid var(--line); }
+  #info { position: absolute; left: 8px; bottom: 6px; font: 12px "Hack", ui-monospace, monospace; color: var(--muted); background: color-mix(in srgb, var(--panel) 80%, transparent); padding: 2px 6px; border-radius: 4px; pointer-events: none; }
+  .tools { display: flex; gap: 4px; padding: 6px 8px 2px; overflow-x: auto; background: var(--panel); border-top: 1px solid var(--line); }
   .tools button { flex: none; width: 46px; height: 44px; font-size: 17px; border-radius: 10px; }
   .tools button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
   .tools .sep { flex: none; width: 1px; background: var(--line); margin: 4px 2px; }
-  .colors { display: flex; gap: 6px; padding: 6px 8px 10px; align-items: center; overflow-x: auto; background: var(--window); }
+  .colors { display: flex; gap: 6px; padding: 6px 8px 10px; align-items: center; overflow-x: auto; background: var(--panel); }
   .colors > button, .colors > span { flex: none; }
   .sw { display: block; flex: none; width: 34px; height: 34px; border-radius: 8px; border: 2px solid var(--border); position: relative; overflow: hidden; }
   .sw.big { width: 46px; height: 46px; border-radius: 12px; }
@@ -32,7 +32,7 @@
   .size button { width: 32px; height: 34px; padding: 0; }
   .size b { min-width: 22px; text-align: center; font-size: 14px; }
   #sheet { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: flex-end; z-index: 5; }
-  #sheet .box { background: var(--window); color: var(--text); width: 100%; border-radius: 16px 16px 0 0; padding: 14px 16px 20px; max-height: 86vh; overflow: auto; }
+  #sheet .box { background: var(--panel); color: var(--text); width: 100%; border-radius: 16px 16px 0 0; padding: 14px 16px 20px; max-height: 86vh; overflow: auto; }
   #sheet h2 { margin: 2px 0 8px; font-size: 17px; }
   h3 { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
   h3::after { content: ''; flex: 1; height: 1px; background: repeating-linear-gradient(to right, var(--border) 0 3px, transparent 3px 6px); }

@@ -35,7 +35,25 @@ import java.io.File
 @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
 class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id, session) {
     override val engine = Engine.BLINK
-    val web = WebView(host.activity)
+    val web: WebView = object : WebView(host.activity) {
+        // Text selection shows Firmament's own menu (CtxMenu) instead of the system's floating toolbar.
+        override fun startActionMode(callback: android.view.ActionMode.Callback?, type: Int): android.view.ActionMode? {
+            if (type == android.view.ActionMode.TYPE_FLOATING) { this@BlinkTab.selectionStarted(); return null }
+            return super.startActionMode(callback, type)
+        }
+    }
+    /** Where the last touch went down, in the WebView's own coordinates. */
+    private var touchX = 0
+    private var touchY = 0
+    /** Set by the page script (press.js) when a finger goes down: the frame it is in, and whether it is on text. */
+    @Volatile private var pressFrame: String? = null
+    @Volatile private var pressText = false
+    private var selectionTick = 0
+    /** True while Firmament's selection menu is showing for this tab. */
+    var selectionMenuUp = false
+    private val pressBridge = object {
+        @JavascriptInterface fun set(frame: String, text: Boolean) { pressFrame = frame; pressText = text }
+    }
     /** Set for a tool tab: return true to stop a main-frame navigation (it was opened elsewhere). */
     var navGuard: ((String) -> Boolean)? = null
     override val view: View get() = web
@@ -233,11 +251,24 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             host.download(dUrl, ua, cd, mime, cookieManager().getCookie(dUrl), url)
         }
         web.setFindListener { active, total, done -> if (done) host.onFindResult(if (total == 0) 0 else active + 1, total) }
+        web.addJavascriptInterface(pressBridge, "FmPress")
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
+            runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/press.js"), setOf("*")) }
+        // Where a finger went down (for the long-press menu), and a check after a selection ends.
+        web.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { touchX = e.x.toInt(); touchY = e.y.toInt() }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                    if (selectionMenuUp) web.postDelayed({ probeSelection { t, _ -> if (t.isBlank()) (host as? MainActivity)?.hideSelectionMenu() } }, 300)
+            }
+            false
+        }
         web.setOnLongClickListener {
             // The start page has its own long-press menu for its tiles (move, edit, remove).
             if (Dial.isDial(url)) return@setOnLongClickListener false
             val h = web.hitTestResult
             when (h.type) {
+                WebView.HitTestResult.EDIT_TEXT_TYPE -> false   // a text box: the system's own menu
                 WebView.HitTestResult.SRC_ANCHOR_TYPE -> { host.showLinkMenu(this, h.extra, null); true }
                 WebView.HitTestResult.IMAGE_TYPE -> { host.showLinkMenu(this, null, h.extra); true }
                 WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
@@ -247,9 +278,43 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
                     }.obtainMessage()
                     web.requestFocusNodeHref(msg); true
                 }
-                else -> false
+                else -> {
+                    // Nothing special under the finger: WebView selects text on a long press. If it did not
+                    // start a selection, offer the page menu instead.
+                    val mark = selectionTick
+                    if (!pressText) web.postDelayed({ if (selectionTick == mark && !selectionMenuUp) host.showLinkMenu(this, null, null) }, 350)
+                    false
+                }
             }
         }
+    }
+
+    /** The WebView asked for a selection toolbar: the text is selected, so show Firmament's menu for it. */
+    private fun selectionStarted() {
+        selectionTick++
+        probeSelection { t, editable -> if (t.isNotBlank()) (host as? MainActivity)?.showSelectionMenu(this, t, editable) }
+    }
+
+    /** The selected text, and whether the focused box is editable (for the selection menu). */
+    fun probeSelection(then: (text: String, editable: Boolean) -> Unit) {
+        web.evaluateJavascript("(function(){var s=window.getSelection();var a=document.activeElement;" +
+            "return JSON.stringify({t:s?s.toString():'',e:!!(a&&(a.isContentEditable||/^(input|textarea)$/i.test(a.tagName)))});})()") { raw ->
+            val (t, e) = runCatching {
+                val o = JSONObject(JSONTokener(raw).nextValue() as String)
+                o.getString("t") to o.getBoolean("e")
+            }.getOrDefault("" to false)
+            then(t, e)
+        }
+    }
+
+    /** The frame the last long press was in (its address), if it was in a frame. */
+    fun pressedFrame(): String? = pressFrame?.takeIf { it.isNotBlank() }
+
+    /** Where the last touch went down, in window coordinates (for placing a menu). */
+    fun lastTouch(): Pair<Int, Int> {
+        val loc = IntArray(2)
+        web.getLocationInWindow(loc)
+        return (loc[0] + touchX) to (loc[1] + touchY)
     }
 
     /** The last touch began inside a part of the page that's scrolled down (so pulling down scrolls it, not refresh). */

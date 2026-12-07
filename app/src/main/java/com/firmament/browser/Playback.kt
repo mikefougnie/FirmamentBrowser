@@ -29,18 +29,31 @@ object Playback {
 
     fun current(): State? = tabs.values.firstOrNull { it.playing } ?: tabs.values.lastOrNull()
 
+    private var wake: android.os.PowerManager.WakeLock? = null
+    /** While anything plays, keep the processor awake so the sound goes on with the screen off. */
+    private fun keepAwake(c: Context) {
+        val want = tabs.values.any { it.playing }
+        val w = wake
+        if (want && (w == null || !w.isHeld)) {
+            wake = (c.applicationContext.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
+                .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "Firmament:playback")
+                .apply { setReferenceCounted(false); acquire(4 * 60 * 60 * 1000L) }
+        } else if (!want) { runCatching { w?.release() }; wake = null }
+    }
+
     fun update(c: Context, tabId: String, playing: Boolean, title: String, site: String) {
         val isNew = !tabs.containsKey(tabId)
         val s = tabs.getOrPut(tabId) { State(tabId, playing, title, site) }
         val was = if (isNew) !playing else s.playing
         s.playing = playing; if (title.isNotBlank()) s.title = title; if (site.isNotBlank()) s.site = site
+        keepAwake(c)
         if (was != playing) changed()
         if (tabs.values.any { it.playing }) PlaybackService.show(c.applicationContext)
         else if (PlaybackService.running) PlaybackService.show(c.applicationContext)   // keep it, showing Play
     }
 
     fun forget(c: Context, tabId: String) {
-        tabs.remove(tabId); gecko.remove(tabId); changed()
+        tabs.remove(tabId); gecko.remove(tabId); keepAwake(c); changed()
         if (tabs.isEmpty()) stop(c)
     }
 

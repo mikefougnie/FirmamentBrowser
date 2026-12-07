@@ -182,9 +182,9 @@ object Mail {
             val items = JSONArray()
             if (hi >= 1) {
                 val msgs = f.getMessages(lo, hi)
-                val fp = javax.mail.FetchProfile().apply { add(javax.mail.FetchProfile.Item.ENVELOPE); add(javax.mail.FetchProfile.Item.FLAGS); add(UIDFolder.FetchProfileItem.UID) }
+                val fp = javax.mail.FetchProfile().apply { add(javax.mail.FetchProfile.Item.ENVELOPE); add(javax.mail.FetchProfile.Item.FLAGS); add(UIDFolder.FetchProfileItem.UID); add("List-Unsubscribe") }
                 f.fetch(msgs, fp)
-                for (m in msgs.reversed()) items.put(summary(m, (f as UIDFolder).getUID(m).toString()))
+                for (m in msgs.reversed()) items.put(summary(m, (f as UIDFolder).getUID(m).toString()).put("unsub", m.getHeader("List-Unsubscribe") != null))
             }
             return JSONObject().put("total", n).put("items", items)
         } finally { runCatching { f.close(false) } }
@@ -262,7 +262,7 @@ object Mail {
                 .put("cc", addr(m.getRecipients(Message.RecipientType.CC))).put("replyTo", addr(m.replyTo))
                 .put("subject", m.subject ?: "(no subject)").put("date", (m.sentDate ?: m.receivedDate)?.time ?: 0L)
                 .put("html", h ?: JSONObject.NULL).put("text", text ?: "").put("attachments", atts)
-                .put("messageId", (m as? MimeMessage)?.messageID ?: "")
+                .put("messageId", (m as? MimeMessage)?.messageID ?: "").put("unsub", m.getHeader("List-Unsubscribe") != null)
         } finally { f?.let { runCatching { it.close(false) } } }
     }
 
@@ -297,6 +297,60 @@ object Mail {
     }
 
     fun markUnread(id: String, folder: String, uid: String) = setSeen(id, folder, uid, false)
+
+    // ---------------- Unsubscribe and spam ----------------
+    /** A message's List-Unsubscribe header: its web and mailto addresses, and whether one-click works. */
+    class Unsub(val https: String?, val mailto: String?, val oneClick: Boolean)
+
+    fun unsubscribeInfo(id: String, folder: String, uid: String): Unsub? {
+        if (id == LOCAL) return null
+        val (m, f) = open(id, folder, uid, false)
+        try {
+            val h = m.getHeader("List-Unsubscribe")?.joinToString(",") ?: return null
+            val parts = Regex("<([^>]+)>").findAll(h).map { it.groupValues[1].trim() }.toList()
+            val https = parts.firstOrNull { it.startsWith("https://", true) || it.startsWith("http://", true) }
+            val mailto = parts.firstOrNull { it.startsWith("mailto:", true) }
+            val post = m.getHeader("List-Unsubscribe-Post")?.joinToString(" ") ?: ""
+            return Unsub(https, mailto, https != null && post.contains("One-Click", true))
+        } finally { f?.let { runCatching { it.close(false) } } }
+    }
+
+    /** Unsubscribe. A one-click request is sent from here; a web page or a mailto is handed back for the page to open. */
+    fun unsubscribe(id: String, folder: String, uid: String): JSONObject {
+        val u = unsubscribeInfo(id, folder, uid) ?: return JSONObject().put("mode", "none")
+        val https = u.https
+        if (u.oneClick && https != null) {
+            val c = (java.net.URL(https).openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "POST"; doOutput = true; connectTimeout = 15000; readTimeout = 15000
+                setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            }
+            c.outputStream.use { it.write("List-Unsubscribe=One-Click".toByteArray()) }
+            val code = c.responseCode
+            c.disconnect()
+            if (code in 200..399) return JSONObject().put("mode", "done")
+            return JSONObject().put("mode", "link").put("url", https)
+        }
+        if (https != null) return JSONObject().put("mode", "link").put("url", https)
+        u.mailto?.let { m ->
+            val to = m.removePrefix("mailto:").substringBefore('?')
+            val subject = runCatching { java.net.URLDecoder.decode(m.substringAfter("subject=", ""), "UTF-8").substringBefore('&') }.getOrDefault("")
+            return JSONObject().put("mode", "mailto").put("to", to).put("subject", subject)
+        }
+        return JSONObject().put("mode", "none")
+    }
+
+    /** Report spam: the message goes to this account's Spam (or Junk) folder. */
+    fun spam(id: String, folder: String, uid: String) {
+        require(id != LOCAL) { "Spam reports are for email accounts" }
+        val junk = runCatching { store(id).defaultFolder.list("*").firstOrNull { it.fullName.contains("Spam", true) || it.fullName.contains("Junk", true) } }.getOrNull()
+            ?: throw IllegalStateException("This account has no Spam or Junk folder")
+        if (junk.fullName == folder) return
+        val (m, f) = open(id, folder, uid, true)
+        try {
+            f!!.copyMessages(arrayOf(m), junk)
+            m.setFlag(Flags.Flag.DELETED, true)
+        } finally { f?.let { runCatching { it.close(true) } } }
+    }
     fun setSeen(id: String, folder: String, uid: String, seen: Boolean) {
         if (id == LOCAL) { setLocalSeen(folder, uid, seen); return }
         val (m, f) = open(id, folder, uid, true)

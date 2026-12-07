@@ -132,7 +132,10 @@ const ago = t => { if (!t) return ''; const d = new Date(t), now = new Date();
 const size = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n > 1024 ? Math.round(n / 1024) + ' KB' : (n || 0) + ' B';
 
 let accounts = [], acc = 'local', folder = 'INBOX', folderLabel = 'Inbox', page = 0, msgs = [], total = 0, view = 'list', cur = null, stack = [];
-function loadAccounts() { accounts = JSON.parse(Fm.accounts()); }
+function loadAccounts() {
+  try { accounts = JSON.parse(Fm.accounts()); }
+  catch (e) { accounts = [{ id: 'local', name: 'Local mail', email: 'me@firmament.local', local: true }]; setTimeout(() => toast('Couldn’t read your accounts: ' + e), 300); }
+}
 function accName(id) { if (id === 'all') return 'All accounts'; const a = accounts.find(x => x.id === id); return a ? (a.local ? 'Local mail' : a.email) : ''; }
 const COLORS = ['#3daee9', '#e67e22', '#27ae60', '#9b59b6', '#e74c3c', '#16a085', '#d4a017', '#5d6d7e'];
 function accColor(id) { if (id === 'local') return '#5d6d7e'; let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) | 0; return COLORS[Math.abs(h) % (COLORS.length - 1)]; }
@@ -222,6 +225,8 @@ function itemMenu(x, el) {
     ['&#xf3e5;', 'Reply', async () => { try { const r = await call('read', A, F, x.uid); x.seen = true; drawList(); compose({ from: A, to: r.replyTo || r.from, subject: /^re:/i.test(r.subject) ? r.subject : 'Re: ' + r.subject, text: '\n\n— On ' + new Date(r.date).toLocaleString() + ', ' + r.from + ' wrote:\n' + (r.text || htmlText(r.html)).split('\n').map(l => '> ' + l).join('\n'), inReplyTo: r.messageId }); } catch (e) { toast(e); } }],
     x.seen ? ['&#xf2b6;', 'Mark as unread', () => setSeen([x], false)] : ['&#xf0e0;', 'Mark as read', () => setSeen([x], true)],
     ['&#xf14a;', 'Select', () => togglePick(x, el)],
+    ...(x.unsub ? [['&#xf506;', 'Unsubscribe', () => unsubscribe([x])]] : []),
+    ...(A !== 'local' ? [['&#xf05e;', 'Report spam', () => spamMsgs([x]), true]] : []),
     ['&#xf1f8;', F === 'Trash' ? 'Delete forever' : 'Delete', () => removeMsgs([x]), true],
   ]);
 }
@@ -239,10 +244,14 @@ function selBar() {
   const xs = [...picked.values()], anyUnread = xs.some(x => !x.seen);
   b.innerHTML = '<button id="sAll"><span class="fa">&#xf560;</span>All</button>' +
     '<button id="sRead"><span class="fa">' + (anyUnread ? '&#xf2b6;' : '&#xf0e0;') + '</span>' + (anyUnread ? 'Read' : 'Unread') + '</button>' +
+    (xs.some(x => x.unsub) ? '<button id="sUns"><span class="fa">&#xf506;</span>Unsubscribe</button>' : '') +
+    (xs.some(x => (x.acc || acc) !== 'local') ? '<button id="sSpam"><span class="fa">&#xf05e;</span>Spam</button>' : '') +
     '<button id="sDel" style="color:var(--negative)"><span class="fa">&#xf1f8;</span>Delete</button>' +
     '<button id="sX"><span class="fa">&#xf00d;</span>Cancel</button>';
   $('#sAll').onclick = () => { msgs.forEach(x => picked.set(key(x), x)); drawList(); selBar(); };
   $('#sRead').onclick = () => setSeen(xs, anyUnread);
+  const un = $('#sUns'); if (un) un.onclick = () => unsubscribe(xs.filter(x => x.unsub));
+  const sp = $('#sSpam'); if (sp) sp.onclick = () => spamMsgs(xs.filter(x => (x.acc || acc) !== 'local'));
   $('#sDel').onclick = () => removeMsgs(xs);
   $('#sX').onclick = clearPicks;
 }
@@ -259,6 +268,31 @@ async function removeMsgs(xs) {
   }
   total = Math.max(0, total - n); picked.clear(); selBar(); drawList();
   if (n) toast((n === 1 ? 'Message' : n + ' messages') + ((xs[0].folder || folder) === 'Trash' ? ' deleted' : ' moved to Trash'));
+}
+async function spamMsgs(xs) {
+  let n = 0;
+  for (const x of xs) {
+    try { await call('spam', x.acc || acc, x.folder || folder, x.uid); n++; msgs = msgs.filter(y => y !== x); }
+    catch (e) { toast(e); break; }
+  }
+  total = Math.max(0, total - n); picked.clear(); selBar(); drawList();
+  if (n) toast(n === 1 ? 'Reported as spam' : n + ' reported as spam');
+}
+// Unsubscribe from each message: one-click where the sender allows it, otherwise its web page or a mailto to confirm.
+async function unsubscribe(xs) {
+  let done = 0, confirm = 0;
+  for (const x of xs) {
+    try {
+      const r = await call('unsubscribe', x.acc || acc, x.folder || folder, x.uid);
+      if (r.mode === 'done') done++;
+      else if (r.mode === 'link') { if (xs.length === 1) Fm.openUrl(r.url); else confirm++; }
+      else if (r.mode === 'mailto') { if (xs.length === 1) compose({ to: r.to, subject: r.subject || 'unsubscribe' }); else confirm++; }
+      else toast('No unsubscribe link in this message');
+    } catch (e) { toast(e); }
+  }
+  picked.clear(); selBar(); drawList();
+  if (done) toast('Unsubscribed from ' + done + (done === 1 ? ' sender' : ' senders'));
+  if (confirm) toast(confirm + (confirm === 1 ? ' needs' : ' need') + ' a confirmation on their site: open ' + (confirm === 1 ? 'it' : 'them') + ' one at a time');
 }
 
 // ---------------- Reading ----------------
@@ -278,7 +312,7 @@ function showRead(r, again) {
   m.innerHTML = '<div class="head"><h2>' + esc(r.subject) + '</h2><div class="m"><b>' + esc(r.from) + '</b><br>To ' + esc(r.to) +
     (r.cc ? '<br>Cc ' + esc(r.cc) : '') + '<br>' + esc(r.date ? new Date(r.date).toLocaleString() : '') + '</div>' +
     '<div class="acts"><button id="rp"><span class="fa">&#xf3e5;</span>Reply</button><button id="ra"><span class="fa">&#xf122;</span>Reply all</button>' +
-    '<button id="fw"><span class="fa">&#xf064;</span>Forward</button><button id="ur" aria-label="Mark unread" class="fa">&#xf2b6;</button><button id="dl" aria-label="Delete" class="fa">&#xf1f8;</button></div></div>' +
+    '<button id="fw"><span class="fa">&#xf064;</span>Forward</button><button id="ur" aria-label="Mark unread" class="fa">&#xf2b6;</button>' + (r.unsub ? '<button id="un" aria-label="Unsubscribe" class="fa">&#xf506;</button>' : '') + (A !== 'local' ? '<button id="sp" aria-label="Report spam" class="fa">&#xf05e;</button>' : '') + '<button id="dl" aria-label="Delete" class="fa">&#xf1f8;</button></div></div>' +
     (remote && !allowImages ? '<div class="imgs"><span>Pictures from the internet are hidden, so senders can’t tell you opened this.</span><button id="showImg">Show</button></div>' : '') +
     (r.attachments.length ? r.attachments.map((a, i) => '<div class="att"><span class="fa" style="color:var(--accent)">&#xf0c6;</span><span class="l">' + esc(a.name) + '</span><small>' + esc(size(a.size)) + '</small><button data-a="' + i + '">Save</button></div>').join('') : '') +
     (r.html ? '<iframe class="msg" id="frame" sandbox="allow-same-origin"></iframe>' : '<pre class="msg">' + linkify(esc(r.text)) + '</pre>');
@@ -308,6 +342,10 @@ function showRead(r, again) {
   };
   $('#fw').onclick = () => compose({ from: A, subject: /^fwd?:/i.test(r.subject) ? r.subject : 'Fwd: ' + r.subject, text: '\n\n— Forwarded message —\nFrom: ' + r.from + '\nDate: ' + new Date(r.date).toLocaleString() + '\nSubject: ' + r.subject + '\nTo: ' + r.to + '\n\n' + (r.text || htmlText(r.html)) });
   $('#ur').onclick = async () => { await call('unread', A, F, r.uid); const x = msgs.find(y => y.uid === r.uid); if (x) x.seen = false; back(); };
+  const un = $('#un'); if (un) un.onclick = () => unsubscribe([r]);
+  const sp = $('#sp'); if (sp) sp.onclick = async () => {
+    try { await call('spam', A, F, r.uid); msgs = msgs.filter(y => !(y.uid === r.uid && (y.acc || acc) === A)); toast('Reported as spam'); stack.pop(); view = 'list'; drawList(); $('#heading').textContent = folderLabel; $('#compose').style.display = ''; } catch (e) { toast(e); }
+  };
   $('#dl').onclick = async () => { try { await call('del', A, F, r.uid); msgs = msgs.filter(y => !(y.uid === r.uid && (y.acc || acc) === A)); toast(F === 'Trash' ? 'Deleted' : 'Moved to Trash'); stack.pop(); view = 'list'; drawList(); $('#heading').textContent = folderLabel; $('#compose').style.display = ''; } catch (e) { toast(e); } };
 }
 function linkify(s) { return s.replace(/https?:\/\/[^\s<]+/g, u => '<a href="' + u + '">' + u + '</a>'); }
@@ -520,6 +558,7 @@ loadAccounts();
 if (acc !== 'all' && !accounts.find(a => a.id === acc)) { acc = accounts.length > 1 ? 'all' : 'local'; folder = 'INBOX'; folderLabel = acc === 'all' ? 'All inboxes' : 'Inbox'; }
 const start = Fm.startWith();
 view = 'list';
+if (!start && acc === 'local' && accounts.some(a => !a.local)) { acc = 'all'; folder = 'INBOX'; folderLabel = 'All inboxes'; remember(); }
 if (start.startsWith('open:') || start.startsWith('inbox:')) {
   // From a new-mail notification: that account's Inbox, and the message.
   const parts = start.split(':'), id = parts[1], uid = parts.slice(2).join(':');

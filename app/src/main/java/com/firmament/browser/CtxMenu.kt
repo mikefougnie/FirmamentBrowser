@@ -1,0 +1,114 @@
+package com.firmament.browser
+
+import android.app.Activity
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
+import android.widget.PopupWindow
+import android.widget.ScrollView
+import android.widget.TextView
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * The long-press menu, after Windows 11 Notepad's right-click menu: a bar of icons for the edit
+ * actions that apply (cut, copy, paste, delete, select all, share), then rows that fit what was
+ * pressed (a link, an image, the page, a frame…), in sections with a heading and a line.
+ */
+object CtxMenu {
+    /** An icon in the top bar. */
+    class Act(val glyph: String, val label: String, val run: () -> Unit)
+    /** A row; [header] makes it a section heading. */
+    class Row(val label: String, val glyph: String? = null, val sub: String? = null, val danger: Boolean = false,
+              val header: Boolean = false, val run: () -> Unit = {})
+    fun header(t: String) = Row(t, header = true)
+
+    /**
+     * Show at screen point ([x], [y]). [focusable] false keeps a text selection alive under it
+     * (taps outside go through to the page, which ends the selection and closes the menu).
+     */
+    fun show(a: Activity, parent: View, x: Int, y: Int, bar: List<Act>, rows: List<Row>, focusable: Boolean = true,
+             onDismiss: () -> Unit = {}): PopupWindow {
+        val d = a.resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).roundToInt()
+        val pal = Breeze.pal(a)
+        val fa = Fa.font(a)
+        val dm = a.resources.displayMetrics
+        val width = min((dm.widthPixels * 0.86).toInt(), dp(300))
+        val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        lateinit var popup: PopupWindow
+
+        // ---- the icon bar ----
+        if (bar.isNotEmpty()) {
+            val strip = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), dp(6), dp(6), dp(6)) }
+            bar.forEach { act ->
+                strip.addView(TextView(a).apply {
+                    text = act.glyph; typeface = fa; textSize = 16f; setTextColor(pal.text); gravity = Gravity.CENTER
+                    contentDescription = act.label
+                    background = android.util.TypedValue().let { tv -> a.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true); a.getDrawable(tv.resourceId) }
+                    setOnClickListener { popup.dismiss(); act.run() }
+                    setOnLongClickListener { a.notice(act.label); true }
+                }, LinearLayout.LayoutParams(0, dp(42), 1f))
+            }
+            box.addView(strip)
+            if (rows.isNotEmpty()) box.addView(View(a).apply { setBackgroundColor(pal.border) }, LinearLayout.LayoutParams(-1, dp(1)))
+        }
+
+        // ---- the rows ----
+        val list = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(2), 0, dp(4)) }
+        var first = true
+        rows.forEach { r ->
+            if (r.header) {
+                list.addView(LinearLayout(a).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), if (first) dp(6) else dp(10), dp(16), dp(2))
+                    addView(TextView(a).apply { text = r.label; textSize = 11.5f; setTextColor(pal.muted); typeface = Typeface.DEFAULT_BOLD; maxLines = 1; ellipsize = TextUtils.TruncateAt.END },
+                        LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                    addView(View(a).apply {
+                        setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+                        background = GradientDrawable().apply { shape = GradientDrawable.LINE; setStroke(dp(1), pal.border, dp(3).toFloat(), dp(3).toFloat()) }
+                    }, LinearLayout.LayoutParams(0, dp(3), 1f).apply { marginStart = dp(10) })
+                })
+                first = false
+                return@forEach
+            }
+            first = false
+            list.addView(LinearLayout(a).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(42); setPadding(dp(12), 0, dp(12), 0)
+                foreground = android.util.TypedValue().let { tv -> a.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true); a.getDrawable(tv.resourceId) }
+                setOnClickListener { popup.dismiss(); r.run() }
+                addView(TextView(a).apply {
+                    text = r.glyph ?: ""; typeface = fa; textSize = 14f; gravity = Gravity.CENTER
+                    setTextColor(if (r.danger) 0xFFE5534B.toInt() else pal.accent)
+                }, LinearLayout.LayoutParams(dp(28), WRAP_CONTENT).apply { marginEnd = dp(6) })
+                addView(LinearLayout(a).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(TextView(a).apply { text = r.label; textSize = 14.5f; setTextColor(if (r.danger) 0xFFE5534B.toInt() else pal.text); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+                    r.sub?.let { s -> addView(TextView(a).apply { text = s; textSize = 11.5f; setTextColor(pal.muted); maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE }) }
+                }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            })
+        }
+        val scroll = ScrollView(a).apply { addView(list); isVerticalScrollBarEnabled = false }
+        box.addView(scroll)
+
+        popup = PopupWindow(box, width, WRAP_CONTENT, focusable).apply {
+            setBackgroundDrawable(GradientDrawable().apply { setColor(pal.view); setStroke(dp(1), pal.border); cornerRadius = dp(8).toFloat() })
+            elevation = dp(12).toFloat(); isOutsideTouchable = true
+            setOnDismissListener { onDismiss() }
+        }
+        // Fit on screen: measure, cap the height, and open away from the edges.
+        box.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.AT_MOST))
+        val maxH = (dm.heightPixels * 0.72).toInt()
+        val h = min(box.measuredHeight, maxH)
+        popup.height = h
+        val left = (x - width / 2).coerceIn(dp(8), dm.widthPixels - width - dp(8))
+        val top = if (y + dp(16) + h < dm.heightPixels - dp(24)) y + dp(16) else (y - h - dp(16)).coerceAtLeast(dp(24))
+        popup.showAtLocation(parent, Gravity.NO_GRAVITY, left, top)
+        return popup
+    }
+}

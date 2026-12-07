@@ -8,7 +8,8 @@ import java.io.File
 /** Email: Local mail (what your sites send) and your own IMAP/SMTP accounts, plus the mail server's settings. */
 class MailTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page = "mail/index.html"
-    override fun bridge(): Any = MailBridge()
+    // The mail store must be ready before the page asks for accounts (a restored tab asks at once).
+    override fun bridge(): Any { Mail.init(this); return MailBridge() }
 
     override fun onAttached() {
         Mail.init(this)
@@ -44,6 +45,8 @@ class MailTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
         @JavascriptInterface fun folders(acc: String, cb: String) = async(cb) { Mail.folders(acc).toString() }
         @JavascriptInterface fun list(acc: String, folder: String, page: Int, cb: String) = async(cb) { Mail.list(acc, folder, page).toString() }
         @JavascriptInterface fun read(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.read(acc, folder, uid).toString().also { MailWatch.recount(this@MailTool) } }
+        @JavascriptInterface fun unsubscribe(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.unsubscribe(acc, folder, uid).toString() }
+        @JavascriptInterface fun spam(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.spam(acc, folder, uid); MailWatch.recount(this@MailTool); "true" }
         @JavascriptInterface fun send(json: String, cb: String) = async(cb) { JSONObject.quote(Mail.send(JSONObject(json))) }
         @JavascriptInterface fun del(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.delete(acc, folder, uid); MailWatch.recount(this@MailTool); "true" }
         @JavascriptInterface fun seen(acc: String, folder: String, uid: String, seen: Boolean, cb: String) = async(cb) { Mail.setSeen(acc, folder, uid, seen); MailWatch.recount(this@MailTool); "true" }
@@ -67,7 +70,7 @@ class MailTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
             }
         }
         @JavascriptInterface fun openUrl(url: String) = runOnUiThread {
-            MainActivity.instance?.let { m -> m.runOnUiThread { m.newTab(url, false) } }; finish()
+            MainActivity.instance?.let { m -> m.runOnUiThread { m.newTab(url, false) } }
         }
         @JavascriptInterface fun openSaved(path: String) = runOnUiThread {
             runCatching {

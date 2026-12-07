@@ -47,6 +47,12 @@
       'z-index:2147483647!important;background:#000!important;object-fit:contain!important;transform:none!important;margin:0!important}html,body{overflow:hidden!important}';
     return (v.videoWidth || 16) + 'x' + (v.videoHeight || 9);
   };
+  // Skip back or forward (seconds) in the page's playing video or audio.
+  window.__fmMediaSkip = function (sec) {
+    var media = [].slice.call(document.querySelectorAll('video, audio'));
+    var t = media.filter(function (m) { return !m.paused; })[0] || media.filter(function (m) { return m.currentTime > 0; })[0] || media[0];
+    if (t) t.currentTime = Math.max(0, Math.min(t.duration || Infinity, t.currentTime + sec));
+  };
   window.__fmMediaToggle = function (cmd) {
     var media = [].slice.call(document.querySelectorAll('video, audio'));
     var on = media.filter(function (m) { return !m.paused; });

@@ -55,13 +55,43 @@ object VolumePopup {
         }
         mute.setOnClickListener { tab.muted = !tab.muted; tab.applyVolume(); refresh(); changed() }
         mute.contentDescription = "Mute"
+        // Media controls beside the slider: back 10 s, play/pause, forward 10 s.
+        var playBtn: TextView? = null
+        fun playing() = Playback.isPlaying(tab.id)
+        fun refreshMedia() { playBtn?.apply { text = if (playing()) "\uf04c" else "\uf04b"; contentDescription = if (playing()) "Pause" else "Play" } }
+        fun toggle() {
+            Playback.gecko[tab.id]?.let { ms -> if (playing()) ms.pause() else ms.play() }
+                ?: tab.evaluate("window.__fmMediaToggle&&__fmMediaToggle('toggle')") {}
+            playBtn?.postDelayed({ refreshMedia() }, 250)
+        }
+        fun skip(sec: Int) = tab.evaluate("window.__fmMediaSkip&&__fmMediaSkip($sec)") {}
+        fun ctl(glyph: String, desc: String, onTap: () -> Unit) = TextView(a).apply {
+            text = glyph; typeface = Fa.font(a); textSize = 15f; gravity = Gravity.CENTER; setTextColor(pal.text)
+            setPadding(0, dp(9), 0, dp(9)); contentDescription = desc
+            foreground = android.util.TypedValue().let { tv -> a.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true); a.getDrawable(tv.resourceId) }
+            setOnClickListener { onTap() }
+        }
+        val media = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            addView(ctl("\uf04a", "Back 10 seconds") { skip(-10) }, LinearLayout.LayoutParams(dp(44), LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(ctl("\uf04b", "Play") { toggle() }.also { playBtn = it }, LinearLayout.LayoutParams(dp(44), LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(ctl("\uf04e", "Forward 10 seconds") { skip(10) }, LinearLayout.LayoutParams(dp(44), LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        val sliderCol = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            addView(pct, LinearLayout.LayoutParams(dp(52), LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(slider, LinearLayout.LayoutParams(dp(52), dp(170)))
+            addView(mute, LinearLayout.LayoutParams(dp(52), LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
         val box = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(6), dp(8), dp(6), dp(4))
             background = GradientDrawable().apply { setColor(pal.view); cornerRadius = dp(12).toFloat(); setStroke(dp(1), pal.border) }
             elevation = dp(8).toFloat()
-            addView(pct, LinearLayout.LayoutParams(dp(52), LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(slider, LinearLayout.LayoutParams(dp(52), dp(170)))
-            addView(mute, LinearLayout.LayoutParams(dp(52), LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(LinearLayout(a).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                addView(sliderCol, LinearLayout.LayoutParams(dp(52), LinearLayout.LayoutParams.WRAP_CONTENT))
+                addView(media, LinearLayout.LayoutParams(dp(44), LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+            })
             addView(TextView(a).apply {
                 text = "\uf2d2"; typeface = Fa.font(a); textSize = 15f; gravity = Gravity.CENTER; setTextColor(pal.text); setPadding(0, dp(6), 0, dp(8))
                 contentDescription = "Pop out video"
@@ -69,6 +99,7 @@ object VolumePopup {
             }, LinearLayout.LayoutParams(dp(52), LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         refresh()
+        refreshMedia()
         pop = PopupWindow(box, LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, true).apply {
             isOutsideTouchable = true; elevation = dp(8).toFloat()
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))

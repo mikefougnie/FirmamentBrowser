@@ -110,6 +110,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         Breeze.systemBars(this); shownStripColor = 0; applyStripColor()
         onBackPressedDispatcher.addCallback(this) {
             when {
+                ctxPopup != null -> { val b = ctxOnBack; ctxPopup?.dismiss(); ctxPopup = null; ctxOnBack = null; b?.invoke() }
                 customView != null -> hideCustomView()
                 fullscreen -> setFullscreen(false)
                 findBar.visibility == View.VISIBLE -> hideFind()
@@ -2390,6 +2391,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     fun switchTo(i: Int) {
         if (i !in tabs.indices) return
+        hideSelectionMenu()
         Notifier.unseen.remove(tabs[i].id)
         if (splitOther != null && tabs[i] === splitOther) { activatePane(otherPane); return }
         // A picture of the tab we're leaving, for the tab overview.
@@ -3065,22 +3067,117 @@ class MainActivity : AppCompatActivity(), TabHost {
     // ---------------- Long-press menu ----------------
 
     override fun showLinkMenu(tab: BrowserTab, linkUrl: String?, imageUrl: String?) {
-        val items = mutableListOf<Pair<String, () -> Unit>>()
-        if (linkUrl != null) {
-            items += "Open in new tab" to { newTab(linkUrl, false); Unit }
-            items += "Open in new tab (separate login)" to { newTab(linkUrl, true); Unit }
-            items += "Open in background tab" to { val cur = current; newTab(linkUrl, false); switchTo(cur) }
-            items += "Copy link" to { copySmall(linkUrl) }
-            items += "Share link" to { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, linkUrl), null)) }
+        val (x, y) = (tab as? BlinkTab)?.lastTouch() ?: (frame.width / 2 to frame.height / 2)
+        pageMenu(tab, PressInfo(link = linkUrl, image = imageUrl, frame = (tab as? BlinkTab)?.pressedFrame()), x, y)
+    }
+
+    /** What was long-pressed on a page. */
+    class PressInfo(val link: String? = null, val image: String? = null, val frame: String? = null, val linkText: String? = null)
+    /** The long-press menu showing now (Back closes it). */
+    private var ctxPopup: android.widget.PopupWindow? = null
+    private var ctxOnBack: (() -> Unit)? = null
+
+    /**
+     * The long-press menu for a page: an icon bar (given, for a text selection; otherwise copy and
+     * share for what was pressed), then [lead] rows (the selection's), then rows for the link,
+     * image, page, frame and developer tools. Shown at screen point ([x], [y]).
+     */
+    fun pageMenu(tab: BrowserTab, info: PressInfo, x: Int, y: Int, bar: List<CtxMenu.Act>? = null, lead: List<CtxMenu.Row> = emptyList(),
+                 focusable: Boolean = true, onBack: (() -> Unit)? = null, onDismiss: () -> Unit = {}): android.widget.PopupWindow {
+        ctxPopup?.dismiss()
+        val isTool = tools.containsKey(tab.id)
+        val pageAddr = Tools.display(tab.url)
+        val web = tab.url.startsWith("http")
+        fun share(text: String, subject: String? = null) = startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).apply { subject?.let { putExtra(Intent.EXTRA_SUBJECT, it) } }, null))
+        fun copy(text: String, what: String) { (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(what, text)); if (android.os.Build.VERSION.SDK_INT < 33) notice("$what copied") }
+        val icons = bar ?: when {
+            info.link != null -> listOf(CtxMenu.Act("\uf0c5", "Copy link") { copy(info.link, "Link") }, CtxMenu.Act("\uf1e0", "Share link") { share(info.link) })
+            info.image != null -> listOf(CtxMenu.Act("\uf0c5", "Copy image address") { copy(info.image, "Image address") }, CtxMenu.Act("\uf1e0", "Share image link") { share(info.image) })
+            else -> listOf(CtxMenu.Act("\uf0c5", "Copy page address") { copy(pageAddr, "Address") }, CtxMenu.Act("\uf1e0", "Share page") { share(pageAddr, tab.title) })
         }
-        if (imageUrl != null) {
-            items += "Open image in new tab" to { newTab(imageUrl, false); Unit }
-            items += "Download image" to { download(imageUrl, (tab as? BlinkTab)?.web?.settings?.userAgentString ?: "", null, null, null, tab.url) }
-            items += "Copy image address" to { copySmall(imageUrl) }
+
+        val rows = mutableListOf<CtxMenu.Row>()
+        rows += lead
+        info.link?.let { l ->
+            rows += CtxMenu.header("Link")
+            rows += CtxMenu.Row("Open in new tab", "\uf35d", l.take(120), false, false) { newTab(l, false) }
+            rows += CtxMenu.Row("Open in background tab", "\uf24d", null, false, false) { val cur = current; newTab(l, false); switchTo(cur) }
+            rows += CtxMenu.Row("Open with a separate login", "\uf21b", null, false, false) { newTab(l, true) }
+            rows += CtxMenu.Row("Open in split screen", "\uf0db", null, false, false) { val cur = current; newTab(l, false); val nt = current; switchTo(cur); runCatching { startSplit(tabs[nt]) } }
+            if (!l.startsWith("firmament:")) rows += CtxMenu.Row("Download linked file", "\uf019", null, false, false) { download(l, (tab as? BlinkTab)?.web?.settings?.userAgentString ?: "", null, null, tab.cookieHeader(l), tab.url) }
+            info.linkText?.takeIf { it.isNotBlank() }?.let { t -> rows += CtxMenu.Row("Copy link text", "\uf031", t.take(80), false, false) { copy(t, "Text") } }
         }
-        items += "Pick element → Sandbox" to { tab.startPicker() }
-        AlertDialog.Builder(this).setTitle((linkUrl ?: imageUrl ?: "").take(100))
-            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
+        info.image?.let { img ->
+            rows += CtxMenu.header("Image")
+            rows += CtxMenu.Row("Open image in new tab", "\uf03e", null, false, false) { newTab(img, false) }
+            rows += CtxMenu.Row("Save image", "\uf019", null, false, false) { download(img, (tab as? BlinkTab)?.web?.settings?.userAgentString ?: "", null, null, tab.cookieHeader(img), tab.url) }
+            rows += CtxMenu.Row("Search for this image", "\uf002", null, false, false) { newTab("https://lens.google.com/uploadbyurl?url=" + Uri.encode(img), false) }
+        }
+        rows += CtxMenu.header(if (isTool) "This tool" else "Page")
+        if (tab.canGoBack()) rows += CtxMenu.Row("Back", "\uf060", null, false, false) { tab.goBack() }
+        if (tab.canGoForward()) rows += CtxMenu.Row("Forward", "\uf061", null, false, false) { tab.goForward() }
+        rows += CtxMenu.Row("Reload", "\uf021", null, false, false) { tab.reload(false) }
+        if (web || isTool) {
+            val bm = Bookmarks.findByUrl(if (isTool) pageAddr else tab.url)
+            rows += CtxMenu.Row(if (bm != null) "Edit bookmark" else "Add to bookmarks", "\uf005", null, false, false) {
+                if (isTool) { if (bm != null) editBookmark(bm) else editBookmark(Bookmarks.add(Bookmarks.lastFolder, tab.title.ifBlank { pageAddr }, pageAddr, null), justAdded = true) }
+                else toggleBookmark()
+            }
+            rows += CtxMenu.Row("Add to Speed Dial", "\uf009", null, false, false) { notice(if (Dial.addTile(this, tab.title.ifBlank { pageAddr }, pageAddr)) "Added to Speed Dial" else "Already on Speed Dial"); refreshDials() }
+        }
+        if (web) {
+            rows += CtxMenu.Row("Find in page", "\uf002", null, false, false) { showFind() }
+            rows += CtxMenu.Row("Reader view", "\uf518", null, false, false) { openReader() }
+            rows += CtxMenu.Row("Translate to " + langName(translateLang()), "\uf1ab", null, false, false) { translatePage(translateLang()) }
+            rows += CtxMenu.Row("Screenshot", "\uf030", null, false, false) { capture(false) }
+            rows += CtxMenu.Row("Save page", "\uf0c7", null, false, false) { tab.save() }
+            rows += CtxMenu.Row("Print", "\uf02f", null, false, false) { tab.print() }
+        }
+        info.frame?.takeIf { it.isNotBlank() && it != tab.url }?.let { f ->
+            rows += CtxMenu.header("Frame")
+            rows += CtxMenu.Row("Open frame in new tab", "\uf2d0", f.take(120), false, false) { newTab(f, false) }
+            rows += CtxMenu.Row("View frame source", "\uf121", null, false, false) { viewSource(tab, f) }
+            rows += CtxMenu.Row("Copy frame address", "\uf0c5", null, false, false) { copy(f, "Frame address") }
+        }
+        rows += CtxMenu.header("Developer")
+        if (web) rows += CtxMenu.Row("View page source", "\uf121", null, false, false) { viewSource(tab, tab.url) }
+        rows += CtxMenu.Row("Inspect", "\uf188", null, false, false) { tab.toggleInspector((frame.width / density).roundToInt()) }
+        if (web) rows += CtxMenu.Row("Pick element → Sandbox", "\uf245", null, false, false) { tab.startPicker() }
+        val pop = CtxMenu.show(this, frame, x, y, icons, rows, focusable) { if (ctxPopup != null) { ctxPopup = null; ctxOnBack = null }; onDismiss() }
+        ctxPopup = pop; ctxOnBack = onBack
+        return pop
+    }
+
+    /** The menu for a text selection: the edit icons (only those that apply), then the page rows. */
+    private var selPop: android.widget.PopupWindow? = null
+
+    fun showSelectionMenu(tab: BlinkTab, text: String, editable: Boolean) {
+        selPop?.dismiss()
+        val (x, y) = tab.lastTouch()
+        val clip = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        fun toClip() = clip.setPrimaryClip(ClipData.newPlainText("text", text))
+        val bar = mutableListOf<CtxMenu.Act>()
+        if (editable) bar += CtxMenu.Act("", "Cut") { toClip(); tab.evaluate("document.execCommand('cut')") {} }
+        bar += CtxMenu.Act("", "Copy") { toClip(); if (android.os.Build.VERSION.SDK_INT < 33) notice("Text copied") }
+        if (editable) bar += CtxMenu.Act("", "Paste") {
+            val t = clip.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+            tab.evaluate("document.execCommand('insertText',false,${org.json.JSONObject.quote(t)})") {}
+        }
+        if (editable) bar += CtxMenu.Act("", "Delete") { tab.evaluate("document.execCommand('delete')") {} }
+        bar += CtxMenu.Act("", "Select all") { tab.evaluate("document.execCommand('selectAll')") {} }
+        bar += CtxMenu.Act("", "Share") {
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+        }
+        val search = CtxMenu.Row("Search the web", "", text.take(80), false, false) {
+            newTab("https://www.google.com/search?q=" + Uri.encode(text), false)
+        }
+        selPop = pageMenu(tab, PressInfo(), x, y, bar = bar, lead = listOf(CtxMenu.header("Selected text"), search),
+            focusable = false, onDismiss = { tab.selectionMenuUp = false; selPop = null })
+        tab.selectionMenuUp = true
+    }
+
+    fun hideSelectionMenu() {
+        selPop?.dismiss(); selPop = null
     }
 
     private fun copySmall(s: String) {
