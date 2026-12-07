@@ -72,10 +72,15 @@ class MediaGrabberActivity : Activity() {
             setTextIsSelectable(true)
         }
         content.addView(urlField, LinearLayout.LayoutParams(-1, -2))
+        formatButton = Button(this).apply {
+            text = "Format: video (tap for audio)"
+            setOnClickListener { audioOnly = !audioOnly; updateButtons() }
+        }
+        content.addView(formatButton)
         downloadButton = Button(this).apply {
-            text = "Download video"
             setOnClickListener { startDownload() }
         }
+        updateButtons()
         content.addView(downloadButton)
         cancelButton = Button(this).apply {
             text = "Cancel download"
@@ -94,6 +99,15 @@ class MediaGrabberActivity : Activity() {
             setPadding(0, pad / 2, 0, 0)
         }
         content.addView(status)
+    }
+
+    /** Video (the best mp4 or video file), or audio only (converted to MP3). */
+    private var audioOnly = false
+    private lateinit var formatButton: Button
+
+    private fun updateButtons() {
+        formatButton.text = if (audioOnly) "Format: audio, MP3 (tap for video)" else "Format: video (tap for audio)"
+        downloadButton.text = if (audioOnly) "Download audio" else "Download video"
     }
 
     private fun startDownload() {
@@ -117,7 +131,12 @@ class MediaGrabberActivity : Activity() {
             addOption("--no-mtime")
             addOption("--no-playlist")
             addOption("--no-overwrites")
-            addOption("-f", "best[ext=mp4]/best")
+            if (audioOnly) {
+                // Audio files (a podcast, a song page, a direct .mp3/.m4a link) become MP3.
+                addOption("-f", "bestaudio/best")
+                addOption("-x")
+                addOption("--audio-format", "mp3")
+            } else addOption("-f", "best[ext=mp4]/best")
             addOption("-o", File(folder, "%(title).180B [%(id)s].%(ext)s").absolutePath)
         }
 

@@ -13,7 +13,8 @@
   window.addEventListener('visibilitychange', stop, true);
   window.addEventListener('webkitvisibilitychange', stop, true);
   document.addEventListener('visibilitychange', stop, true);
-  if (window !== window.top || !window.FmMedia) return;
+  // The app's bridge (FmMedia) can arrive after this script runs, so it is checked when a report is sent.
+  if (window !== window.top) return;
   var last = null, timer = 0;
   function report() {
     clearTimeout(timer);
@@ -22,7 +23,7 @@
       var playing = media.some(function (m) { return !m.paused && !m.ended && m.readyState > 2; });
       var title = (navigator.mediaSession && navigator.mediaSession.metadata && navigator.mediaSession.metadata.title) || document.title;
       var state = playing + '|' + title;
-      if (state !== last && (playing || last !== null)) { last = state; try { FmMedia.state(playing, title); } catch (e) {} }
+      if (state !== last && (playing || last !== null) && window.FmMedia) { last = state; try { FmMedia.state(playing, title); } catch (e) {} }
     }, 150);
   }
   ['playing', 'play', 'pause', 'ended', 'emptied'].forEach(function (t) { document.addEventListener(t, report, true); });

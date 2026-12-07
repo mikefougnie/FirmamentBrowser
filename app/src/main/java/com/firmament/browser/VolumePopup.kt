@@ -47,13 +47,15 @@ object VolumePopup {
             val icon = TextView(a).apply { text = glyph; typeface = fa; textSize = 16f; gravity = Gravity.CENTER; setTextColor(pal.text) }
             val col = LinearLayout(a).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(4))
+                // A raised key, like the buttons on an old cassette deck.
+                background = GradientDrawable().apply { setColor(pal.view); setStroke(dp(1), pal.border); cornerRadius = dp(6).toFloat() }
                 foreground = TypedValue().let { tv -> a.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true); a.getDrawable(tv.resourceId) }
                 contentDescription = label
                 setOnClickListener { onTap() }
                 addView(icon)
                 addView(TextView(a).apply { text = label; textSize = 10f; setTextColor(pal.muted); maxLines = 1; gravity = Gravity.CENTER })
             }
-            row.addView(col, LinearLayout.LayoutParams(0, dp(58), 1f))
+            row.addView(col, LinearLayout.LayoutParams(0, dp(58), 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
             return icon
         }
         fun js(code: String) = tab.evaluate(code) {}
