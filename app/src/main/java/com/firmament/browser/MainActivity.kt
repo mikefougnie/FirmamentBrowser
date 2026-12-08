@@ -2778,13 +2778,17 @@ class MainActivity : AppCompatActivity(), TabHost {
         // Built last, so anything not placed above lands here under More rather than disappearing.
         // Bookmarks is taken whole: its entries include the saved bookmarks and folders, whose titles are not fixed.
         val bookmarks = cat("Bookmarks")?.let { c -> placed += c.entries; c.withEntries(groupEntries(c)) }
+        // Library sits between Bookmarks and Identity & Passwords, with three headed groups like Bookmarks.
+        val library = MenuCategory("\uf02d", "Library", heads(
+            "Reading" to pick("Reading list", "Feeds"),
+            "Saved" to pick("Notes", "Saved sessions"),
+            "Recent" to pick("History", "Downloads")))
         val browse = MenuCategory("\uf0ac", "Browse", heads(
             "Tabs" to pick("New tab", "New tab in group", "New private tab", "New tab · separate login", "Tab overview", "Split screen"),
             "This page" to pick("Reader view", "Find in page", "Translate page", "Text size", "Full screen", "Pop out video", "Desktop site", "Share page", "Screenshot", "Print", "Save page", "Hard reload (keep login)", "Open in installed browser"),
-            "Library" to pick("History", "Downloads", "Notes", "Feeds", "Saved sessions"),
             "Protection" to pick("Block ads & trackers", "Allow ads on*", "Site settings"),
             "More" to all.filter { it !in placed }))
-        return listOfNotNull(browse, bookmarks, identity, messaging, developer, ai, ext, settings)
+        return listOfNotNull(browse, bookmarks, library, identity, messaging, developer, ai, ext, settings)
     }
 
     /** Headings inside each submenu. Items not listed keep their place under [fallback]. */
