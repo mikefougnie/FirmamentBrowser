@@ -83,6 +83,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         CrashLog.install(this); Blocker.init(this)
+        BenchFlags.clear(this) // a benchmark run that was cut short must not leave features off
         Breeze.applyNightMode(this)
         super.onCreate(savedInstanceState)
         Premium.init(application)
@@ -3127,6 +3128,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                         }
                 }),
                 MenuEntry("Nav bar & extra tool bar", icon = "\uf0c9", hint = "Choose buttons and show a second row") { customizeToolbar() },
+                MenuEntry("Benchmark", icon = "\uf3fd", hint = "Times the page features and shows what each costs") { BenchRunner.confirm(this@MainActivity) },
                 MenuEntry("About Firmament", icon = "\uf05a") { start(AboutActivity::class.java) },
             )),
         )
