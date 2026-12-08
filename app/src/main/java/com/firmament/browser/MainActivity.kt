@@ -1052,6 +1052,12 @@ class MainActivity : AppCompatActivity(), TabHost {
         (if (t.screen != FakeScreen.OFF) "🖥 " else "") + (if (McpServer.controlledTabId == t.id) "🤖 " else "") + t.title
 
     fun refreshTabStrip() = renderTabs()
+
+    /** A tool's busy work, shown in the address bar's load bar for its tab. */
+    fun toolBusy(t: WebTool, on: Boolean) {
+        val id = tools.entries.firstOrNull { it.value === t }?.key ?: return
+        tabs.firstOrNull { it.id == id }?.setLoadProgress(if (on) 70 else 100)
+    }
     @Volatile var isResumedNow = false; private set
 
     /**

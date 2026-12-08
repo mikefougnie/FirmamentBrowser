@@ -14,7 +14,6 @@
   .title { flex: 1; min-width: 0; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
   .title .fa { color: var(--accent); }
   #toolSel { max-width: 14em; }
-  #busy { position: fixed; left: 0; right: 0; top: 0; height: 3px; background: var(--accent); display: none; z-index: 9; }
   main { flex: 1; overflow-y: auto; padding: 10px 10px 60px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 10px; }
   .card h3 { margin: 2px 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 8px; }
@@ -47,7 +46,6 @@
 </style>
 </head>
 <body>
-<div id="busy"></div>
 <div class="bar">
   <button onclick="Fm.close()" aria-label="Close">✕</button>
   <div class="title"><span class="fa">&#xf1fc;</span><span>Design Tools</span></div>
@@ -89,12 +87,12 @@
   var cbs = {}, seq = 0;
   function call(fn, args, ok, bad) {
     var id = 'c' + (++seq); cbs[id] = [ok || function () {}, bad];
-    $('busy').style.display = 'block';
+    try{Fm.busy(true)}catch(e){}
     Fm[fn].apply(Fm, args.concat([id]));
   }
   window.fmDone = function (id, r) {
     var c = cbs[id]; delete cbs[id];
-    if (!Object.keys(cbs).length) $('busy').style.display = 'none';
+    if (!Object.keys(cbs).length) try{Fm.busy(false)}catch(e){}
     if (!c) return;
     if (!r.ok) { if (c[1]) c[1](r.error); else if (r.error !== 'Cancelled') alert(r.error); return; }
     c[0](r.value);

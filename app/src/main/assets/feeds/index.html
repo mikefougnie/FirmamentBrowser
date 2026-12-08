@@ -14,7 +14,6 @@
   body > .bar { min-height: 52px; gap: 8px; }
   .title { flex: 1; min-width: 0; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
   .title .fa { color: var(--accent); }
-  #busy { position: fixed; left: 0; right: 0; top: 0; height: 3px; background: var(--accent); display: none; z-index: 9; animation: pulse 1s infinite alternate; }
   @keyframes pulse { from { opacity: .4 } to { opacity: 1 } }
   .chips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px; scrollbar-width: none; border-bottom: 1px solid var(--line); }
   .chips button { flex: none; border-radius: 999px; padding: 6px 12px; font-size: 13px; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -45,7 +44,6 @@
 </style>
 </head>
 <body>
-<div id="busy"></div>
 <div class="bar">
   <button class="fa fm-close" id="close" aria-label="Back">&#xf060;</button>
   <div class="title"><span class="fa">&#xf09e;</span><span id="heading">Feeds</span></div>
@@ -61,10 +59,10 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&am
 let data = { feeds: [] }, view = 'items', filter = 'unread';
 let cbs = {}, seq = 0;
 function call(fn, args) {
-  return new Promise((ok, bad) => { const id = 'c' + (++seq); cbs[id] = [ok, bad]; $('#busy').style.display = 'block'; Fm[fn].apply(Fm, args.concat([id])); });
+  return new Promise((ok, bad) => { const id = 'c' + (++seq); cbs[id] = [ok, bad]; try{Fm.busy(true)}catch(e){} Fm[fn].apply(Fm, args.concat([id])); });
 }
 window.fmDone = (id, r) => {
-  const c = cbs[id]; delete cbs[id]; if (!Object.keys(cbs).length) $('#busy').style.display = 'none';
+  const c = cbs[id]; delete cbs[id]; if (!Object.keys(cbs).length) try{Fm.busy(false)}catch(e){}
   if (!c) return; if (r.ok) c[0](typeof r.value === 'string' ? JSON.parse(r.value) : r.value); else c[1](r.error);
 };
 function save() { Fm.store(JSON.stringify(data)); }

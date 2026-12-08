@@ -149,12 +149,10 @@
   .scroll { overflow: auto; max-height: 50vh; margin-top: 8px; }
   pre { white-space: pre-wrap; word-break: break-all; font: 12px ui-monospace, monospace; background: var(--input); padding: 8px; border-radius: 6px; }
   .hidden { display: none; }
-  #busy { position: fixed; left: 0; right: 0; top: 0; height: 3px; background: var(--accent); display: none; }
   .warn { background: var(--warn-bg); border-color: var(--warn-bg); }
 </style>
 </head>
 <body>
-<div id="busy"></div>
 <div class="bar">
   <button onclick="Fm.close()">✕</button>
   <b style="flex:1">Server</b>
@@ -278,12 +276,12 @@
   function call(fn, args, done) {
     var id = 'c' + (++seq);
     cbs[id] = done || function () {};
-    document.getElementById('busy').style.display = 'block';
+    try{Fm.busy(true)}catch(e){}
     Fm[fn].apply(Fm, args.concat([id]));
   }
   window.fmDone = function (id, res) {
     if (id.charAt(0) === 't') { var t = cbs[id]; delete cbs[id]; if (t) t(res.ok ? res.value : ''); return; }   // thumbnails: quiet
-    document.getElementById('busy').style.display = 'none';
+    try{Fm.busy(false)}catch(e){}
     var f = cbs[id]; delete cbs[id];
     if (!res.ok) { alert(res.error); return; }
     if (f) f(res.value);

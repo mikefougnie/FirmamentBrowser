@@ -66,6 +66,8 @@ abstract class BrowserTab(val host: TabHost, val id: String, val session: String
     var title: String = "New tab"; protected set
     var url: String = ""; protected set
     var progress: Int = 100; protected set
+    /** A tool reports its own busy work here: the address bar's load bar shows it, like a page load. */
+    fun setLoadProgress(p: Int) { progress = p; changed() }
     /** Origin of the login form on the current page, if one was found. */
     var loginOrigin: String? = null
     /** Fill a login into the current page's form. Only fills if the page is still [origin]. */

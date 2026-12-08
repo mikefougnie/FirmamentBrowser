@@ -35,7 +35,6 @@
   .ok { background: var(--pos-bg); border: 1px solid var(--positive); color: var(--positive); padding: 8px; border-radius: 6px; }
   .rs { margin: 10px 0 18px; }
   .rs h4 { margin: 0 0 4px; font: 12px ui-monospace, monospace; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #busy { position: fixed; left: 0; right: 0; top: 0; height: 3px; background: var(--accent); display: none; z-index: 9; }
   .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--border); }
   .dot.on { background: var(--positive); }
   .crumb { font-size: 13px; color: var(--muted); }
@@ -49,7 +48,6 @@
 </style>
 </head>
 <body>
-<div id="busy"></div>
 <div class="bar">
   <button onclick="Fm.close()">✕</button>
   <b style="flex:1">SQL Editor</b>
@@ -96,7 +94,7 @@ window.fmDone = function (id, res) {
   busy(-1); var c = cbs[id]; delete cbs[id]; if (!c) return;
   if (res.ok) c.resolve(res.value); else c.reject(new Error(res.error));
 };
-var busyN = 0; function busy(d) { busyN = Math.max(0, busyN + d); document.getElementById('busy').style.display = busyN ? 'block' : 'none'; }
+var busyN = 0; function busy(d) { busyN = Math.max(0, busyN + d); try{Fm.busy(!!busyN)}catch(e){} }
 function el(tag, attrs, text) { var e = document.createElement(tag); for (var k in attrs || {}) { if (k === 'style') e.style.cssText = attrs[k]; else e[k] = attrs[k]; } if (text != null) e.textContent = text; return e; }
 function btn(label, fn, cls) { return el('button', { onclick: fn, className: cls || '' }, label); }
 function view() { var v = document.getElementById('view'); v.innerHTML = ''; return v; }

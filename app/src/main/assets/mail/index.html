@@ -17,8 +17,6 @@
   .title .fa { color: var(--accent); }
   .title span.t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .title small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
-  #busy { position: fixed; left: 0; right: 0; top: 0; height: 3px; background: var(--accent); display: none; z-index: 9; animation: pulse 1s infinite alternate; }
-  @keyframes pulse { from { opacity: .4 } to { opacity: 1 } }
   main { flex: 1; overflow-y: auto; padding: 4px 10px 80px; }
   .item { display: flex; gap: 10px; padding: 11px 4px; border-bottom: 1px solid var(--line); }
   .item:active { background: var(--panel2); }
@@ -108,7 +106,6 @@
 </style>
 </head>
 <body>
-<div id="busy"></div>
 <div class="bar">
   <button class="fa" id="gear" aria-label="Accounts, folders and settings">&#xf0c9;</button>
   <button class="title" id="where"><span class="fa">&#xf0e0;</span><span class="t"><span id="heading">Email</span><small id="sub"></small></span></button>
@@ -124,10 +121,10 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let cbs = {}, seq = 0;
 function call(fn, ...args) {
-  return new Promise((ok, bad) => { const id = 'c' + (++seq); cbs[id] = [ok, bad]; $('#busy').style.display = 'block'; Fm[fn].apply(Fm, args.concat([id])); });
+  return new Promise((ok, bad) => { const id = 'c' + (++seq); cbs[id] = [ok, bad]; Fm.busy(true); Fm[fn].apply(Fm, args.concat([id])); });
 }
 window.fmDone = (id, r) => {
-  const c = cbs[id]; delete cbs[id]; if (!Object.keys(cbs).length) $('#busy').style.display = 'none';
+  const c = cbs[id]; delete cbs[id]; if (!Object.keys(cbs).length) Fm.busy(false);
   if (!c) return; if (r.ok) c[0](typeof r.value === 'string' ? JSON.parse(r.value) : r.value); else c[1](r.error);
 };
 const toast = m => Fm.toastMsg(String(m), true);

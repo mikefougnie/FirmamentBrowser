@@ -160,6 +160,8 @@ abstract class WebTool(val act: AppCompatActivity) : ContextWrapper(act) {
     open inner class BaseBridge {
         /** True in a browser tab: the page drops its own title bar and uses [setToolbar]. */
         @JavascriptInterface fun inTab(): Boolean = inTab
+        /** Busy work in the page: the address bar shows it (no loading line inside the page). */
+        @JavascriptInterface fun busy(on: Boolean) = runOnUiThread { MainActivity.instance?.toolBusy(this@WebTool, on) }
         @JavascriptInterface fun setToolbar(json: String) {
             toolbar = runCatching { if (json.isBlank() || json == "null") null else org.json.JSONArray(json) }.getOrNull()
             runOnUiThread { MainActivity.instance?.toolbarChanged(this@WebTool) }
