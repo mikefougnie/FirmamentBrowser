@@ -319,6 +319,14 @@ class HelpTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page = "help/index.html"
 }
 
+class AboutTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
+    override val page = "about/index.html"
+}
+
+class LegalTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
+    override val page = "legal/index.html"
+}
+
 /** Everyday developer utilities, plus an HTTP client that isn't limited by CORS. */
 class ToolboxTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page = "toolbox/index.html"
@@ -357,4 +365,6 @@ class EditorActivity : ToolActivity("editor") {
     companion object { const val EXTRA_DOC = "doc" }
 }
 class HelpActivity : ToolActivity("help")
+class AboutActivity : ToolActivity("about")
+class LegalActivity : ToolActivity("legal")
 class ToolboxActivity : ToolActivity("toolbox")

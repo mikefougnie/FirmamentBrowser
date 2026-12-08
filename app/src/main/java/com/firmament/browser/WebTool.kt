@@ -223,6 +223,8 @@ object Tools {
         Def("passwords", "Passwords", "\uf084", "passwords/index.html", PasswordsActivity::class.java, group = "Browse") { PasswordsTool(it) },
         Def("toolbox", "All tools", "\uf7d9", "launcher/index.html", ToolboxActivity::class.java, group = "Toolbox") { LauncherTool(it) },
         Def("help", "Help", "\uf059", "help/index.html", HelpActivity::class.java, group = "Media") { HelpTool(it) },
+        Def("about", "About Firmament", "\uf05a", "about/index.html", AboutActivity::class.java, group = "Other") { AboutTool(it) },
+        Def("legal", "Legal & licences", "\uf24e", "legal/index.html", LegalActivity::class.java, group = "Other") { LegalTool(it) },
         Def("apps", "App installer", "\uf3ab", "apps/index.html", AppsActivity::class.java, group = "Media") { AppsTool(it) },
         Def("git", "Git", "\uf1d3", "git/index.html", GitActivity::class.java, group = "Develop") { GitTool(it) },
         Def("share", "Send / Receive Files", "\uf1e0", "share/index.html", ShareActivity::class.java, group = "Communicate") { ShareTool(it) },

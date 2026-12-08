@@ -3003,7 +3003,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                             }
                         }
                 }),
-                MenuEntry("About Firmament", icon = "\uf05a") { about() },
+                MenuEntry("About Firmament", icon = "\uf05a") { start(AboutActivity::class.java) },
             )),
         )
     }
@@ -3016,17 +3016,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             .setNegativeButton("Cancel", null).show()
     }
 
-    private fun about() {
-        AlertDialog.Builder(this).setTitle("Firmament ${versionName()}")
-            .setMessage("A web developer's toolkit in a browser.\n\n" +
-                "Engines: Android System WebView (Blink) and GeckoView (Gecko).\n" +
-                "Local server: PHP and MariaDB from Termux packages.\n" +
-                "Includes Eruda, CodeMirror, Apache Commons Net and JSch.\n\n" +
-                "Theme: KDE Breeze colours. Icons: Font Awesome Free (CC BY 4.0).\n\nSource: github.com/mikefougnie/FirmamentBrowser")
-            .setPositiveButton("OK", null)
-            .setNeutralButton("Help & guide") { _, _ -> start(HelpActivity::class.java) }
-            .show()
-    }
+    private fun about() = start(AboutActivity::class.java)
 
     private fun customScreenDialog() {
         val w = EditText(this).apply { hint = "Panel width px (2560)"; inputType = InputType.TYPE_CLASS_NUMBER }

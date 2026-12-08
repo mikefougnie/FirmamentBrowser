@@ -345,6 +345,10 @@
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".HelpActivity" android:label="Help"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize" />
+        <activity android:name=".AboutActivity" android:label="About Firmament"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize" />
+        <activity android:name=".LegalActivity" android:label="Legal"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize" />
         <activity android:name=".ToolboxActivity" android:label="Toolbox"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize"
             android:windowSoftInputMode="adjustResize" />
