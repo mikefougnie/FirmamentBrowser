@@ -172,7 +172,7 @@ object McpServer {
                 requireSite(act, Uri.parse(t.url).host)
                 val txt = a.getString("text")
                 val secretFocus = js(t, "(function(){var e=document.activeElement;return e&&__fmAgent.secret(e)?'1':''})()")
-                if (secretFocus.isNotEmpty() && !approve(act, "Your AI assistant wants to type into a password or payment field on ${Uri.parse(t.url).host}")) return denied()
+                if (secretFocus.isNotEmpty() && !sensitiveAllowed(act, Uri.parse(t.url).host, "Typing into a password or payment field")) return denied()
                 val r = js(t, "(function(){var e=document.activeElement;if(!e||e===document.body)return 'nofocus';" +
                     "if(document.execCommand&&document.execCommand('insertText',false,${JSONObject.quote(txt)}))return 'ok';" +
                     "if('value' in e){var s=e.selectionStart||e.value.length;e.value=e.value.slice(0,s)+${JSONObject.quote(txt)}+e.value.slice(e.selectionEnd||s);e.dispatchEvent(new Event('input',{bubbles:true}));return 'ok'}return 'no'})()")
@@ -225,7 +225,8 @@ object McpServer {
                 requireSite(act, Uri.parse(t.url).host)
                 val risk = js(t, "(function(){var e=__fmAgent.byRef(${JSONObject.quote(ref)});return e?__fmAgent.risky(e,'type'):'missing'})()")
                 if (risk == "missing") return toolError("No element $ref")
-                if (risk.isNotEmpty() && !approve(act, "Your AI assistant wants to: $risk\non ${Uri.parse(t.url).host}")) return denied()
+                if (risk == "entering a password or payment detail") { if (!sensitiveAllowed(act, Uri.parse(t.url).host, "Typing into a password or payment field")) return denied() }
+                else if (risk.isNotEmpty() && !approve(act, "Your AI assistant wants to: $risk\non ${Uri.parse(t.url).host}")) return denied()
                 js(t, "__fmAgent.setValue(__fmAgent.byRef(${JSONObject.quote(ref)}), ${JSONObject.quote(a.getString("text"))}); 'ok'")
                 if (a.optBoolean("submit")) {
                     if (!approve(act, "Your AI assistant wants to submit a form on ${Uri.parse(t.url).host}")) return denied()
@@ -239,7 +240,7 @@ object McpServer {
                 val ref = a.getString("ref")
                 requireSite(act, Uri.parse(t.url).host)
                 val secretField = js(t, "(function(){var e=__fmAgent.byRef(${JSONObject.quote(ref)});return e&&__fmAgent.secret(e)?'1':''})()")
-                if (secretField.isNotEmpty() && !approve(act, "Your AI assistant wants to fill in a password or payment field on ${Uri.parse(t.url).host}")) return denied()
+                if (secretField.isNotEmpty() && !sensitiveAllowed(act, Uri.parse(t.url).host, "Filling in a password or payment field")) return denied()
                 val r = js(t, "(function(){var e=__fmAgent.byRef(${JSONObject.quote(ref)});if(!e)return 'missing';" +
                     "try{__fmAgent.formInput(e, ${JSONArray().put(a.opt("value")).toString().removeSurrounding("[", "]")});return 'ok'}catch(x){return String(x.message)}})()")
                 if (r != "ok") toolError(r) else text("Set $ref")
@@ -249,7 +250,7 @@ object McpServer {
                 // "enter", "ctrl+a", "shift+tab", "f5", "a"… (several separated by spaces are pressed in turn)
                 val combos = a.getString("key").lowercase().trim().split(Regex("\\s+"))
                 val secretFocus = js(t, "(function(){var e=document.activeElement;return e&&__fmAgent.secret(e)?'1':''})()")
-                if (secretFocus.isNotEmpty() && !approve(act, "Your AI assistant wants to press keys in a password or payment field on ${Uri.parse(t.url).host}")) return denied()
+                if (secretFocus.isNotEmpty() && !sensitiveAllowed(act, Uri.parse(t.url).host, "Pressing keys in a password or payment field")) return denied()
                 for (combo in combos) {
                     val parts = combo.split('+')
                     var meta = 0
@@ -496,6 +497,13 @@ object McpServer {
         if (host.isNullOrBlank() || host in allowedHosts || McpSettings.trustedSites(act).any { host == it || host.endsWith(".$it") }) return
         if (!approve(act, "Let Claude read and act on $host for the rest of this session?")) throw SecurityException("The user didn't allow $host")
         allowedHosts += host
+    }
+
+    /** Filling sensitive fields: asked once, then remembered until turned off in the connector settings. */
+    private fun sensitiveAllowed(act: MainActivity, host: String?, what: String): Boolean {
+        if (McpSettings.sensitiveGranted(act)) return true
+        if (!approve(act, "Allow ${McpSettings.agentName(act)} to access sensitive fields?\n\n$what on ${host ?: "this site"}.\n\nYou can turn this off in the connector settings.")) return false
+        McpSettings.setSensitiveGranted(act, true); return true
     }
 
     /** Ask the person on the phone. Blocks the tool call until they answer (2 min max = deny). */

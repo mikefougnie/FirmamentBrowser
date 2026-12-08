@@ -195,7 +195,7 @@ object McpSettings {
             })
             addView(para("3 · Use it", true))
             addView(para("Keep the connector on (below). ${t.use} Firmament asks you before the AI acts on a new site or submits anything."))
-            addView(para("Options", true)); addView(trusted); addView(js)
+            addView(para("Options", true)); addView(trusted); addView(js); addView(sens)
         }
         dlg = AlertDialog.Builder(a).setTitle("${t.name} connector").setView(android.widget.ScrollView(a).apply { addView(box) })
             .setPositiveButton("Turn on") { _, _ ->
