@@ -994,11 +994,14 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     /** Move the views of playing tabs out of the frame (into the holder) before the frame is cleared. */
+    /** A tab whose page has media, playing or paused: it must stay attached, or its play button can't resume it. */
+    private fun keepsMedia(id: String) = Playback.isPlaying(id) || Playback.hasMedia(id) || Playback.gecko.containsKey(id)
+
     private fun parkPlaying(except: BrowserTab?, from: android.view.ViewGroup = frame) {
         for (idx in (from.childCount - 1) downTo 0) {
             val c = from.getChildAt(idx)
             val owner = tabs.firstOrNull { it.view === c } ?: continue
-            if (owner === except || !Playback.isPlaying(owner.id)) continue
+            if (owner === except || !keepsMedia(owner.id)) continue
             from.removeViewAt(idx)
             parkHolder.addView(c, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
         }
@@ -1010,7 +1013,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         for (idx in (parkHolder.childCount - 1) downTo 0) {
             val c = parkHolder.getChildAt(idx)
             val owner = tabs.firstOrNull { it.view === c } ?: continue
-            if (owner === tabs.getOrNull(current) || Playback.isPlaying(owner.id)) continue
+            if (owner === tabs.getOrNull(current) || keepsMedia(owner.id)) continue
             parkHolder.removeViewAt(idx)
         }
     }
