@@ -329,6 +329,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         root.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(50)))
         // A 1 dp line under the navigation bar, the same colour as the tabs' outline.
         val barLine = View(this).apply { setBackgroundColor(p.border) }
+        barLineView = barLine
         root.addView(barLine, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)))
         chromeViews += bar; chromeViews += barLine
 
@@ -1152,7 +1153,9 @@ class MainActivity : AppCompatActivity(), TabHost {
         tabRow.removeAllViews()
         val shown = HashSet<String>(); var curChip: View? = null
         val curId = tab()?.id
-        val mediaElsewhere = tabs.any { it.id != curId && Playback.isPlaying(it.id) }
+        // The strip line: a playing tab whose media box is open takes the fill over the line; the active tab yields to it.
+        val boxTab = VolumePopup.openTabId
+        val mediaElsewhere = boxTab != null && boxTab != curId
         tabs.forEachIndexed { i, t ->
             val g = t.group?.takeIf { groups.containsKey(it) }
             if (g != null && !shown.add(g)) return@forEachIndexed
@@ -1162,7 +1165,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             val chip = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), 0, 0, 0)
-                background = tabBackground(active, g == null && !active && Playback.isPlaying(t.id), lineUnderActive = active && mediaElsewhere)
+                background = tabBackground(active, g == null && !active && boxTab == t.id, lineUnderActive = active && mediaElsewhere)
                 if (g != null) {
                     // A group: tap for its tabs, in a drop-down.
                     setOnClickListener { v -> showGroup(g, v) }
@@ -2061,6 +2064,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     // ---------------- Full screen (F11) ----------------
     /** The tab strip, navigation bar and its line: hidden in full screen. */
     private val chromeViews = mutableListOf<View>()
+    /** The 1 dp line under the nav bar: drawn in the nav bar colour over tool pages, so their headers join it. */
+    private var barLineView: View? = null
     private var fullscreen = false
     private lateinit var exitFull: TextView
     fun setFullscreen(on: Boolean, quiet: Boolean = false) {
@@ -2237,6 +2242,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (tab === tab()) {
             if (!urlBar.hasFocus()) urlBar.setText(shownUrl(tab.url))
             showProgress(tab.progress)
+            barLineView?.setBackgroundColor(if (tab.url.startsWith("firmament://")) glassColor() else pal.border)
             if (tab.progress >= 100 && ::refresher.isInitialized) refresher.isRefreshing = false
             showSecurity(tab.url)
             showStar(tab.url)

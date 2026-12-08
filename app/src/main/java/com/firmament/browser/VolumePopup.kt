@@ -19,6 +19,9 @@ import android.widget.TextView
  */
 object VolumePopup {
     private var pop: PopupWindow? = null
+    /** The tab whose media box is open right now (null when none is). The tab strip reads this for its lines. */
+    var openTabId: String? = null
+        private set
 
     /**
      * A transport action on the tab's page: the playing video or audio (or the first one). It runs on the
@@ -43,6 +46,7 @@ object VolumePopup {
 
     fun show(a: Activity, anchor: View, tab: BrowserTab, changed: () -> Unit) {
         pop?.dismiss()
+        openTabId = tab.id
         val pal = Breeze.pal(a); val d = a.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
         val fa = Fa.font(a)
@@ -133,8 +137,10 @@ object VolumePopup {
         val top = strip?.let { s -> val sl = IntArray(2); s.getLocationInWindow(sl); sl[1] + s.height }
         pop = PopupWindow(box, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT, true).apply {
             isOutsideTouchable = true; elevation = dp(8).toFloat()
+            setOnDismissListener { if (openTabId == tab.id) openTabId = null; changed() }
             setBackgroundDrawable(ColorDrawable(0))
             showAtLocation(anchor, Gravity.TOP or Gravity.START, 0, top ?: (loc[1] + anchor.height))
         }
+        changed()
     }
 }
