@@ -198,6 +198,28 @@ class MainActivity : AppCompatActivity(), TabHost {
         super.onDestroy()
     }
 
+    /** Set the local database's root password, like a real server. */
+    private fun changeDbPassword() {
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val field = android.widget.EditText(this).apply {
+            hint = "New password (at least 12 characters)"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setPadding(pad, pad / 2, pad, pad / 2)
+        }
+        android.app.AlertDialog.Builder(this).setTitle("Database root password")
+            .setMessage("Sites and Firmament's tools use this password to sign in as root. Saving restarts the local server.")
+            .setView(field)
+            .setPositiveButton("Save") { _, _ ->
+                val pw = field.text.toString()
+                if (pw.length < 12) { notice("Use at least 12 characters"); return@setPositiveButton }
+                Thread {
+                    val ok = DevServer.changeRootPassword(pw)
+                    runOnUiThread { notice(if (ok) "Database password changed" else "Couldn't change the password") }
+                }.start()
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
     // ---------------- UI ----------------
 
     private fun buildUi(): View {
@@ -2750,7 +2772,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 "Sites" to pick("Sites", "New site from template", "App installer"))),
             sub("\uf233", "Server", heads(
                 "Local server" to pick("Open localhost*", "Server", "Server logs", "Pretend HTTPS", "Legacy PHP", "Show PHP warnings in pages"),
-                "Database" to pick("SQL Editor", "Search & replace URLs"),
+                "Database" to pick("SQL Editor", "Search & replace URLs", "Database password..."),
                 "Mail" to pick("Mail server settings", "Local mail"))),
             sub("\uf0ee", "Deploy", heads("Deploy" to pick("Deploy a site or files\u2026", "Git", "Clone a Git repository\u2026"))),
             sub("\uf002", "Inspect", heads(
@@ -3054,6 +3076,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                     if (DevServer.webRunning || DevServer.dbRunning) { DevServerService.stop(this); notice("Stopping server") } else withServer { notice("Server running") }
                 },
                 MenuEntry("Open localhost:${DevServer.WEB_PORT}", icon = "\uf015") { openLocal("/") },
+                MenuEntry("Database password...", icon = "\uf084", hint = "root password for the local database") { changeDbPassword() },
                 MenuEntry("Server logs", icon = "\uf15c") { start(ProjectsActivity::class.java, "logs") },
             )),
             MenuCategory("\uf1c0", "Database", listOf(

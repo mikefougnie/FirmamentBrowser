@@ -80,6 +80,8 @@ object DevServer {
 
     private fun env(pb: ProcessBuilder): ProcessBuilder {
         val e = pb.environment()
+        if (secured()) e["MYSQL_PWD"] = rootPassword()
+        e["FM_DB_PASSWORD"] = if (secured()) rootPassword() else ""
         e["LD_LIBRARY_PATH"] = nativeDir.absolutePath
         e["TMPDIR"] = tmpDir.absolutePath
         e["HOME"] = base.absolutePath
@@ -156,6 +158,7 @@ object DevServer {
             mysqli.default_host=127.0.0.1
             mysqli.default_port=$DB_PORT
             mysqli.default_user=root
+            mysqli.default_password=${if (secured()) rootPassword() else ""}
             mysqli.default_socket=${socket.absolutePath}
             pdo_mysql.default_socket=${socket.absolutePath}
             mysql.default_socket=${socket.absolutePath}
@@ -189,9 +192,7 @@ object DevServer {
                 db?.destroy(); db = null
                 throw IllegalStateException("MariaDB didn't start.\n$log")
             }
-            // PHP apps often connect over TCP (127.0.0.1); make sure root can, too.
-            runCatching { query("CREATE USER IF NOT EXISTS 'root'@'127.0.0.1' IDENTIFIED BY ''; " +
-                "GRANT ALL PRIVILEGES ON *.* TO 'root'@'127.0.0.1' WITH GRANT OPTION;") }
+            secureRoot()
         }
         // One PHP server serves all of /www; router.php picks the site from the host name
         // (example.com.localhost) or, for 127.0.0.1, the site picked last (default-site).
@@ -208,6 +209,42 @@ object DevServer {
         if (project != null) use(project)
         MailServer.start(app)      // PHP's mail() and SMTP on 127.0.0.1:2525 (see Mail.kt)
         lastError = ""
+    }
+
+    /** Has the root login been given a password (so the passwordless first-run login is gone)? */
+    fun secured() = File(dataDir, "fm-secured").exists()
+
+    /** The root password: generated on first need, kept encrypted with the Keystore. */
+    fun rootPassword(): String = Passwords.getBlob(app, "db-root").ifEmpty {
+        Passwords.generate(20).also { Passwords.putBlob(app, "db-root", it) }
+    }
+
+    private fun sqlQuote(s: String) = "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+    /** First run: give root a password on both the socket and TCP, then remember that it is set. */
+    private fun secureRoot() {
+        if (secured()) return
+        val q = sqlQuote(rootPassword())
+        val out = query("ALTER USER 'root'@'localhost' IDENTIFIED BY $q; " +
+            "CREATE USER IF NOT EXISTS 'root'@'127.0.0.1' IDENTIFIED BY $q; " +
+            "ALTER USER 'root'@'127.0.0.1' IDENTIFIED BY $q; " +
+            "GRANT ALL PRIVILEGES ON *.* TO 'root'@'127.0.0.1' WITH GRANT OPTION; FLUSH PRIVILEGES;")
+        if (out.contains("ERROR")) return
+        File(dataDir, "fm-secured").writeText("1")
+        if (query("SELECT 1").contains("ERROR")) File(dataDir, "fm-secured").delete()
+    }
+
+    /** Change root's password (Settings › Database password). Restarts the local server. */
+    @Synchronized fun changeRootPassword(newPw: String): Boolean {
+        start(null)
+        val q = sqlQuote(newPw)
+        val out = query("ALTER USER 'root'@'localhost' IDENTIFIED BY $q; " +
+            "ALTER USER 'root'@'127.0.0.1' IDENTIFIED BY $q; FLUSH PRIVILEGES;")
+        if (out.contains("ERROR")) return false
+        Passwords.putBlob(app, "db-root", newPw)
+        File(dataDir, "fm-secured").writeText("1")
+        stop()
+        return true
     }
 
     @Synchronized fun stop() {
@@ -286,7 +323,7 @@ object DevServer {
             }
             "local" -> {
                 if (!dbRunning) start(null)
-                req.put("driver", "mysql").put("socket", socket.absolutePath).put("host", "localhost").put("user", "root").put("password", "")
+                req.put("driver", "mysql").put("socket", socket.absolutePath).put("host", "localhost").put("user", "root").put("password", if (secured()) rootPassword() else "")
                     .put("database", database ?: "")
             }
             else -> req.put("driver", "mysql").put("host", conn.optString("host")).put("port", conn.optInt("port", 3306))
