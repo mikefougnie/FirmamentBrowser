@@ -63,15 +63,15 @@ jobs:
           ./gradlew --no-daemon assembleRelease
       # Unit tests for the pure logic (the toolbar layout and similar). A failing test stops the release.
       - name: Unit tests
-        run: ./gradlew --no-daemon :app:testReleaseUnitTest
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
       # Lint: the report is kept as an artifact; it does not block a release yet.
       - name: Lint
-        run: ./gradlew --no-daemon :app:lintRelease || true
+        run: ./gradlew --no-daemon :app:lintDebug || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: lint-report
-          path: app/build/reports/lint-results-release.html
+          path: app/build/reports/lint-results-debug.html
           if-no-files-found: ignore
       - name: Show resolved GeckoView version
         if: always()
