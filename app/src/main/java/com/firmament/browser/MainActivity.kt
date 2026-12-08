@@ -331,6 +331,20 @@ class MainActivity : AppCompatActivity(), TabHost {
         bar.addView(menuBtn)
         navBar = bar
         root.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(50)))
+        // The extra tool bar: a second row of smaller buttons under the nav bar. Off by default (Nav bar settings turn it on).
+        val extraIds = extraBarIds()
+        if (extraBarOn() && extraIds.isNotEmpty()) {
+            val extra = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(glassColor()); setPadding(dp(4), 0, dp(4), 0) }
+            extraIds.forEach { id ->
+                val it = TOOLBAR[id] ?: return@forEach
+                val b = iconButton(it.glyph, it.label) { it.action() }
+                (b as? TextView)?.textSize = 14f
+                b.setOnLongClickListener { customizeToolbar(); true }
+                extra.addView(b, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+            }
+            root.addView(extra, LinearLayout.LayoutParams(MATCH_PARENT, dp(36)))
+            chromeViews += extra
+        }
         // A 1 dp line under the navigation bar, the same colour as the tabs' outline.
         val barLine = View(this).apply { setBackgroundColor(p.border) }
         barLineView = barLine
@@ -635,10 +649,14 @@ class MainActivity : AppCompatActivity(), TabHost {
     private val DEFAULT_TOOLBAR = "back,forward,@,sandbox"
     /** Shown buttons and where the address bar sits among them ("@"); older saves had none, so all go right. */
     private fun toolbarLayout(): List<String> {
-        val raw = (getSharedPreferences("prefs", MODE_PRIVATE).getString("toolbar", DEFAULT_TOOLBAR) ?: DEFAULT_TOOLBAR).split(',').filter { it in TOOLBAR || it == ADDR }.distinct()
+        val extra = if (extraBarOn()) extraBarIds().toSet() else emptySet()
+        val raw = (getSharedPreferences("prefs", MODE_PRIVATE).getString("toolbar", DEFAULT_TOOLBAR) ?: DEFAULT_TOOLBAR).split(',').filter { (it in TOOLBAR && it !in extra) || it == ADDR }.distinct()
         return if (ADDR in raw) raw else listOf(ADDR) + raw
     }
     private fun toolbarIds(): List<String> = toolbarLayout().filter { it != ADDR }
+    /** The extra tool bar: on or off, and which buttons it holds (each button is on one row or the other). */
+    private fun extraBarOn(): Boolean = getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("extraBar", false)
+    private fun extraBarIds(): List<String> = (getSharedPreferences("prefs", MODE_PRIVATE).getString("extraBarIds", "") ?: "").split(',').filter { it in TOOLBAR }.distinct()
     /** Buttons hidden on narrow screens (a phone held upright), to give the address more room. Forward by default. */
     private fun narrowHidden(): Set<String> = getSharedPreferences("prefs", MODE_PRIVATE).getString("toolbarNarrow", "forward")!!.split(',').filter { it.isNotBlank() }.toSet()
     private fun narrowScreen() = resources.configuration.screenWidthDp < 600
@@ -649,10 +667,14 @@ class MainActivity : AppCompatActivity(), TabHost {
         val order = (toolbarLayout() + TOOLBAR.keys.filter { it !in toolbarIds() }).toMutableList()
         val on = toolbarIds().toMutableSet()
         val narrow = narrowHidden().toMutableSet()
+        var extraOn = extraBarOn()
+        val extraRow = extraBarIds().toMutableSet()
+        on += extraRow
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(6), dp(8), dp(6)) }
         lateinit var draw: () -> Unit
         draw = {
             list.removeAllViews()
+            list.addView(android.widget.CheckBox(this).apply { text = "Show an extra tool bar under the nav bar"; isChecked = extraOn; setOnCheckedChangeListener { _, c -> extraOn = c } })
             list.addView(TextView(this).apply { text = "Tick the buttons to show and use the arrows to reorder. Buttons above the Address bar row go on its left; buttons below it go on its right. The F menu always stays at the far right.\n\nTap the phone on a button to hide it on narrow screens (a phone held upright) so the address gets more room; it comes back in landscape and on tablets."; setTextColor(p.muted); textSize = 12f; setPadding(dp(8), 0, dp(8), dp(8)) })
             order.forEachIndexed { i, id ->
                 fun arrow(g: String, d: Int) = TextView(this@MainActivity).apply {
@@ -683,6 +705,12 @@ class MainActivity : AppCompatActivity(), TabHost {
                         contentDescription = if (id in narrow) "Hidden on narrow screens" else "Shown on narrow screens"
                         setOnClickListener { if (id in narrow) narrow -= id else narrow += id; draw() }
                     })
+                    addView(TextView(this@MainActivity).apply {
+                        text = "\uf0c9"; typeface = Fa.font(this@MainActivity); textSize = 15f; gravity = Gravity.CENTER; setPadding(dp(10), dp(8), dp(10), dp(8))
+                        setTextColor(if (id in extraRow) p.accent else p.muted); alpha = if (id in extraRow) 1f else 0.45f
+                        contentDescription = if (id in extraRow) "On the extra tool bar" else "On the nav bar"
+                        setOnClickListener { if (id in extraRow) extraRow -= id else { extraRow += id; on += id }; draw() }
+                    })
                     addView(arrow("\uf062", -1)); addView(arrow("\uf063", 1))
                 })
             }
@@ -691,11 +719,13 @@ class MainActivity : AppCompatActivity(), TabHost {
         android.app.AlertDialog.Builder(this).setTitle("Toolbar buttons")
             .setView(android.widget.ScrollView(this).apply { addView(list) })
             .setPositiveButton("Save") { _, _ ->
-                getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("toolbar", order.filter { it in on || it == ADDR }.joinToString(","))
-                    .putString("toolbarNarrow", narrow.joinToString(",")).apply()
+                val main = order.filter { it == ADDR || (it in on && !(extraOn && it in extraRow)) }
+                val extraSaved = order.filter { it in on && it in extraRow && it in TOOLBAR }
+                getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("toolbar", main.joinToString(","))
+                    .putString("toolbarNarrow", narrow.joinToString(",")).putBoolean("extraBar", extraOn).putString("extraBarIds", extraSaved.joinToString(",")).apply()
                 applyTheme()
             }
-            .setNeutralButton("Reset") { _, _ -> getSharedPreferences("prefs", MODE_PRIVATE).edit().remove("toolbar").remove("toolbarNarrow").apply(); applyTheme() }
+            .setNeutralButton("Reset") { _, _ -> getSharedPreferences("prefs", MODE_PRIVATE).edit().remove("toolbar").remove("toolbarNarrow").remove("extraBar").remove("extraBarIds").apply(); applyTheme() }
             .setNegativeButton("Cancel", null).show()
     }
 
@@ -3044,6 +3074,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                             }
                         }
                 }),
+                MenuEntry("Nav bar & extra tool bar", icon = "\uf0c9", hint = "Choose buttons and show a second row") { customizeToolbar() },
                 MenuEntry("About Firmament", icon = "\uf05a") { start(AboutActivity::class.java) },
             )),
         )
