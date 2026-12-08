@@ -2777,7 +2777,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             "Diagnostics" to pick("Benchmark")))
         // Built last, so anything not placed above lands here under More rather than disappearing.
         // Bookmarks is taken whole: its entries include the saved bookmarks and folders, whose titles are not fixed.
-        val bookmarks = cat("Bookmarks")?.let { c -> placed += c.entries; c }
+        val bookmarks = cat("Bookmarks")?.let { c -> placed += c.entries; c.withEntries(groupEntries(c)) }
         val browse = MenuCategory("\uf0ac", "Browse", heads(
             "Tabs" to pick("New tab", "New tab in group", "New private tab", "New tab · separate login", "Tab overview", "Split screen"),
             "This page" to pick("Reader view", "Find in page", "Translate page", "Text size", "Full screen", "Pop out video", "Desktop site", "Share page", "Screenshot", "Print", "Save page", "Hard reload (keep login)", "Open in installed browser"),
@@ -2795,7 +2795,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 "Library" to listOf("Reading list", "Notes", "Feeds", "Saved sessions"),
                 "Protection" to listOf("Block ads & trackers") + listOfNotNull(pageHost()?.let { "Allow ads on $it" }) + "Site settings",
                 "Elsewhere" to listOf("Downloads", "Open in installed browser")) to null
-            "Bookmarks" -> linkedMapOf("This page" to listOf("Edit this bookmark", "Bookmark this page", "Add to Speed Dial"), "Manage" to listOf("Manage bookmarks")) to "Your bookmarks"
+            "Bookmarks" -> linkedMapOf("Manage" to listOf("Edit this bookmark", "Bookmark this page", "Add to Speed Dial", "Manage bookmarks")) to "Your bookmarks"
             "Extensions" -> linkedMapOf("Manage" to listOf("Manage extensions", "Get Firefox add-ons", "Get Chrome extensions", "Get userscripts")) to "Add-on buttons"
             "Passwords" -> linkedMapOf("This page" to listOf("Fill login on this page"), "Manage" to listOf("Saved passwords", "Password maker"),
                 "Options" to listOf("Offer to save passwords")) to null
