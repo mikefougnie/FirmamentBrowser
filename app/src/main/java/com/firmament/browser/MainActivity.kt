@@ -2269,7 +2269,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             if (!urlBar.hasFocus()) urlBar.setText(shownUrl(tab.url))
             showProgress(tab.progress)
             // Tool pages have no line under the nav bar: their header joins it.
-            barLineView?.visibility = if (tab.url.startsWith("firmament://")) View.GONE else View.VISIBLE
+            barLineView?.visibility = if (tools.containsKey(tab.id)) View.GONE else View.VISIBLE
             loadTint?.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(if (tab.loadProblem) pal.negative else pal.accent, 0x48))
             if (tab.progress >= 100 && ::refresher.isInitialized) refresher.isRefreshing = false
             showSecurity(tab.url)

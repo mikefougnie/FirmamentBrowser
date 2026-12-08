@@ -60,8 +60,9 @@ object VolumePopup {
         val box = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(8))   // a little space between the tab bar and the buttons
-            // The nav bar's colour, with a 1 dp line down both sides and along the bottom (open at the top, to the tab).
-            background = CtxMenu.sheet(pal.window, pal.border, dp(1).toFloat(), dp(12).toFloat(), true)
+            // The playing tab's colour (the active tab's, or an inactive tab's), with a 1 dp line down both sides and
+            // along the bottom. Open at the top, where it joins the tab.
+            background = CtxMenu.sheet(fill, pal.border, dp(1).toFloat(), dp(12).toFloat(), true)
             elevation = dp(8).toFloat()
         }
 
