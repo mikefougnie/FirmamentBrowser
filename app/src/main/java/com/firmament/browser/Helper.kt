@@ -14,7 +14,7 @@ object Helper {
     const val PKG = "com.firmament.helper"
     const val ACTION_GRAB = "com.firmament.helper.GRAB"
     // Release page of the helper. Update once its repository is published.
-    const val RELEASES_URL = "https://github.com/mikefougnie/FirmamentHelper/releases"
+    const val RELEASES_URL = "https://github.com/mikefougnie/firmament-helper/releases"
 
     fun installed(c: Context): Boolean = try {
         c.packageManager.getPackageInfo(PKG, 0)
