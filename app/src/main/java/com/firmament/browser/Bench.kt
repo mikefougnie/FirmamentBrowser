@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONObject
@@ -69,7 +70,7 @@ object BenchMath {
 /** Runs the suite once per configuration and repeat, in fresh tabs, then shows what each feature costs. */
 object BenchRunner {
     const val URL = "https://appassets.androidplatform.net/assets/bench/index.html"
-    const val REPEATS = 3
+    const val REPEATS = 5
     private const val TIMEOUT_MS = 240_000L
     private val handler = Handler(Looper.getMainLooper())
     @Volatile var running = false; private set
@@ -135,11 +136,22 @@ object BenchRunner {
         check()
     }
 
+    /** Which engine and device the numbers came from, so results from different phones or WebViews aren't mixed up. */
+    private fun header(c: Context): String {
+        val webView = runCatching {
+            if (Build.VERSION.SDK_INT < 26) "unknown"
+            else android.webkit.WebView.getCurrentWebViewPackage()?.let { "${it.packageName} ${it.versionName}" } ?: "unknown"
+        }.getOrDefault("unknown")
+        return "Device: ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n" +
+            "WebView: $webView\n" +
+            "Runs per configuration: $REPEATS\n\n"
+    }
+
     private fun finish(host: MainActivity, results: Map<String, List<Double>>, failed: List<String>, before: BrowserTab?) {
         BenchFlags.clear(host)
         running = false
         before?.let { b -> host.tabs.indexOf(b).takeIf { it >= 0 }?.let { host.switchTo(it) } }
-        val text = BenchMath.report(results, BenchFlags.FEATURES, failed)
+        val text = header(host) + BenchMath.report(results, BenchFlags.FEATURES, failed)
         AlertDialog.Builder(host)
             .setTitle("Benchmark results")
             .setMessage(text)
