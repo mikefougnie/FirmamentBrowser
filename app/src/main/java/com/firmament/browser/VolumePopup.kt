@@ -60,10 +60,8 @@ object VolumePopup {
         val box = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(8))   // a little space between the tab bar and the buttons
-            background = GradientDrawable().apply {
-                setColor(fill)
-                val r = dp(12).toFloat(); cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
-            }
+            // The nav bar's colour, with a 1 dp line down both sides and along the bottom (open at the top, to the tab).
+            background = CtxMenu.sheet(pal.window, pal.border, dp(1).toFloat(), dp(12).toFloat(), true)
             elevation = dp(8).toFloat()
         }
 

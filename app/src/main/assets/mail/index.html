@@ -125,7 +125,7 @@ function call(fn, ...args) {
 }
 window.fmDone = (id, r) => {
   const c = cbs[id]; delete cbs[id]; if (!Object.keys(cbs).length) Fm.busy(false);
-  if (!c) return; if (r.ok) c[0](typeof r.value === 'string' ? JSON.parse(r.value) : r.value); else c[1](r.error);
+  if (!c) return; if (r.ok) c[0](typeof r.value === 'string' ? JSON.parse(r.value) : r.value); else { Fm.problem(); c[1](r.error); }
 };
 const toast = m => Fm.toastMsg(String(m), true);
 const ago = t => { if (!t) return ''; const d = new Date(t), now = new Date();

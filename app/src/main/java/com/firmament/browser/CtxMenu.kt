@@ -25,6 +25,9 @@ import kotlin.math.roundToInt
  * pressed (a link, an image, the page, a frame…), in sections with a heading and a line.
  */
 object CtxMenu {
+    /** The sheet drawable, for other popups that match the menus. */
+    fun sheet(fill: Int, line: Int, sw: Float, r: Float, openTop: Boolean): android.graphics.drawable.Drawable = SheetBg(fill, line, sw, r, openTop)
+
     /** An icon in the top bar. */
     class Act(val glyph: String, val label: String, val run: () -> Unit) {
         /** A second glyph drawn beside the first (a small copy mark beside a link, say). */
@@ -88,7 +91,7 @@ object CtxMenu {
 
         // ---- the icon bar ----
         // Dropped from the address bar, the icon row keeps more room around its icons.
-        val iconPad = if (below != null) 9 else 6
+        val iconPad = 6
         if (bar.isNotEmpty()) {
             val strip = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(iconPad), dp(iconPad), dp(iconPad), dp(iconPad)) }
             barStrip = strip
@@ -159,7 +162,7 @@ object CtxMenu {
         val navInset = ViewCompat.getRootWindowInsets(parent)?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
         // Dropped down from something above (below = its bottom edge): a little space above the buttons, rounded at the bottom.
         // The sheet is already placed above the navigation bar, so it adds no bottom inset of its own (that was the dead space).
-        box.setPadding(0, if (below != null) dp(10) else 0, 0, if (below != null) dp(4) else 0)
+        box.setPadding(0, 0, 0, if (below != null) dp(4) else 0)
         // The same solid colour as the navigation bar, so every menu matches it.
         val popBg: Drawable = SheetBg(pal.window, pal.border, dp(1).toFloat(), r, below != null)
         popup = PopupWindow(box, sheetW, WRAP_CONTENT, focusable).apply {
@@ -185,7 +188,7 @@ object CtxMenu {
  * A menu's sheet: a fill with rounded corners and a 1 dp line on its edges. Dropped from a bar, its top edge
  * has no line, so it reads as part of the bar; the outline is drawn 2 dp higher and clipped to the sheet.
  */
-private class SheetBg(private val fill: Int, private val line: Int, private val sw: Float, private val r: Float, private val openTop: Boolean) : Drawable() {
+internal class SheetBg(private val fill: Int, private val line: Int, private val sw: Float, private val r: Float, private val openTop: Boolean) : Drawable() {
     private val pFill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = fill; style = android.graphics.Paint.Style.FILL }
     private val pLine = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = line; style = android.graphics.Paint.Style.STROKE; strokeWidth = sw }
     override fun draw(c: android.graphics.Canvas) {

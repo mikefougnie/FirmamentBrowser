@@ -57,6 +57,9 @@ class MainActivity : AppCompatActivity(), TabHost {
     private lateinit var starIcon: TextView
     private lateinit var keyIcon: TextView
     private var loadFill: android.graphics.drawable.ClipDrawable? = null
+    private var loadTint: android.graphics.drawable.GradientDrawable? = null
+    private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val busyTimers = HashMap<String, Runnable>()
     private var loadAnim: android.animation.ValueAnimator? = null
     private var shownProgress = 100
     /** The pane showing the current tab (with split screen, one of [paneA] / [paneB]). */
@@ -245,6 +248,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(p.accent, 0x48)); cornerRadius = r }
             val fill = android.graphics.drawable.ClipDrawable(tint, Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL).apply { level = 0 }
             loadFill = fill
+            loadTint = tint
             background = android.graphics.drawable.LayerDrawable(arrayOf(base, fill))
             setPadding(dp(30), dp(6), dp(62), dp(6))
             setSelectAllOnFocus(true)
@@ -1053,10 +1057,26 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     fun refreshTabStrip() = renderTabs()
 
-    /** A tool's busy work, shown in the address bar's load bar for its tab. */
+    /** A tool's busy work, shown in the address bar's load bar for its tab. Still busy after 20 s: too busy, so red. */
     fun toolBusy(t: WebTool, on: Boolean) {
         val id = tools.entries.firstOrNull { it.value === t }?.key ?: return
-        tabs.firstOrNull { it.id == id }?.setLoadProgress(if (on) 70 else 100)
+        val tab = tabs.firstOrNull { it.id == id } ?: return
+        busyTimers.remove(id)?.let { uiHandler.removeCallbacks(it) }
+        if (on) {
+            tab.loadProblem = false
+            val timer = Runnable { busyTimers.remove(id); toolProblem(t) }
+            busyTimers[id] = timer
+            uiHandler.postDelayed(timer, 20_000)
+        }
+        tab.setLoadProgress(if (on) 70 else 100)
+    }
+
+    /** A tool hit a problem: its load bar turns the problem colour (the complement of the accent blue). */
+    fun toolProblem(t: WebTool) {
+        val id = tools.entries.firstOrNull { it.value === t }?.key ?: return
+        val tab = tabs.firstOrNull { it.id == id } ?: return
+        tab.loadProblem = true
+        tab.setLoadProgress(tab.progress)
     }
     @Volatile var isResumedNow = false; private set
 
@@ -2248,7 +2268,9 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (tab === tab()) {
             if (!urlBar.hasFocus()) urlBar.setText(shownUrl(tab.url))
             showProgress(tab.progress)
-            barLineView?.setBackgroundColor(if (tab.url.startsWith("firmament://")) glassColor() else pal.border)
+            // Tool pages have no line under the nav bar: their header joins it.
+            barLineView?.visibility = if (tab.url.startsWith("firmament://")) View.GONE else View.VISIBLE
+            loadTint?.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(if (tab.loadProblem) pal.negative else pal.accent, 0x48))
             if (tab.progress >= 100 && ::refresher.isInitialized) refresher.isRefreshing = false
             showSecurity(tab.url)
             showStar(tab.url)

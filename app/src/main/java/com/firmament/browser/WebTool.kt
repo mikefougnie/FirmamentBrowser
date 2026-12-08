@@ -162,6 +162,8 @@ abstract class WebTool(val act: AppCompatActivity) : ContextWrapper(act) {
         @JavascriptInterface fun inTab(): Boolean = inTab
         /** Busy work in the page: the address bar shows it (no loading line inside the page). */
         @JavascriptInterface fun busy(on: Boolean) = runOnUiThread { MainActivity.instance?.toolBusy(this@WebTool, on) }
+        /** A tool reports a failed request: the address bar's load bar turns the problem colour. */
+        @JavascriptInterface fun problem() = runOnUiThread { MainActivity.instance?.toolProblem(this@WebTool) }
         @JavascriptInterface fun setToolbar(json: String) {
             toolbar = runCatching { if (json.isBlank() || json == "null") null else org.json.JSONArray(json) }.getOrNull()
             runOnUiThread { MainActivity.instance?.toolbarChanged(this@WebTool) }
