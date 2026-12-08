@@ -17,7 +17,6 @@
     <!-- Claude connector: stays connected to the relay while you chat in the Claude app -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
@@ -25,6 +24,8 @@
 
     <!-- Lets us list installed browsers for "Open in…" -->
     <queries>
+        <!-- Lets Helper.kt see whether Firmament Helper is installed (Android 11+ package visibility). -->
+        <package android:name="com.firmament.helper" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <category android:name="android.intent.category.BROWSABLE" />
@@ -45,9 +46,6 @@
         android:theme="@style/Theme.Firmament"
         android:hardwareAccelerated="true"
         android:largeHeap="true">
-        <activity android:name=".MediaGrabberActivity" android:exported="false" android:label="Media Grabber"
-            android:theme="@android:style/Theme.DeviceDefault.Dialog" />
-        <service android:name=".MediaGrabService" android:exported="false" android:foregroundServiceType="dataSync" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
