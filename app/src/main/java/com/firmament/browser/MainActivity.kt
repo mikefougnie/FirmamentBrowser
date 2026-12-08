@@ -2725,29 +2725,64 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private fun openLocal(path: String) = withServer { newTab("http://127.0.0.1:${DevServer.WEB_PORT}$path", false, Engine.BLINK) }
 
-    /** The F menu: headed groups at every level, like a desktop (Breeze) menu. */
+    /** The F menu, in the order it was settled: Browse, Identity & Passwords, Messaging, Developer, AI Assistant, Extensions, Settings & Help. */
     private fun menu(): List<MenuCategory> {
-        val all = menuFlat().map { c -> c.withEntries(groupEntries(c)) }
-        val devGroups = linkedMapOf(
-            "Design" to listOf("Display", "Build Website"),
-            "Inspect" to listOf("Inspect", "Network Tools"),
-            "Server" to listOf("Local Server", "Database", "Mail Server", "Deploy"),
-            "Utilities" to listOf("Toolbox"))
-        val dev = devGroups.values.flatten()
-        val devCats = devGroups.flatMap { (g, names) -> names.mapNotNull { n -> all.firstOrNull { it.title == n } }.map { c ->
-            (if (c.title == "Toolbox") MenuCategory("\uf7d9", c.title, c.entries) else c).inGroup(g) } }
-        val top = mapOf("Browse" to "Browse", "Bookmarks" to "Browse", "Personas" to "Browse", "Passwords" to "Browse", "Email" to "Messaging", "Send / Receive Files" to "Messaging", "Extensions" to "App",
-                        "Developer" to "Develop", "AI Assistant" to "Develop", "Settings & Help" to "App")
-        val out = mutableListOf<MenuCategory>()
-        all.forEach { c ->
-            when {
-                c.title == "Display" -> out += MenuCategory("\uf552", "Developer", emptyList(), children = devCats)
-                c.title in dev -> {}
-                else -> out += c
-            }
-        }
-        val order = listOf("Browse", "Messaging", "Develop", "App")
-        return out.map { it.inGroup(top[it.title]) }.sortedBy { order.indexOf(it.group).let { i -> if (i < 0) order.size else i } }
+        val flat = menuFlat()
+        val all = flat.flatMap { it.entries }
+        val placed = HashSet<MenuEntry>()
+        fun cat(title: String): MenuCategory? = flat.firstOrNull { it.title == title }
+        // A label ending in * matches by its start, for labels that carry a host or a port.
+        fun find(l: String): MenuEntry? =
+            if (l.endsWith("*")) all.firstOrNull { it.label.startsWith(l.dropLast(1)) } else all.firstOrNull { it.label == l }
+        fun pick(vararg labels: String): List<MenuEntry> = labels.mapNotNull { l -> find(l)?.also { placed += it } }
+        fun heads(vararg parts: Pair<String, List<MenuEntry>>): List<MenuEntry> =
+            parts.flatMap { (h, es) -> es.map { it.inGroup(h) } }
+        fun sub(icon: String, title: String, entries: List<MenuEntry>) = MenuCategory(icon, title, entries)
+
+        val identity = MenuCategory("\uf0c0", "Identity & Passwords", heads(
+            "Personas" to pick("New tab as\u2026", "Open this page as\u2026", "Manage personas"),
+            "Passwords" to pick("Fill login on this page", "Saved passwords", "Password maker", "Offer to save passwords")))
+
+        val developer = MenuCategory("\uf552", "Developer", emptyList(), children = listOf(
+            sub("\uf0ac", "Website", heads(
+                "Build" to pick("Full Stack Sandbox", "Site Builder", "Design tools", "Blank page · code editor", "Scratchpad"),
+                "Sites" to pick("Sites", "New site from template", "App installer"))),
+            sub("\uf233", "Server", heads(
+                "Local server" to pick("Open localhost*", "Server", "Server logs", "Pretend HTTPS", "Legacy PHP", "Show PHP warnings in pages"),
+                "Database" to pick("SQL Editor", "Search & replace URLs"),
+                "Mail" to pick("Mail server settings", "Local mail"))),
+            sub("\uf0ee", "Deploy", heads("Deploy" to pick("Deploy a site or files\u2026", "Git", "Clone a Git repository\u2026"))),
+            sub("\uf002", "Inspect", heads(
+                "Page" to pick("View source", "Audit this page", "Measure & pick colours", "Inspector (Eruda)", "Pick element → Sandbox", "Remote debugging (USB)"),
+                "Network" to pick("Network panel", "Identify network", "Speed test", "Ping", "Traceroute", "DNS lookup", "HTTP timing", "HTTP client", "Port check", "Traffic capture"))),
+            sub("\uf390", "Emulate", heads(
+                "Engine" to pick("Rendering engine", "Browser identity"),
+                "Screen" to pick("Fake screen", "View mode", "Frame", "Precise mode"),
+                "Page" to pick("Force dark pages"))),
+            sub("\uf7d9", "Toolbox", heads(
+                "Media" to pick("Media Grabber"),
+                "Keyboards" to pick("Gaming keyboard", "Developer keyboard"),
+                "Scan" to pick("Barcode & QR scanner"),
+                "Convert" to pick("Encode / Decode", "Crypto", "Data"),
+                "Design" to pick("Design", "Pixel editor")))))
+
+        val messaging = MenuCategory("\uf0e0", "Messaging", emptyList(), children = listOfNotNull(cat("Email"), cat("Send / Receive Files")))
+        val ai = cat("AI Assistant")?.let { c -> placed += c.entries; c.withEntries(groupEntries(c)) }
+        val ext = cat("Extensions")?.let { c -> placed += c.entries; c.withEntries(groupEntries(c)) }
+        val settings = MenuCategory("\uf013", "Settings & Help", heads(
+            "About" to pick("About Firmament", "Firmament Premium", "Legal & licences", "Help & guide", "Buy me a coffee"),
+            "Look & Feel" to pick("Theme", "Tab bar colour", "App icon", "Menu button icon", "Nav bar & extra tool bar"),
+            "Browsing" to pick("Home page", "Search engine", "Desktop sites by default", "Pop out videos when leaving", "Spell check in pages", "Android spell checker"),
+            "Your settings" to pick("Export my settings\u2026", "Import settings\u2026"),
+            "Diagnostics" to pick("Benchmark")))
+        // Built last, so anything not placed above lands here under More rather than disappearing.
+        val browse = MenuCategory("\uf0ac", "Browse", heads(
+            "Tabs" to pick("New tab", "New tab in group", "New private tab", "New tab · separate login", "Tab overview", "Split screen"),
+            "This page" to pick("Reader view", "Find in page", "Translate page", "Text size", "Full screen", "Pop out video", "Desktop site", "Share page", "Screenshot", "Print", "Save page", "Hard reload (keep login)", "Open in installed browser"),
+            "Library" to pick("Edit this bookmark", "Bookmark this page", "Add to Speed Dial", "Manage bookmarks", "History", "Downloads", "Reading list", "Notes", "Feeds", "Saved sessions"),
+            "Protection" to pick("Block ads & trackers", "Allow ads on*", "Site settings"),
+            "More" to all.filter { it !in placed }))
+        return listOfNotNull(browse, identity, messaging, developer, ai, ext, settings)
     }
 
     /** Headings inside each submenu. Items not listed keep their place under [fallback]. */
