@@ -431,6 +431,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             if (code >= 400) c.errorStream ?: java.io.ByteArrayInputStream(ByteArray(0)) else c.inputStream)
     }.getOrNull()
 
+    override fun stop() { web.stopLoading() }
     override fun reload(hard: Boolean) {
         if (!hard) { web.reload(); return }
         val c = cdp

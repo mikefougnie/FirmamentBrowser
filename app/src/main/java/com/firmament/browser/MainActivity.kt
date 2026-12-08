@@ -280,9 +280,10 @@ class MainActivity : AppCompatActivity(), TabHost {
         val reloadIcon = TextView(this).apply {
             text = "\uf2f9"; typeface = Fa.font(this@MainActivity); textSize = 15f; gravity = Gravity.CENTER
             setPadding(dp(6), 0, dp(10), 0); setTextColor(p.text); contentDescription = "Reload"
-            setOnClickListener { tab()?.reload(hard = false) }
+            setOnClickListener { tab()?.let { t -> if (isPageLoading(t)) t.stop() else t.reload(hard = false) } }
             setOnLongClickListener { tab()?.reload(hard = true); notice("Hard reload (logins kept)"); true }
         }
+        reloadBtn = reloadIcon
         val urlBox = FrameLayout(this).apply {
             addView(urlBar, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
             addView(lockIcon, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL))
@@ -2288,6 +2289,10 @@ class MainActivity : AppCompatActivity(), TabHost {
         renderTabs()
     }
 
+    private var reloadBtn: TextView? = null
+    /** A page is loading (tool busy states are not page loads, so they keep the refresh button). */
+    private fun isPageLoading(t: BrowserTab): Boolean = tools[t.id] == null && t.progress < 100
+
     override fun onTabChanged(tab: BrowserTab) {
         if (tab.progress >= 100 && (tab.muted || tab.volume < 1f)) tab.applyVolume()
         if (tab === tab()) storeCheck(tab)
@@ -2307,6 +2312,11 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (tab === tab()) {
             if (!urlBar.hasFocus()) urlBar.setText(shownUrl(tab.url))
             showProgress(tab.progress)
+            // The refresh button stops a page that is still loading.
+            reloadBtn?.apply {
+                text = if (isPageLoading(tab)) "\uf04d" else "\uf2f9"
+                contentDescription = if (isPageLoading(tab)) "Stop" else "Reload"
+            }
             // Tool pages have no line under the nav bar: their header joins it.
             barLineView?.visibility = if (tools.containsKey(tab.id) && tab.pageHasHeader) View.GONE else View.VISIBLE
             loadTint?.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(if (tab.loadProblem) pal.negative else pal.accent, 0x48))

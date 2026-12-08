@@ -142,7 +142,10 @@ class GeckoTab(host: TabHost, id: String, session: String, deferOpen: Boolean = 
                 }
                 url = u; changed()
             }
-            override fun onPageStop(session: GeckoSession, success: Boolean) { if (!success) loadProblem = true; changed() }
+            override fun onPageStop(session: GeckoSession, success: Boolean) {
+                if (!success && !userStopped) loadProblem = true
+                userStopped = false; progress = 100; changed()
+            }
         }
         if (!deferOpen) { gs.open(runtime(host.activity)); gv.setSession(gs) }
         else {
@@ -193,6 +196,9 @@ class GeckoTab(host: TabHost, id: String, session: String, deferOpen: Boolean = 
         if (url.startsWith("firmament:", true)) { (host.activity as? MainActivity)?.openFirmament(url); return }
         gs.loadUri(url)
     }
+    /** Set when the user stops a load, so that stopping is not shown as a failed load. */
+    private var userStopped = false
+    override fun stop() { userStopped = true; gs.stop() }
     override fun reload(hard: Boolean) =
         gs.reload(if (hard) GeckoSession.LOAD_FLAGS_BYPASS_CACHE else GeckoSession.LOAD_FLAGS_NONE)
     private var canBack = false

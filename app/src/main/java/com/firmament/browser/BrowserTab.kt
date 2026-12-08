@@ -91,6 +91,8 @@ abstract class BrowserTab(val host: TabHost, val id: String, val session: String
     abstract fun load(url: String)
     /** hard=true bypasses the HTTP cache. Cookies & storage are untouched, so you stay logged in. */
     abstract fun reload(hard: Boolean)
+    /** Stop the page loading. */
+    open fun stop() {}
     abstract fun goBack(): Boolean
     abstract fun goForward()
     abstract fun canGoBack(): Boolean
