@@ -2776,13 +2776,14 @@ class MainActivity : AppCompatActivity(), TabHost {
             "Your settings" to pick("Export my settings\u2026", "Import settings\u2026"),
             "Diagnostics" to pick("Benchmark")))
         // Built last, so anything not placed above lands here under More rather than disappearing.
+        val bookmarks = MenuCategory("\uf02e", "Bookmarks", pick("Bookmark this page", "Edit this bookmark", "Manage bookmarks", "Add to Speed Dial", "Reading list"))
         val browse = MenuCategory("\uf0ac", "Browse", heads(
             "Tabs" to pick("New tab", "New tab in group", "New private tab", "New tab · separate login", "Tab overview", "Split screen"),
             "This page" to pick("Reader view", "Find in page", "Translate page", "Text size", "Full screen", "Pop out video", "Desktop site", "Share page", "Screenshot", "Print", "Save page", "Hard reload (keep login)", "Open in installed browser"),
-            "Library" to pick("Edit this bookmark", "Bookmark this page", "Add to Speed Dial", "Manage bookmarks", "History", "Downloads", "Reading list", "Notes", "Feeds", "Saved sessions"),
+            "Library" to pick("History", "Downloads", "Notes", "Feeds", "Saved sessions"),
             "Protection" to pick("Block ads & trackers", "Allow ads on*", "Site settings"),
             "More" to all.filter { it !in placed }))
-        return listOfNotNull(browse, identity, messaging, developer, ai, ext, settings)
+        return listOfNotNull(browse, bookmarks, identity, messaging, developer, ai, ext, settings)
     }
 
     /** Headings inside each submenu. Items not listed keep their place under [fallback]. */
