@@ -134,6 +134,10 @@ object McpSettings {
     fun relayUrl(c: Context) = prefs(c).getString("relay", "") ?: ""
     fun token(c: Context): String = prefs(c).getString("token", null) ?: newToken().also { prefs(c).edit().putString("token", it).apply() }
     fun allowJs(c: Context) = prefs(c).getBoolean("allowJs", false)
+    /** The one-time grant to fill sensitive fields (passwords, payment details). */
+    fun sensitiveGranted(c: Context) = prefs(c).getBoolean("sensitive", false)
+    fun setSensitiveGranted(c: Context, on: Boolean) = prefs(c).edit().putBoolean("sensitive", on).apply()
+    fun agentName(c: Context) = prefs(c).getString("agent", null) ?: "the AI assistant"
     fun trustedSites(c: Context): List<String> =
         (prefs(c).getString("trusted", "") ?: "").split(',', ' ', '\n').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
 
@@ -166,8 +170,10 @@ object McpSettings {
         val relay = EditText(a).apply { hint = "https://firmament-relay.your-name.workers.dev"; setText(relayUrl(a)); inputType = InputType.TYPE_TEXT_VARIATION_URI; isSingleLine = true }
         val trusted = EditText(a).apply { hint = "Sites the AI may use without asking (comma separated)"; setText(trustedSites(a).joinToString(", ")) }
         val js = CheckBox(a).apply { text = "Allow the JavaScript tool (asks each time)"; isChecked = allowJs(a) }
+        val sens = CheckBox(a).apply { text = "Allow ${t.name} to access sensitive fields"; isChecked = sensitiveGranted(a) }
         fun save() = prefs(a).edit().putString("relay", relay.text.toString().trim().trimEnd('/'))
-            .putString("trusted", trusted.text.toString()).putBoolean("allowJs", js.isChecked).apply()
+            .putString("trusted", trusted.text.toString()).putBoolean("allowJs", js.isChecked)
+            .putBoolean("sensitive", sens.isChecked).putString("agent", t.name).apply()
         var dlg: AlertDialog? = null
         fun button(label: String, go: () -> Unit) = android.widget.Button(a).apply { text = label; isAllCaps = false; setOnClickListener { go() } }
         val box = LinearLayout(a).apply {
