@@ -14,13 +14,31 @@
   window.addEventListener('webkitvisibilitychange', stop, true);
   document.addEventListener('visibilitychange', stop, true);
   // The app's bridge (FmMedia) can arrive after this script runs, so it is checked when a report is sent.
-  if (window !== window.top) return;
+  var isTop = window === window.top;
+  var frames = [];   // on the page on top: which embedded frames (iframes) have media playing
+  function mediaPlaying() {
+    return [].slice.call(document.querySelectorAll('video, audio')).some(function (m) { return !m.paused && !m.ended && m.readyState > 2; });
+  }
+  if (!isTop) {
+    // Inside an iframe (an embedded player, say): tell the page on top, which is the one the app sees.
+    var sendFrame = function () { try { window.top.postMessage({ __fmMedia: mediaPlaying() }, '*'); } catch (e) {} };
+    ['playing', 'play', 'pause', 'ended', 'emptied'].forEach(function (t) { document.addEventListener(t, sendFrame, true); });
+    return;
+  }
+  window.addEventListener('message', function (e) {
+    if (!e.data || typeof e.data !== 'object' || e.data.__fmMedia === undefined) return;
+    var f = frames.filter(function (x) { return x.src === e.source; })[0];
+    if (!f) { f = { src: e.source, on: false }; frames.push(f); }
+    f.on = !!e.data.__fmMedia;
+    frames = frames.filter(function (x) { return x.src && x.src.closed !== true; });
+    report();
+  });
   var last = null, timer = 0;
   function report() {
     clearTimeout(timer);
     timer = setTimeout(function () {
       var media = [].slice.call(document.querySelectorAll('video, audio'));
-      var playing = media.some(function (m) { return !m.paused && !m.ended && m.readyState > 2; });
+      var playing = media.some(function (m) { return !m.paused && !m.ended && m.readyState > 2; }) || frames.some(function (f) { return f.on; });
       var title = (navigator.mediaSession && navigator.mediaSession.metadata && navigator.mediaSession.metadata.title) || document.title;
       var state = playing + '|' + title;
       if (state !== last && (playing || last !== null) && window.FmMedia) { last = state; try { FmMedia.state(playing, title); } catch (e) {} }

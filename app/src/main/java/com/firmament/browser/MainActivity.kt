@@ -179,7 +179,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     fun applyTheme() {
         val cur = current; val findOpen = ::findBar.isInitialized && findBar.visibility == View.VISIBLE
         val keepSplit = splitOther; splitOther = null
-        if (::paneA.isInitialized) { paneA.removeAllViews(); paneB.removeAllViews() }
+        if (::paneA.isInitialized) { parkPlaying(null, paneA); parkPlaying(null, paneB); paneA.removeAllViews(); paneB.removeAllViews() }
         setContentView(buildUi())
         Breeze.systemBars(this); shownStripColor = 0; applyStripColor()
         current = -1
@@ -994,12 +994,12 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     /** Move the views of playing tabs out of the frame (into the holder) before the frame is cleared. */
-    private fun parkPlaying(except: BrowserTab) {
-        for (idx in (frame.childCount - 1) downTo 0) {
-            val c = frame.getChildAt(idx)
+    private fun parkPlaying(except: BrowserTab?, from: android.view.ViewGroup = frame) {
+        for (idx in (from.childCount - 1) downTo 0) {
+            val c = from.getChildAt(idx)
             val owner = tabs.firstOrNull { it.view === c } ?: continue
             if (owner === except || !Playback.isPlaying(owner.id)) continue
-            frame.removeViewAt(idx)
+            from.removeViewAt(idx)
             parkHolder.addView(c, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
         }
     }
@@ -1569,9 +1569,10 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun startSplit(other: BrowserTab) {
         val cur = tab() ?: return
         if (other === cur) return
-        splitOther?.let { otherPane.removeAllViews() }
+        splitOther?.let { parkPlaying(null, otherPane); otherPane.removeAllViews() }
         splitOther = other
         val p = otherPane
+        parkPlaying(null, p)
         p.removeAllViews()
         (other.view.parent as? android.view.ViewGroup)?.removeView(other.view)
         p.screen = other.screen; p.fill = other.scrolled || Settings.fillPhone(this)
@@ -1582,11 +1583,13 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun exitSplit() {
         val o = splitOther ?: return
         splitOther = null
+        parkPlaying(null, otherPane)
         otherPane.removeView(o.view)
         if (frame === paneB) {
             val t = tab()
-            paneB.removeAllViews(); frame = paneA; paneA.removeAllViews()
-            if (t != null) { paneA.screen = t.screen; paneA.fill = t.scrolled || Settings.fillPhone(this); paneA.addView(t.view) }
+            parkPlaying(null, paneB); paneB.removeAllViews(); frame = paneA
+            parkPlaying(null, paneA); paneA.removeAllViews()
+            if (t != null) { paneA.screen = t.screen; paneA.fill = t.scrolled || Settings.fillPhone(this); (t.view.parent as? android.view.ViewGroup)?.removeView(t.view); paneA.addView(t.view) }
         }
         layoutSplit(); renderTabs()
     }
@@ -1596,7 +1599,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val o = splitOther ?: return
         if (p === frame) return
         val cur = tab()
-        (cur as? GeckoTab)?.setActive(false)
+        if (cur != null && !Playback.isPlaying(cur.id)) (cur as? GeckoTab)?.setActive(false)
         splitOther = cur
         frame = p
         current = tabs.indexOf(o)
@@ -2571,7 +2574,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (splitOther != null && tabs[i] === splitOther) { activatePane(otherPane); return }
         // A picture of the tab we're leaving, for the tab overview.
         tabs.getOrNull(current)?.takeIf { it !== tabs[i] }?.let { snapThumb(it) }
-        if (current != i) (tabs.getOrNull(current) as? GeckoTab)?.setActive(false)
+        if (current != i) (tabs.getOrNull(current) as? GeckoTab)?.takeIf { !Playback.isPlaying(it.id) }?.setActive(false)
         if (current != i) tabs.getOrNull(current)?.let { tools[it.id] }?.onHidden()
         current = i
         (tabs[i] as? GeckoTab)?.setActive(true)
