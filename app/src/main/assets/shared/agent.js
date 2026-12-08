@@ -110,6 +110,7 @@
 
   window.__fmAgent = {
     readPage: readPage, byRef: byRef, point: point, risky: risky, setValue: setValue, formInput: formInput,
+    secret: function (el) { return !!el && sensitive(el); },
     text: function () { return (document.body ? document.body.innerText : '').slice(0, 60000); }
   };
 })();

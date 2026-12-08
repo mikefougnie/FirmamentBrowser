@@ -171,6 +171,8 @@ object McpServer {
                 val t = blink(act, a)
                 requireSite(act, Uri.parse(t.url).host)
                 val txt = a.getString("text")
+                val secretFocus = js(t, "(function(){var e=document.activeElement;return e&&__fmAgent.secret(e)?'1':''})()")
+                if (secretFocus.isNotEmpty() && !approve(act, "Your AI assistant wants to type into a password or payment field on ${Uri.parse(t.url).host}")) return denied()
                 val r = js(t, "(function(){var e=document.activeElement;if(!e||e===document.body)return 'nofocus';" +
                     "if(document.execCommand&&document.execCommand('insertText',false,${JSONObject.quote(txt)}))return 'ok';" +
                     "if('value' in e){var s=e.selectionStart||e.value.length;e.value=e.value.slice(0,s)+${JSONObject.quote(txt)}+e.value.slice(e.selectionEnd||s);e.dispatchEvent(new Event('input',{bubbles:true}));return 'ok'}return 'no'})()")
@@ -236,6 +238,8 @@ object McpServer {
                 val t = blink(act, a)
                 val ref = a.getString("ref")
                 requireSite(act, Uri.parse(t.url).host)
+                val secretField = js(t, "(function(){var e=__fmAgent.byRef(${JSONObject.quote(ref)});return e&&__fmAgent.secret(e)?'1':''})()")
+                if (secretField.isNotEmpty() && !approve(act, "Your AI assistant wants to fill in a password or payment field on ${Uri.parse(t.url).host}")) return denied()
                 val r = js(t, "(function(){var e=__fmAgent.byRef(${JSONObject.quote(ref)});if(!e)return 'missing';" +
                     "try{__fmAgent.formInput(e, ${JSONArray().put(a.opt("value")).toString().removeSurrounding("[", "]")});return 'ok'}catch(x){return String(x.message)}})()")
                 if (r != "ok") toolError(r) else text("Set $ref")
@@ -244,6 +248,8 @@ object McpServer {
                 val t = blink(act, a)
                 // "enter", "ctrl+a", "shift+tab", "f5", "a"… (several separated by spaces are pressed in turn)
                 val combos = a.getString("key").lowercase().trim().split(Regex("\\s+"))
+                val secretFocus = js(t, "(function(){var e=document.activeElement;return e&&__fmAgent.secret(e)?'1':''})()")
+                if (secretFocus.isNotEmpty() && !approve(act, "Your AI assistant wants to press keys in a password or payment field on ${Uri.parse(t.url).host}")) return denied()
                 for (combo in combos) {
                     val parts = combo.split('+')
                     var meta = 0
