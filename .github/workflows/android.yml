@@ -63,10 +63,10 @@ jobs:
           ./gradlew --no-daemon assembleRelease
       # Unit tests for the pure logic (the toolbar layout and similar). A failing test stops the release.
       - name: Unit tests
-        run: ./gradlew --no-daemon testReleaseUnitTest
+        run: ./gradlew --no-daemon :app:testReleaseUnitTest
       # Lint: the report is kept as an artifact; it does not block a release yet.
       - name: Lint
-        run: ./gradlew --no-daemon lintRelease || true
+        run: ./gradlew --no-daemon :app:lintRelease || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
