@@ -1323,10 +1323,11 @@ class MainActivity : AppCompatActivity(), TabHost {
                 if (Playback.isPlaying(t.id) || Playback.hasMedia(t.id) || t.muted || t.volume < 1f) chip.addView(TextView(this).apply {
                     text = if (t.muted || t.volume == 0f) "\uf6a9" else if (t.volume < 0.5f) "\uf027" else "\uf028"
                     typeface = Fa.font(this@MainActivity); textSize = 12f; gravity = Gravity.CENTER
-                    setTextColor(if (t.muted) pal.muted else pal.accent); setPadding(0, 0, 0, 0)
+                    setTextColor(if (t.muted) pal.muted else pal.accent)
+                    setPadding(dp(10), 0, dp(10), 0); minimumWidth = dp(40)   // a bigger tap target; the icon is the same size
                     contentDescription = "Volume"
                     setOnClickListener { v -> VolumePopup.show(this@MainActivity, v, t) { renderTabs() } }
-                }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginEnd = dp(6) })
+                }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginEnd = dp(2) })
             }
             chip.addView(TextView(this).apply {
                 text = if (g != null) groups[g]!!.name + (if (active) " · " + face.title else "") else chipText(t)
