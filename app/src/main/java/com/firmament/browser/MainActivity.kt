@@ -1323,11 +1323,15 @@ class MainActivity : AppCompatActivity(), TabHost {
                 if (Playback.isPlaying(t.id) || Playback.hasMedia(t.id) || t.muted || t.volume < 1f) chip.addView(TextView(this).apply {
                     text = if (t.muted || t.volume == 0f) "\uf6a9" else if (t.volume < 0.5f) "\uf027" else "\uf028"
                     typeface = Fa.font(this@MainActivity); textSize = 12f; gravity = Gravity.CENTER
-                    setTextColor(if (t.muted) pal.muted else pal.accent)
-                    setPadding(dp(10), 0, dp(10), 0); minimumWidth = dp(40)   // a bigger tap target; the icon is the same size
+                    setTextColor(if (t.muted) pal.muted else pal.accent); setPadding(0, 0, 0, 0)
                     contentDescription = "Volume"
                     setOnClickListener { v -> VolumePopup.show(this@MainActivity, v, t) { renderTabs() } }
-                }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginEnd = dp(2) })
+                    // An invisible tap area as tall as the tab, centred on the icon. The icon itself is unchanged.
+                    addOnLayoutChangeListener { v, l, _, r, _, _, _, _, _ ->
+                        val half = chip.height / 2; val cx = (l + r) / 2
+                        chip.touchDelegate = android.view.TouchDelegate(android.graphics.Rect(cx - half, 0, cx + half, chip.height), v)
+                    }
+                }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginEnd = dp(6) })
             }
             chip.addView(TextView(this).apply {
                 text = if (g != null) groups[g]!!.name + (if (active) " · " + face.title else "") else chipText(t)
