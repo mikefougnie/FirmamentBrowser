@@ -194,7 +194,7 @@ class GeckoTab(host: TabHost, id: String, session: String, deferOpen: Boolean = 
 
     override fun load(url: String) {
         if (url.startsWith("firmament:", true)) { (host.activity as? MainActivity)?.openFirmament(url); return }
-        gs.loadUri(url)
+        gs.loadUri(Privacy.upgrade(activity, url) ?: url)
     }
     /** Set when the user stops a load, so that stopping is not shown as a failed load. */
     private var userStopped = false

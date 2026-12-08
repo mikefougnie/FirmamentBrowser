@@ -21,7 +21,8 @@
       "js": [
         "eruda.js",
         "fakescreen.js",
-        "bgplay.js"
+        "bgplay.js",
+        "privacy.js"
       ],
       "run_at": "document_start",
       "all_frames": false

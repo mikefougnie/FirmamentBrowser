@@ -193,6 +193,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (android.os.Build.VERSION.SDK_INT >= 31) blurListener?.let { runCatching { windowManager.removeCrossWindowBlurEnabledListener(it) } }
         if (instance === this) instance = null
         if (EditorBus.handler == ::onEditorAction) EditorBus.handler = null
+        if (isFinishing && Privacy.clearOnExit(this)) Privacy.clearEverything(this) {}
         tabs.forEach { it.destroy() }
         super.onDestroy()
     }
@@ -2773,6 +2774,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             "About" to pick("About Firmament", "Firmament Premium", "Legal & licences", "Help & guide", "Buy me a coffee"),
             "Look & Feel" to pick("Theme", "Tab bar colour", "App icon", "Menu button icon", "Nav bar & extra tool bar"),
             "Browsing" to pick("Home page", "Search engine", "Desktop sites by default", "Pop out videos when leaving", "Spell check in pages", "Android spell checker"),
+            "Privacy" to pick("HTTPS-only mode", "Block third-party cookies", "Clear browsing data on exit", "Clear all cookies and site data"),
             "Your settings" to pick("Export my settings\u2026", "Import settings\u2026"),
             "Diagnostics" to pick("Benchmark")))
         // Built last, so anything not placed above lands here under More rather than disappearing.
@@ -3142,7 +3144,25 @@ class MainActivity : AppCompatActivity(), TabHost {
                     val on = !desktopDefault(); getSharedPreferences("prefs", MODE_PRIVATE).edit().putBoolean("desktopDefault", on).apply()
                     notice(if (on) "New tabs will ask for desktop sites. Use This page › Desktop site to switch one tab." else "New tabs will ask for phone sites")
                 },
-                MenuEntry("Spell check in pages", icon = "\uf891", toggle = { getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("spellcheck", true) }) {
+                MenuEntry("HTTPS-only mode", icon = "", hint = "http pages open as https", toggle = { Privacy.httpsOnly(this) }) {
+                    val on = !Privacy.httpsOnly(this); Privacy.setHttpsOnly(this, on)
+                    notice(if (on) "HTTPS-only: http pages open as https" else "HTTPS-only is off")
+                },
+                MenuEntry("Block third-party cookies", icon = "", hint = "new pages · may break some logins", toggle = { Privacy.blockThirdParty(this) }) {
+                    val on = !Privacy.blockThirdParty(this); Privacy.setBlockThirdParty(this, on)
+                    notice(if (on) "Third-party cookies blocked in new pages" else "Third-party cookies allowed")
+                },
+                MenuEntry("Clear browsing data on exit", icon = "", hint = "cookies and site data · you sign in again", toggle = { Privacy.clearOnExit(this) }) {
+                    val on = !Privacy.clearOnExit(this); Privacy.setClearOnExit(this, on)
+                    notice(if (on) "Cookies and site data clear when Firmament closes" else "Clear on exit is off")
+                },
+                MenuEntry("Clear all cookies and site data", icon = "", hint = "signs you out everywhere") {
+                    android.app.AlertDialog.Builder(this).setTitle("Clear all cookies and site data?")
+                        .setMessage("You will be signed out of every site and persona. Bookmarks, history and passwords are kept.")
+                        .setPositiveButton("Clear") { _, _ -> Privacy.clearEverything(this) { runOnUiThread { notice("Cookies and site data cleared") } } }
+                        .setNegativeButton("Cancel", null).show()
+                },
+                MenuEntry("Spell check in pages", icon = "", toggle = { getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("spellcheck", true) }) {
                     val p = getSharedPreferences("prefs", MODE_PRIVATE); val on = !p.getBoolean("spellcheck", true)
                     p.edit().putBoolean("spellcheck", on).apply(); notice(if (on) "Spell check on for new and reloaded tabs" else "Spell check off for new tabs (reload open ones)")
                 },

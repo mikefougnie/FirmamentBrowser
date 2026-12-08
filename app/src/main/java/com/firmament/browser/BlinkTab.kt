@@ -155,7 +155,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             setSupportMultipleWindows(true)  // window.open / OAuth popups become tabs
             javaScriptCanOpenWindowsAutomatically = true
         }
-        cookieManager().setAcceptThirdPartyCookies(web, true)
+        cookieManager().setAcceptThirdPartyCookies(web, !Privacy.blockThirdParty(activity))
 
         web.addJavascriptInterface(PickerBridge(), "FirmamentPicker")
         web.addJavascriptInterface(Dial.Bridge(this), "FmDial")   // answers only while this tab shows the Speed Dial
@@ -172,6 +172,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         }, "FmMedia")
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
             if (BenchFlags.on(activity, "bgplay")) runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/bgplay.js"), setOf("*")) }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/privacy.js"), setOf("*")) }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
             if (BenchFlags.on(activity, "notify")) runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/notify.js"), setOf("https://*", "http://*")) }
         // Pull-to-refresh only when the touch didn't start in something scrolled down (innerscroll.js).
@@ -246,6 +247,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
                 }
                 // Pretend HTTPS on this phone's own server: load https:// local pages over http.
                 if (s == "https" && r.isForMainFrame) DevServer.localHttp(r.url.toString())?.let { v.loadUrl(it); return true }
+                if (s == "http" && r.isForMainFrame) Privacy.upgrade(activity, r.url.toString())?.let { v.loadUrl(it); return true }
                 if (s == "view-source") { host.viewSource(this@BlinkTab, r.url.toString().removePrefix("view-source:")); return true }
                 if (s == "http" || s == "https" || s == "about" || s == "data" || s == "blob" || s == "javascript") return false
                 // intent:, mailto:, tel:, market: … hand to Android
@@ -420,7 +422,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     override fun load(url: String) {
         // firmament://… is one of Firmament's own tools: it opens as a tool tab.
         if (url.startsWith("firmament:", true)) { (host.activity as? MainActivity)?.openFirmament(url); return }
-        web.loadUrl(url)
+        web.loadUrl(Privacy.upgrade(activity, url) ?: url)
     }
 
     /** Fetch a local http:// address for a page that asked for it over https:// (pretend HTTPS). */
