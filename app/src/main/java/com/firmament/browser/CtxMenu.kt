@@ -3,6 +3,8 @@ package com.firmament.browser
 import android.app.Activity
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
@@ -155,14 +157,20 @@ object CtxMenu {
         val sheetW = if (parent.width > 0) parent.width else dm.widthPixels
         val navInset = ViewCompat.getRootWindowInsets(parent)?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
         // Dropped down from something above (below = its bottom edge): a little space above the buttons, rounded at the bottom.
-        box.setPadding(0, if (below != null) dp(10) else 0, 0, if (below != null) dp(4) else navInset)
+        // The sheet is already placed above the navigation bar, so it adds no bottom inset of its own (that was the dead space).
+        box.setPadding(0, if (below != null) dp(10) else 0, 0, if (below != null) dp(4) else 0)
+        // The same colour as the navigation bar, so every menu matches it.
+        val fill = (a as? MainActivity)?.glassColor() ?: pal.window
+        val outline = GradientDrawable().apply {
+            setColor(fill)
+            setStroke(dp(1), pal.border)
+            cornerRadii = if (below != null) floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) else floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+        }
+        // Dropped down from a bar: the 1 dp line runs down both sides and along the bottom, but not across the top,
+        // where the sheet meets the bar. The drawable is pulled 2 dp above the window so its top line is off-screen.
+        val popBg: Drawable = if (below != null) InsetDrawable(outline, 0, -dp(2), 0, 0) else outline
         popup = PopupWindow(box, sheetW, WRAP_CONTENT, focusable).apply {
-            setBackgroundDrawable(GradientDrawable().apply {
-                setColor(pal.view)
-                // Dropped down from a bar: no border, so no line shows where the sheet meets the bar.
-                if (below == null) setStroke(dp(1), pal.border)
-                cornerRadii = if (below != null) floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) else floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-            })
+            setBackgroundDrawable(popBg)
             elevation = dp(12).toFloat()
             // A focusable menu closes on an outside tap. A selection menu (not focusable) stays up while the
             // selection handles are dragged, and closes when the selection clears.

@@ -101,7 +101,7 @@ object DropdownMenu {
         val width = min((a.resources.displayMetrics.widthPixels * 0.86).toInt(), dp(330))
         val popup = PopupWindow(outer, width, WRAP_CONTENT, true).apply {
             inputMethodMode = PopupWindow.INPUT_METHOD_NEEDED
-            setBackgroundDrawable(GradientDrawable().apply { setColor(pal.view); setStroke(dp(1), pal.border); cornerRadius = dp(4).toFloat() })
+            setBackgroundDrawable(GradientDrawable().apply { setColor((a as? MainActivity)?.glassColor() ?: pal.view); setStroke(dp(1), pal.border); cornerRadius = dp(4).toFloat() })
             elevation = dp(10).toFloat(); isOutsideTouchable = true
         }
 
@@ -300,7 +300,7 @@ object ListPopup {
         val scroll = ScrollView(a).apply { addView(list); isVerticalScrollBarEnabled = false }
         val width = min((a.resources.displayMetrics.widthPixels * 0.86).toInt(), dp(320))
         val popup = PopupWindow(scroll, width, WRAP_CONTENT, true).apply {
-            setBackgroundDrawable(GradientDrawable().apply { setColor(pal.view); setStroke(dp(1), pal.border); cornerRadius = dp(4).toFloat() })
+            setBackgroundDrawable(GradientDrawable().apply { setColor((a as? MainActivity)?.glassColor() ?: pal.view); setStroke(dp(1), pal.border); cornerRadius = dp(4).toFloat() })
             elevation = dp(10).toFloat(); isOutsideTouchable = true
         }
         val fa = Fa.font(a)
