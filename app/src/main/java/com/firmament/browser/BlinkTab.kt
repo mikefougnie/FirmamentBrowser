@@ -89,10 +89,16 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
                     if (playing || Playback.isPlaying(id)) runCatching { Playback.update(activity, id, playing, title, runCatching { android.net.Uri.parse(url).host }.getOrNull() ?: "") }
                 }
             }
-            web.postDelayed(this, 1500)
+            // The tab in front, or one with sound, checks every 1.5 s; a hidden silent tab checks every 5 s.
+            val front = (activity as? MainActivity)?.tab()?.id == id
+            web.postDelayed(this, if (front || Playback.isPlaying(id)) 1500L else 5000L)
         }
     }
     init { web.postDelayed(mediaPoll, 1500) }
+    /** Shows the reason in a notice, but only when this tab is the one in front. */
+    private fun reportLoadFailure(reason: String) {
+        if ((activity as? MainActivity)?.tab()?.id == id) activity.notice("Couldn't load this page: $reason", true)
+    }
 
     /** Set for a tool tab: return true to stop a main-frame navigation (it was opened elsewhere). */
     var navGuard: ((String) -> Boolean)? = null
@@ -198,10 +204,10 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             override fun doUpdateVisitedHistory(v: WebView, u: String, isReload: Boolean) { url = u; changed() }
             // A page that fails to load (or returns an error status) shows the load bar in the problem colour.
             override fun onReceivedError(v: WebView, r: android.webkit.WebResourceRequest, e: android.webkit.WebResourceError) {
-                if (r.isForMainFrame) { loadProblem = true; changed() }
+                if (r.isForMainFrame) { loadProblem = true; changed(); reportLoadFailure(e.description?.toString() ?: "error") }
             }
             override fun onReceivedHttpError(v: WebView, r: android.webkit.WebResourceRequest, res: android.webkit.WebResourceResponse) {
-                if (r.isForMainFrame && res.statusCode >= 400) { loadProblem = true; changed() }
+                if (r.isForMainFrame && res.statusCode >= 400) { loadProblem = true; changed(); reportLoadFailure("HTTP ${res.statusCode}") }
             }
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): android.webkit.WebResourceResponse? {
                 // The app's own pages (Speed Dial, reader view…) come from its assets.

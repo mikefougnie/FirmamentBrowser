@@ -61,6 +61,18 @@ jobs:
           [ -z "$FIRMAMENT_KEY_ALIAS" ] && unset FIRMAMENT_KEY_ALIAS
           [ -z "$FIRMAMENT_KEY_PASSWORD" ] && unset FIRMAMENT_KEY_PASSWORD
           ./gradlew --no-daemon assembleRelease
+      # Unit tests for the pure logic (the toolbar layout and similar). A failing test stops the release.
+      - name: Unit tests
+        run: ./gradlew --no-daemon testReleaseUnitTest
+      # Lint: the report is kept as an artifact; it does not block a release yet.
+      - name: Lint
+        run: ./gradlew --no-daemon lintRelease || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-release.html
+          if-no-files-found: ignore
       - name: Show resolved GeckoView version
         if: always()
         run: ./gradlew --no-daemon -q :app:dependencies --configuration debugRuntimeClasspath | grep -m1 geckoview || true

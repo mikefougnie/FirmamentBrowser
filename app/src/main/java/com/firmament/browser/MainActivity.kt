@@ -90,11 +90,14 @@ class MainActivity : AppCompatActivity(), TabHost {
         getSharedPreferences("prefs", MODE_PRIVATE).getString("appIcon", null)?.let { saved ->
             val want = appIconColor()
             if (saved == "orbit") getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("appIcon", want).apply()
-            ICON_KEYS.forEach { key ->
-                val cn = android.content.ComponentName(this, aliasOf(key))
-                val st = if (key == want) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                runCatching { if (packageManager.getComponentEnabledSetting(cn) != st) packageManager.setComponentEnabledSetting(cn, st, android.content.pm.PackageManager.DONT_KILL_APP) }
-            }
+            // Each launcher alias check is a system call, so this runs off the main thread.
+            Thread {
+                ICON_KEYS.forEach { key ->
+                    val cn = android.content.ComponentName(this, aliasOf(key))
+                    val st = if (key == want) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                    runCatching { if (packageManager.getComponentEnabledSetting(cn) != st) packageManager.setComponentEnabledSetting(cn, st, android.content.pm.PackageManager.DONT_KILL_APP) }
+                }
+            }.start()
         }
         instance = this
         TextStore.init(this)
@@ -650,20 +653,21 @@ class MainActivity : AppCompatActivity(), TabHost {
     private val ADDR = "@"
     private val DEFAULT_TOOLBAR = "back,forward,@,sandbox"
     /** Shown buttons and where the address bar sits among them ("@"); older saves had none, so all go right. */
-    private fun toolbarLayout(): List<String> {
-        val extra = extraBarIds().toSet()
-        val raw = (getSharedPreferences("prefs", MODE_PRIVATE).getString("toolbar", DEFAULT_TOOLBAR) ?: DEFAULT_TOOLBAR).split(',').filter { (it in TOOLBAR && it !in extra) || it == ADDR }.distinct()
-        return if (ADDR in raw) raw else listOf(ADDR) + raw
-    }
+    private fun toolbarLayout(): List<String> =
+        ToolbarPrefs.navLayout(getSharedPreferences("prefs", MODE_PRIVATE).getString("toolbar", null), DEFAULT_TOOLBAR, ADDR, TOOLBAR.keys, extraBarIds().toSet())
     private fun toolbarIds(): List<String> = toolbarLayout().filter { it != ADDR }
     /** The extra tool bar: on or off, and which buttons it holds (each button is on one row or the other). */
     private fun extraBarOn(): Boolean = getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("extraBar", false) // hidden by default
     /** Buttons that live on the extra bar (kept there even while the bar is hidden). Developer tools by default. */
     private val DEFAULT_EXTRA = "keys,screen,inspector,source,network,toolbox"
+    private val EXTRA_PRESETS = listOf(
+        "Developer set" to DEFAULT_EXTRA.split(','),
+        "Browsing set" to listOf("bookmarks", "history", "find", "print", "tabs", "desktop"),
+    )
     private fun extraBarIds(): List<String> {
         val prefs = getSharedPreferences("prefs", MODE_PRIVATE)
-        val raw = if (prefs.contains("extraBarIds")) prefs.getString("extraBarIds", "") ?: "" else DEFAULT_EXTRA
-        return raw.split(',').filter { it in TOOLBAR }.distinct()
+        val raw = if (prefs.contains("extraBarIds")) prefs.getString("extraBarIds", "") else null
+        return ToolbarPrefs.extraLayout(raw, DEFAULT_EXTRA, TOOLBAR.keys)
     }
     /** Buttons hidden on narrow screens (a phone held upright), to give the address more room. Forward by default. */
     private fun narrowHidden(): Set<String> = getSharedPreferences("prefs", MODE_PRIVATE).getString("toolbarNarrow", "forward")!!.split(',').filter { it.isNotBlank() }.toSet()
@@ -683,6 +687,18 @@ class MainActivity : AppCompatActivity(), TabHost {
         draw = {
             list.removeAllViews()
             list.addView(android.widget.CheckBox(this).apply { text = "Show an extra tool bar under the nav bar"; isChecked = extraOn; setOnCheckedChangeListener { _, c -> extraOn = c } })
+            // Presets: put a ready-made set of buttons on the extra bar. Buttons that were there move back to the nav bar.
+            list.addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                EXTRA_PRESETS.forEach { (name, ids) ->
+                    addView(TextView(this@MainActivity).apply {
+                        text = name; textSize = 12f; gravity = Gravity.CENTER; setTextColor(p.accent)
+                        setPadding(dp(10), dp(6), dp(10), dp(6))
+                        background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(6).toFloat(); setStroke(dp(1), p.accent) }
+                        setOnClickListener { extraRow.clear(); extraRow += ids; on += ids; extraOn = true; draw() }
+                    }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+                }
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6); bottomMargin = dp(6) })
             list.addView(TextView(this).apply { text = "Tick the buttons to show and use the arrows to reorder. Buttons above the Address bar row go on its left; buttons below it go on its right. The F menu always stays at the far right.\n\nTap the phone on a button to hide it on narrow screens (a phone held upright) so the address gets more room; it comes back in landscape and on tablets."; setTextColor(p.muted); textSize = 12f; setPadding(dp(8), 0, dp(8), dp(8)) })
             order.forEachIndexed { i, id ->
                 fun arrow(g: String, d: Int) = TextView(this@MainActivity).apply {
@@ -1215,7 +1231,24 @@ class MainActivity : AppCompatActivity(), TabHost {
         notice(if (delete) "Deleted ${p.name}" else "${p.name} is signed out everywhere")
     }
 
+    private var stripShown = ""
+    /** Everything the tab strip draws. Progress ticks don't change it, so the strip is only rebuilt when this changes. */
+    private fun stripKey(): String = buildString {
+        append(tab()?.id).append('|').append(VolumePopup.openTabId).append('|').append(splitOther?.id)
+        append('|').append(System.identityHashCode(pal))
+        groups.forEach { (k, g) -> append('|').append(k).append(g.name).append(g.color) }
+        tabs.forEach { t ->
+            append('\n').append(t.id).append('|').append(t.group).append('|').append(t.session).append('|').append(chipText(t))
+            append('|').append(System.identityHashCode(t.icon)).append('|').append(t.muted).append('|').append(t.volume)
+            append('|').append(Playback.isPlaying(t.id)).append(Playback.hasMedia(t.id)).append('|').append(unread(t))
+            append('|').append(Personas.of(this@MainActivity, t.session)?.let { "${it.name}${it.color}" })
+        }
+    }
+
     private fun renderTabs() {
+        val key = stripKey()
+        if (key == stripShown && tabRow.childCount > 0) return
+        stripShown = key
         tabRow.removeAllViews()
         val shown = HashSet<String>(); var curChip: View? = null
         val curId = tab()?.id
