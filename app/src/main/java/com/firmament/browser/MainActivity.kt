@@ -725,8 +725,13 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     /** Tab background: border on top and sides with rounded top corners. The open tab is the
      *  address bar's colour and covers the strip's bottom line; the others stop above it. */
-    private fun tabBackground(open: Boolean, playing: Boolean = false): android.graphics.drawable.Drawable {
-        if (open) return TabShape(glassColor(), pal.border, dp(1).toFloat(), dp(6).toFloat(), dp(4).toFloat())
+    private fun tabBackground(open: Boolean, playing: Boolean = false, lineUnderActive: Boolean = false): android.graphics.drawable.Drawable {
+        if (open) {
+            val shape = TabShape(glassColor(), pal.border, dp(1).toFloat(), dp(6).toFloat(), dp(4).toFloat())
+            if (!lineUnderActive) return shape
+            // A media bar is open on another tab: the strip line runs under the active tab too.
+            return android.graphics.drawable.LayerDrawable(arrayOf(shape, android.graphics.drawable.ColorDrawable(pal.border))).apply { setLayerGravity(1, Gravity.BOTTOM); setLayerHeight(1, dp(1)) }
+        }
         val p = pal; val r = dp(6).toFloat()
         val top = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
         val edge = android.graphics.drawable.GradientDrawable().apply { setColor(p.border); cornerRadii = top }
@@ -1146,6 +1151,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun renderTabs() {
         tabRow.removeAllViews()
         val shown = HashSet<String>(); var curChip: View? = null
+        val curId = tab()?.id
+        val mediaElsewhere = tabs.any { it.id != curId && Playback.isPlaying(it.id) }
         tabs.forEachIndexed { i, t ->
             val g = t.group?.takeIf { groups.containsKey(it) }
             if (g != null && !shown.add(g)) return@forEachIndexed
@@ -1155,7 +1162,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             val chip = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), 0, 0, 0)
-                background = tabBackground(active, g == null && !active && (Playback.isPlaying(t.id) || Playback.hasMedia(t.id)))
+                background = tabBackground(active, g == null && !active && Playback.isPlaying(t.id), lineUnderActive = active && mediaElsewhere)
                 if (g != null) {
                     // A group: tap for its tabs, in a drop-down.
                     setOnClickListener { v -> showGroup(g, v) }
@@ -3285,8 +3292,9 @@ class MainActivity : AppCompatActivity(), TabHost {
                 CtxMenu.Row("Clear the address", "\uf00d", null, true, false) { urlBar.setText("") },
             )
             // Dropped down from the address bar, across the page width, like the media bar from a tab.
-            val loc = IntArray(2); urlBar.getLocationInWindow(loc)
-            sheet = CtxMenu.show(this@MainActivity, frame, 0, 0, bar, rows, focusable = false, below = loc[1] + urlBar.height)
+            val nb = navBar ?: urlBar
+            val loc = IntArray(2); nb.getLocationInWindow(loc)
+            sheet = CtxMenu.show(this@MainActivity, frame, 0, 0, bar, rows, focusable = false, below = loc[1] + nb.height)
             return true
         }
         override fun onPrepareActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean = false

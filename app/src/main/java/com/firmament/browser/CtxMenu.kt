@@ -4,7 +4,6 @@ import android.app.Activity
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
@@ -88,8 +87,10 @@ object CtxMenu {
         if (bar.isEmpty()) box.addView(controls, LinearLayout.LayoutParams(-1, dp(32)).apply { gravity = Gravity.END })
 
         // ---- the icon bar ----
+        // Dropped from the address bar, the icon row keeps more room around its icons.
+        val iconPad = if (below != null) 9 else 6
         if (bar.isNotEmpty()) {
-            val strip = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), dp(6), dp(6), dp(6)) }
+            val strip = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(iconPad), dp(iconPad), dp(iconPad), dp(iconPad)) }
             barStrip = strip
             bar.forEach { act ->
                 // Each action: its icon (paired with a second icon if it has one) and its name underneath.
@@ -159,16 +160,8 @@ object CtxMenu {
         // Dropped down from something above (below = its bottom edge): a little space above the buttons, rounded at the bottom.
         // The sheet is already placed above the navigation bar, so it adds no bottom inset of its own (that was the dead space).
         box.setPadding(0, if (below != null) dp(10) else 0, 0, if (below != null) dp(4) else 0)
-        // The same colour as the navigation bar, so every menu matches it.
-        val fill = (a as? MainActivity)?.glassColor() ?: pal.window
-        val outline = GradientDrawable().apply {
-            setColor(fill)
-            setStroke(dp(1), pal.border)
-            cornerRadii = if (below != null) floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) else floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-        }
-        // Dropped down from a bar: the 1 dp line runs down both sides and along the bottom, but not across the top,
-        // where the sheet meets the bar. The drawable is pulled 2 dp above the window so its top line is off-screen.
-        val popBg: Drawable = if (below != null) InsetDrawable(outline, 0, -dp(2), 0, 0) else outline
+        // The same solid colour as the navigation bar, so every menu matches it.
+        val popBg: Drawable = SheetBg(pal.window, pal.border, dp(1).toFloat(), r, below != null)
         popup = PopupWindow(box, sheetW, WRAP_CONTENT, focusable).apply {
             setBackgroundDrawable(popBg)
             elevation = dp(12).toFloat()
@@ -187,3 +180,27 @@ object CtxMenu {
         return popup
     }
 }
+
+/**
+ * A menu's sheet: a fill with rounded corners and a 1 dp line on its edges. Dropped from a bar, its top edge
+ * has no line, so it reads as part of the bar; the outline is drawn 2 dp higher and clipped to the sheet.
+ */
+private class SheetBg(private val fill: Int, private val line: Int, private val sw: Float, private val r: Float, private val openTop: Boolean) : Drawable() {
+    private val pFill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = fill; style = android.graphics.Paint.Style.FILL }
+    private val pLine = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = line; style = android.graphics.Paint.Style.STROKE; strokeWidth = sw }
+    override fun draw(c: android.graphics.Canvas) {
+        val b = bounds
+        val radii = if (openTop) floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) else floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+        c.drawPath(android.graphics.Path().apply { addRoundRect(android.graphics.RectF(b), radii, android.graphics.Path.Direction.CW) }, pFill)
+        c.save()
+        c.clipRect(b)
+        val top = if (openTop) b.top - 2 * sw else b.top.toFloat()
+        val rect = android.graphics.RectF(b.left + sw / 2, top + sw / 2, b.right - sw / 2, b.bottom - sw / 2)
+        c.drawPath(android.graphics.Path().apply { addRoundRect(rect, radii, android.graphics.Path.Direction.CW) }, pLine)
+        c.restore()
+    }
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
+    override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+}
+
