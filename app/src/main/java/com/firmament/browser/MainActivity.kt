@@ -2776,7 +2776,8 @@ class MainActivity : AppCompatActivity(), TabHost {
             "Your settings" to pick("Export my settings\u2026", "Import settings\u2026"),
             "Diagnostics" to pick("Benchmark")))
         // Built last, so anything not placed above lands here under More rather than disappearing.
-        val bookmarks = MenuCategory("\uf02e", "Bookmarks", pick("Bookmark this page", "Edit this bookmark", "Manage bookmarks", "Add to Speed Dial", "Reading list"))
+        // Bookmarks is taken whole: its entries include the saved bookmarks and folders, whose titles are not fixed.
+        val bookmarks = cat("Bookmarks")?.let { c -> placed += c.entries; c }
         val browse = MenuCategory("\uf0ac", "Browse", heads(
             "Tabs" to pick("New tab", "New tab in group", "New private tab", "New tab · separate login", "Tab overview", "Split screen"),
             "This page" to pick("Reader view", "Find in page", "Translate page", "Text size", "Full screen", "Pop out video", "Desktop site", "Share page", "Screenshot", "Print", "Save page", "Hard reload (keep login)", "Open in installed browser"),
