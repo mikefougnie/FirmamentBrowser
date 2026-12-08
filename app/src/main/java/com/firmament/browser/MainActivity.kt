@@ -2898,7 +2898,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Clone a Git repository…", icon = "\uf0ed") { start(GitActivity::class.java, "clone") },
             )),
             MenuCategory("\uf552", "Toolbox", listOf(
-                MenuEntry("Media Grabber", icon = "\uf019", hint = "Download video from this page (uses Firmament Helper)") { Helper.grab(this, tab()?.url.orEmpty()) },
+                MenuEntry("Media Grabber", icon = "\uf019", hint = "Extract video from this page or paste a URL") { startActivity(Intent(this, MediaGrabberActivity::class.java).putExtra("url", tab()?.url.orEmpty())) },
                 MenuEntry("Pixel editor", icon = "\uf1fc", hint = "pixel art · layers · transparent PNGs") { start(PixelActivity::class.java) },
                 MenuEntry("Gaming keyboard", icon = "\uf11b", hint = "WASD · Space · Shift · arrows", toggle = { GameKeys.enabled(this) }) { toggleGameKeys() },
                 MenuEntry("Developer keyboard", icon = "\uf11c", hint = "Ctrl · Alt · Esc · F1–F12 · arrows", toggle = { DevKeys.enabled(this) }) { toggleDevKeys() },

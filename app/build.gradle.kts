@@ -11,8 +11,8 @@ android {
         applicationId = "com.firmament.browser"
         minSdk = 26
         targetSdk = 36   // Google Play requires 36 for new apps and updates from Aug 31, 2026
-        versionCode = 168
-        versionName = "0.55.26"
+        versionCode = 167
+        versionName = "0.55.25"
         // Modern phones are arm64. Dropping other CPU types cuts GeckoView's size by ~3/4.
         ndk { abiFilters += listOf("arm64-v8a") }
         // "Buy me a coffee" links (gradle.properties); blank both to hide the feature.
@@ -74,4 +74,6 @@ dependencies {
     implementation("org.eclipse.jgit:org.eclipse.jgit:5.13.3.202401111512-r") // Git (5.13 = Java 8, runs on Android 8+)
     // GeckoView (Firefox engine). Bump to the newest release regularly for security fixes.
     implementation("org.mozilla.geckoview:geckoview:161.0.20261118180411")
+    // GPL-3.0 Android yt-dlp wrapper; FFmpeg is deferred until its ARM64 runtime is verified.
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
 }
