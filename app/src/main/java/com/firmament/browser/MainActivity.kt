@@ -333,7 +333,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         root.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(50)))
         // The extra tool bar: a second row of smaller buttons under the nav bar. Off by default (Nav bar settings turn it on).
         val extraIds = extraBarIds()
-        if (extraBarOn() && extraIds.isNotEmpty()) {
+        if (extraBarOn()) {
             val extra = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(glassColor()); setPadding(dp(4), 0, dp(4), 0) }
             extraIds.forEach { id ->
                 val it = TOOLBAR[id] ?: return@forEach
@@ -342,6 +342,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 b.setOnLongClickListener { customizeToolbar(); true }
                 extra.addView(b, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
             }
+            if (extraIds.isEmpty()) extra.addView(TextView(this).apply { text = "Empty: in Nav bar & extra tool bar, tap a button's label to move it here"; textSize = 11f; setTextColor(pal.muted); gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             root.addView(extra, LinearLayout.LayoutParams(MATCH_PARENT, dp(36)))
             chromeViews += extra
         }
@@ -705,11 +706,13 @@ class MainActivity : AppCompatActivity(), TabHost {
                         contentDescription = if (id in narrow) "Hidden on narrow screens" else "Shown on narrow screens"
                         setOnClickListener { if (id in narrow) narrow -= id else narrow += id; draw() }
                     })
-                    addView(TextView(this@MainActivity).apply {
-                        text = "\uf0c9"; typeface = Fa.font(this@MainActivity); textSize = 15f; gravity = Gravity.CENTER; setPadding(dp(10), dp(8), dp(10), dp(8))
-                        setTextColor(if (id in extraRow) p.accent else p.muted); alpha = if (id in extraRow) 1f else 0.45f
-                        contentDescription = if (id in extraRow) "On the extra tool bar" else "On the nav bar"
-                        setOnClickListener { if (id in extraRow) extraRow -= id else { extraRow += id; on += id }; draw() }
+                                        addView(TextView(this@MainActivity).apply {
+                        val inExtra = id in extraRow
+                        text = if (inExtra) "Extra bar" else "Nav bar"; textSize = 11f; gravity = Gravity.CENTER
+                        setTextColor(if (inExtra) p.accent else p.muted); setPadding(dp(8), dp(4), dp(8), dp(4)); minWidth = dp(72)
+                        background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(6).toFloat(); setStroke(dp(1), if (inExtra) p.accent else p.border) }
+                        contentDescription = if (inExtra) "On the extra tool bar. Tap to move it to the nav bar" else "On the nav bar. Tap to move it to the extra tool bar"
+                        setOnClickListener { if (id in extraRow) extraRow -= id else { extraRow += id; on += id; extraOn = true }; draw() }
                     })
                     addView(arrow("\uf062", -1)); addView(arrow("\uf063", 1))
                 })
@@ -2299,7 +2302,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             if (!urlBar.hasFocus()) urlBar.setText(shownUrl(tab.url))
             showProgress(tab.progress)
             // Tool pages have no line under the nav bar: their header joins it.
-            barLineView?.visibility = if (tools.containsKey(tab.id)) View.GONE else View.VISIBLE
+            barLineView?.visibility = if (tools.containsKey(tab.id) && tab.pageHasHeader) View.GONE else View.VISIBLE
             loadTint?.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(if (tab.loadProblem) pal.negative else pal.accent, 0x48))
             if (tab.progress >= 100 && ::refresher.isInitialized) refresher.isRefreshing = false
             showSecurity(tab.url)

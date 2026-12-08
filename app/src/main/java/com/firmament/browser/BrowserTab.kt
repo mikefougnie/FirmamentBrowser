@@ -68,6 +68,8 @@ abstract class BrowserTab(val host: TabHost, val id: String, val session: String
     var progress: Int = 100; protected set
     /** A tool reported a problem: the address bar's load bar shows it in the problem colour until its next work starts. */
     var loadProblem = false
+    /** The page has a header (a .bar). Tools without one keep the nav bar's underline. */
+    var pageHasHeader = false
     /** A tool reports its own busy work here: the address bar's load bar shows it, like a page load. */
     fun setLoadProgress(p: Int) { progress = p; changed() }
     /** Origin of the login form on the current page, if one was found. */

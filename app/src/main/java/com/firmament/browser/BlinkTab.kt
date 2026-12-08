@@ -189,6 +189,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             }
             override fun onPageFinished(v: WebView, u: String) {
                 url = u; title = v.title ?: u; progress = 100; changed()
+                web.evaluateJavascript("!!document.querySelector('.bar')") { pageHasHeader = it == "true"; changed() }
                 readThemeColor(v)
                 if (icon == null) Favicons.load(u, userAgent) { b -> activity.runOnUiThread { if (Favicons.origin(url) == Favicons.origin(u)) { icon = b; changed() } } }
                 if (restoreCacheAfterLoad) { v.settings.cacheMode = WebSettings.LOAD_DEFAULT; restoreCacheAfterLoad = false }
