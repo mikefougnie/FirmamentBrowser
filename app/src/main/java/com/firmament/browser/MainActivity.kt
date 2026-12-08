@@ -2763,7 +2763,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             "Passwords" -> linkedMapOf("This page" to listOf("Fill login on this page"), "Manage" to listOf("Saved passwords", "Password maker"),
                 "Options" to listOf("Offer to save passwords")) to null
             "Display" -> linkedMapOf("Engine" to listOf("Rendering engine", "Browser identity"),
-                "Screen" to listOf("Fake screen", "View mode", "Frame", "Precise mode"), "Page" to listOf("Text size", "Force dark pages")) to null
+                "Screen" to listOf("Fake screen", "View mode", "Frame", "Precise mode"), "Page" to listOf("Force dark pages")) to null
             "Build Website" -> linkedMapOf("Build" to listOf("Full Stack Sandbox", "Site Builder", "Design tools"), "Blank pages" to listOf("Blank page · code editor", "Scratchpad")) to null
             "Local Server" -> linkedMapOf("Sites" to listOf("Sites", "App installer", "New site from template", "Legacy PHP", "Pretend HTTPS", "Show PHP warnings in pages"), "Server" to listOf("Server", "Server logs")) to "Server"
             "Network Tools" -> linkedMapOf("This network" to listOf("Identify network", "Speed test"),
@@ -2773,10 +2773,11 @@ class MainActivity : AppCompatActivity(), TabHost {
             "AI Assistant" -> linkedMapOf("Claude" to listOf("Claude panel", "Claude connector"), "ChatGPT" to listOf("ChatGPT panel", "ChatGPT connector"),
                 "Gemini" to listOf("Gemini panel"), "Grok" to listOf("Grok panel", "Grok connector"),
                 "Connector" to listOf("Connector", "Copy connector URL", "Stop connector now")) to null
-            "Settings & Help" -> linkedMapOf("Look" to listOf("Theme", "App icon", "Menu button icon", "Tab bar colour", "Toolbar buttons…"),
+            "Settings & Help" -> linkedMapOf("Look & Feel" to listOf("Theme", "Tab bar colour", "App icon", "Menu button icon", "Nav bar & extra tool bar"),
                 "Browsing" to listOf("Home page", "Search engine", "Desktop sites by default", "Pop out videos when leaving", "Spell check in pages", "Android spell checker"),
                 "Your settings" to listOf("Export my settings…", "Import settings…"),
-                "About" to listOf("Firmament Premium", "Help & guide", "About Firmament", "Buy me a coffee")) to null
+                "About" to listOf("About Firmament", "Firmament Premium", "Legal & licences", "Help & guide", "Buy me a coffee"),
+                "Diagnostics" to listOf("Benchmark")) to null
             else -> return c.entries
         }
         val names = groups.keys.toList()
@@ -2946,8 +2947,6 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Precise mode", icon = "\uf05b", toggle = { (tab() as? BlinkTab)?.precise == true }) {
                     blinkOnly { b -> b.precise = !b.precise; b.applySettings() }
                 },
-                MenuEntry("Text size", icon = "\uf034", value = { "${tab()?.textZoom ?: 100}%" },
-                    stepper = Pair({ stepTextZoom(-1) }, { stepTextZoom(1) })) { tab()?.textZoom = 100 },
                 MenuEntry("Force dark pages", icon = "\uf186", toggle = { tab()?.forceDark == true }) {
                     tab()?.let { it.forceDark = !it.forceDark; if (it.forceDark && !Breeze.isDark(this)) notice("Pages darken only while the app theme is dark") }
                 },
@@ -3072,7 +3071,6 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Help & guide", icon = "\uf059") { start(HelpActivity::class.java) },
                 MenuEntry("Firmament Premium", icon = "\uf521", value = { if (Premium.isPremium) "\u2713 unlocked" else "Get it" }) { Premium.offer() },
             ) + (if (Support.links().isNotEmpty()) listOf(MenuEntry("Buy me a coffee", icon = "\uf7b6") { Support.show(this, fromMenu = true) }) else emptyList()) + listOf(
-                MenuEntry("Toolbar buttons…", icon = "\uf0ca", hint = "or long-press the toolbar") { customizeToolbar() },
                 MenuEntry("Export my settings…", icon = "\uf56e", hint = "a Firmament User Settings file") { exportSettings() },
                 MenuEntry("Import settings…", icon = "\uf56f", hint = "load a .firmament file") { settingsImport.launch(arrayOf("*/*")) },
                 MenuEntry("Menu button icon", icon = "\uf111", value = { if (getSharedPreferences("prefs", MODE_PRIVATE).getString("menuIcon", "rich") == "rich") "Full logo" else "Simple" }, choices = {
@@ -3135,6 +3133,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 }),
                 MenuEntry("Nav bar & extra tool bar", icon = "\uf0c9", hint = "Choose buttons and show a second row") { customizeToolbar() },
                 MenuEntry("Benchmark", icon = "\uf3fd", hint = "Times the page features and shows what each costs") { BenchRunner.confirm(this@MainActivity) },
+                MenuEntry("Legal & licences", icon = "\uf24e") { start(LegalActivity::class.java) },
                 MenuEntry("About Firmament", icon = "\uf05a") { start(AboutActivity::class.java) },
             )),
         )
