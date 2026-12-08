@@ -650,14 +650,20 @@ class MainActivity : AppCompatActivity(), TabHost {
     private val DEFAULT_TOOLBAR = "back,forward,@,sandbox"
     /** Shown buttons and where the address bar sits among them ("@"); older saves had none, so all go right. */
     private fun toolbarLayout(): List<String> {
-        val extra = if (extraBarOn()) extraBarIds().toSet() else emptySet()
+        val extra = extraBarIds().toSet()
         val raw = (getSharedPreferences("prefs", MODE_PRIVATE).getString("toolbar", DEFAULT_TOOLBAR) ?: DEFAULT_TOOLBAR).split(',').filter { (it in TOOLBAR && it !in extra) || it == ADDR }.distinct()
         return if (ADDR in raw) raw else listOf(ADDR) + raw
     }
     private fun toolbarIds(): List<String> = toolbarLayout().filter { it != ADDR }
     /** The extra tool bar: on or off, and which buttons it holds (each button is on one row or the other). */
-    private fun extraBarOn(): Boolean = getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("extraBar", false)
-    private fun extraBarIds(): List<String> = (getSharedPreferences("prefs", MODE_PRIVATE).getString("extraBarIds", "") ?: "").split(',').filter { it in TOOLBAR }.distinct()
+    private fun extraBarOn(): Boolean = getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("extraBar", false) // hidden by default
+    /** Buttons that live on the extra bar (kept there even while the bar is hidden). Developer tools by default. */
+    private val DEFAULT_EXTRA = "keys,screen,inspector,source,network,toolbox"
+    private fun extraBarIds(): List<String> {
+        val prefs = getSharedPreferences("prefs", MODE_PRIVATE)
+        val raw = if (prefs.contains("extraBarIds")) prefs.getString("extraBarIds", "") ?: "" else DEFAULT_EXTRA
+        return raw.split(',').filter { it in TOOLBAR }.distinct()
+    }
     /** Buttons hidden on narrow screens (a phone held upright), to give the address more room. Forward by default. */
     private fun narrowHidden(): Set<String> = getSharedPreferences("prefs", MODE_PRIVATE).getString("toolbarNarrow", "forward")!!.split(',').filter { it.isNotBlank() }.toSet()
     private fun narrowScreen() = resources.configuration.screenWidthDp < 600
@@ -722,7 +728,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         android.app.AlertDialog.Builder(this).setTitle("Toolbar buttons")
             .setView(android.widget.ScrollView(this).apply { addView(list) })
             .setPositiveButton("Save") { _, _ ->
-                val main = order.filter { it == ADDR || (it in on && !(extraOn && it in extraRow)) }
+                val main = order.filter { it == ADDR || (it in on && it !in extraRow) }
                 val extraSaved = order.filter { it in on && it in extraRow && it in TOOLBAR }
                 getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("toolbar", main.joinToString(","))
                     .putString("toolbarNarrow", narrow.joinToString(",")).putBoolean("extraBar", extraOn).putString("extraBarIds", extraSaved.joinToString(",")).apply()
