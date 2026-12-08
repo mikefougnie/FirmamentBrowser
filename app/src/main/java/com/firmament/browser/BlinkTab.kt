@@ -74,9 +74,10 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
      * (the page script's reports can arrive before the app is listening, so they are not relied on).
      */
     private var mediaPolling = true
+    private val mediaOn = BenchFlags.on(activity, "media")
     private val mediaPoll = object : Runnable {
         override fun run() {
-            if (!mediaPolling) return
+            if (!mediaPolling || !mediaOn) return
             runCatching {
                 // Also keeps this tab's volume on media the page loads later (YouTube's next video, say).
                 val enforce = if (volume < 1f || muted) "m.forEach(function(x){x.volume=$volume;x.muted=$muted;});" else ""
@@ -170,16 +171,16 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             }
         }, "FmMedia")
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
-            runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/bgplay.js"), setOf("*")) }
+            if (BenchFlags.on(activity, "bgplay")) runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/bgplay.js"), setOf("*")) }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
-            runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/notify.js"), setOf("https://*", "http://*")) }
+            if (BenchFlags.on(activity, "notify")) runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/notify.js"), setOf("https://*", "http://*")) }
         // Pull-to-refresh only when the touch didn't start in something scrolled down (innerscroll.js).
         web.addJavascriptInterface(object { @android.webkit.JavascriptInterface fun t(inner: Boolean) { innerScrolled = inner } }, "FmScroll")
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
-            runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/innerscroll.js"), setOf("*")) }
+            if (BenchFlags.on(activity, "inner")) runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/innerscroll.js"), setOf("*")) }
         setupPasswords()
         // Spell check in page text boxes (WebView leaves it off unless a page asks for it).
-        if (activity.getSharedPreferences("prefs", android.content.Context.MODE_PRIVATE).getBoolean("spellcheck", true) &&
+        if (BenchFlags.on(activity, "spell") && activity.getSharedPreferences("prefs", android.content.Context.MODE_PRIVATE).getBoolean("spellcheck", true) &&
             WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
             runCatching { WebViewCompat.addDocumentStartJavaScript(web, activity.assets.open("shared/spellcheck.js").bufferedReader().readText(), setOf("*")) }
 
@@ -307,7 +308,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         web.setFindListener { active, total, done -> if (done) host.onFindResult(if (total == 0) 0 else active + 1, total) }
         web.addJavascriptInterface(pressBridge, "FmPress")
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
-            runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/press.js"), setOf("*")) }
+            if (BenchFlags.on(activity, "press")) runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/press.js"), setOf("*")) }
         // Where a finger went down (for the long-press menu), and a check after a selection ends.
         web.setOnTouchListener { _, e ->
             when (e.actionMasked) {
@@ -727,7 +728,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
                         host.onLoginSubmitted(this, origin, j.optString("u"), j.optString("p")) }
                 }
             }
-            WebViewCompat.addDocumentStartJavaScript(web, activity.assets.open("shared/pw-capture.js").bufferedReader().readText(), setOf("*"))
+            if (BenchFlags.on(activity, "pw")) WebViewCompat.addDocumentStartJavaScript(web, activity.assets.open("shared/pw-capture.js").bufferedReader().readText(), setOf("*"))
         }
     }
 

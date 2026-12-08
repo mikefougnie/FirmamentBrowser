@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Firmament benchmark</title>
+<style>
+body { font: 15px system-ui, sans-serif; margin: 12px; }
+#edit { border: 1px solid #888; min-height: 40px; padding: 6px; }
+canvas { display: block; margin-top: 8px; }
+</style>
+</head>
+<body>
+<h3>Firmament benchmark</h3>
+<p id="status">Waiting to start.</p>
+<ul id="todo"></ul>
+<div id="edit" contenteditable="true">Editable text for the input and selection tests.</div>
+<canvas id="cv" width="400" height="200"></canvas>
+<script>
+(function () {
+  var ROUNDS = 5;   // measured rounds; one warm-up round runs first and is not counted
+  var ITEMS = 100;
+  var ORDER = ['domAdd', 'domComplete', 'domDelete', 'keys', 'input', 'selection', 'canvas', 'async'];
+  var statusEl = document.getElementById('status');
+  var now = function () { return performance.now(); };
+  var median = function (xs) { var s = xs.slice().sort(function (a, b) { return a - b; }); return s[s.length >> 1]; };
+  var tick = function () { return new Promise(function (r) { setTimeout(r, 0); }); };
+
+  // Each workload returns its time in ms. They are small versions of what pages do all day.
+  var work = {
+    domAdd: function () {
+      var ul = document.getElementById('todo'), t0 = now();
+      for (var i = 0; i < ITEMS; i++) {
+        var li = document.createElement('li');
+        li.innerHTML = '<input type="checkbox"><span>Item ' + i + '</span><button>x</button>';
+        ul.appendChild(li);
+      }
+      return now() - t0;
+    },
+    domComplete: function () {
+      var boxes = document.querySelectorAll('#todo input'), t0 = now();
+      for (var i = 0; i < boxes.length; i++) boxes[i].click();
+      return now() - t0;
+    },
+    domDelete: function () {
+      var ul = document.getElementById('todo'), t0 = now();
+      while (ul.firstChild) ul.removeChild(ul.firstChild);
+      return now() - t0;
+    },
+    keys: function () {
+      var t0 = now();
+      for (var i = 0; i < 500; i++) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+      return now() - t0;
+    },
+    input: function () {
+      var ed = document.getElementById('edit'), t0 = now();
+      for (var i = 0; i < 200; i++) ed.dispatchEvent(new Event('input', { bubbles: true }));
+      return now() - t0;
+    },
+    selection: function () {
+      var ed = document.getElementById('edit'), sel = window.getSelection(), t0 = now();
+      var txt = ed.firstChild;
+      for (var i = 0; i < 100; i++) {
+        var r = document.createRange();
+        var at = i % txt.length;
+        r.setStart(txt, at); r.setEnd(txt, at + 1);
+        sel.removeAllRanges(); sel.addRange(r);
+      }
+      sel.removeAllRanges();
+      return now() - t0;
+    },
+    canvas: function () {
+      var ctx = document.getElementById('cv').getContext('2d'), t0 = now();
+      for (var i = 0; i < 2000; i++) {
+        ctx.fillStyle = 'hsl(' + (i % 360) + ',70%,50%)';
+        ctx.fillRect(i % 400, (i * 7) % 200, 6, 6);
+      }
+      return now() - t0;
+    },
+    async: async function () {
+      var t0 = now();
+      for (var i = 0; i < 50; i++) await tick();
+      return now() - t0;
+    }
+  };
+
+  async function suite() {
+    var totals = [], parts = {};
+    for (var r = 0; r <= ROUNDS; r++) {
+      var total = 0;
+      for (var k = 0; k < ORDER.length; k++) {
+        var name = ORDER[k];
+        statusEl.textContent = 'Round ' + r + ' of ' + ROUNDS + ': ' + name;
+        var ms = await work[name]();
+        total += ms;
+        if (r > 0) (parts[name] = parts[name] || []).push(ms);
+      }
+      if (r > 0) totals.push(total);
+    }
+    var result = { total: median(totals), totals: totals, parts: {}, rounds: ROUNDS };
+    Object.keys(parts).forEach(function (k) { result.parts[k] = median(parts[k]); });
+    window.__benchResult = result;
+    statusEl.textContent = 'Done.';
+  }
+
+  var started = false;
+  window.runFirmamentBench = function () {
+    if (started) return 'already';
+    started = true;
+    suite().catch(function (e) { window.__benchResult = { error: String(e) }; });
+    return 'started';
+  };
+})();
+</script>
+</body>
+</html>
