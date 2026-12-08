@@ -183,7 +183,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             override fun onPageStarted(v: WebView, u: String, favicon: Bitmap?) {
                 if (Favicons.origin(u) != Favicons.origin(url)) icon = favicon ?: Favicons.cached(u)
                 loginOrigin = null; innerScrolled = false
-                url = u; progress = 0; changed()
+                url = u; progress = 0; loadProblem = false; changed()
                 if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
                     v.evaluateJavascript(screen.pageScript(id, scrolled), null) // late fallback for very old WebView
             }
@@ -196,6 +196,13 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
                 if ((precise || com.firmament.browser.net.NetLog.observing) && cdp?.connected != true) startCdp(quiet = !precise)
             }
             override fun doUpdateVisitedHistory(v: WebView, u: String, isReload: Boolean) { url = u; changed() }
+            // A page that fails to load (or returns an error status) shows the load bar in the problem colour.
+            override fun onReceivedError(v: WebView, r: android.webkit.WebResourceRequest, e: android.webkit.WebResourceError) {
+                if (r.isForMainFrame) { loadProblem = true; changed() }
+            }
+            override fun onReceivedHttpError(v: WebView, r: android.webkit.WebResourceRequest, res: android.webkit.WebResourceResponse) {
+                if (r.isForMainFrame && res.statusCode >= 400) { loadProblem = true; changed() }
+            }
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): android.webkit.WebResourceResponse? {
                 // The app's own pages (Speed Dial, reader view…) come from its assets.
                 if (r.url.host == "appassets.androidplatform.net") return assetLoader.shouldInterceptRequest(r.url)

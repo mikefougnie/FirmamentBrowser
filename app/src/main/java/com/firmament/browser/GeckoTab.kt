@@ -135,14 +135,14 @@ class GeckoTab(host: TabHost, id: String, session: String, deferOpen: Boolean = 
         }
         gs.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onProgressChange(session: GeckoSession, p: Int) { progress = p; changed() }
-            override fun onPageStart(session: GeckoSession, u: String) { Blocker.reset(id)
+            override fun onPageStart(session: GeckoSession, u: String) { Blocker.reset(id); loadProblem = false
                 if (Favicons.origin(u) != Favicons.origin(url)) {
                     icon = Favicons.cached(u)
                     if (icon == null) Favicons.load(u, userAgent) { b -> activity.runOnUiThread { if (Favicons.origin(url) == Favicons.origin(u)) { icon = b; changed() } } }
                 }
                 url = u; changed()
             }
-            override fun onPageStop(session: GeckoSession, success: Boolean) { changed() }
+            override fun onPageStop(session: GeckoSession, success: Boolean) { if (!success) loadProblem = true; changed() }
         }
         if (!deferOpen) { gs.open(runtime(host.activity)); gv.setSession(gs) }
         else {
