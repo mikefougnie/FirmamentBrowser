@@ -424,7 +424,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         // Pull down at the top of a page to reload (Blink tabs; Gecko pages report no scroll position here).
         refresher = androidx.swiperefreshlayout.widget.SwipeRefreshLayout(this).apply {
             setColorSchemeColors(p.accent); setProgressBackgroundColorSchemeColor(p.view)
-            setOnChildScrollUpCallback { _, _ -> val t = tab(); t !is BlinkTab || t.view.canScrollVertically(-1) || t.innerScrolled || t.screen != FakeScreen.OFF }
+            // Webpages only: Firmament's own pages (mail, tutorials, settings) scroll on their own and never refresh.
+            setOnChildScrollUpCallback { _, _ -> val t = tab(); t !is BlinkTab || isInternalPage(t) || t.view.canScrollVertically(-1) || t.innerScrolled || t.screen != FakeScreen.OFF }
             setOnRefreshListener { tab()?.reload(false) ?: run { isRefreshing = false } }
             addView(splitBox)
         }
@@ -812,7 +813,30 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     /** Tab background: border on top and sides with rounded top corners. The open tab is the
      *  address bar's colour and covers the strip's bottom line; the others stop above it. */
-    private fun tabBackground(open: Boolean, playing: Boolean = false, lineUnderActive: Boolean = false): android.graphics.drawable.Drawable {
+    /** Firmament's own pages (the app's files, not the web). */
+    private fun isInternalPage(t: BlinkTab): Boolean = "${t.url}".let { it.startsWith("https://appassets.androidplatform.net") || it.startsWith("firmament:") }
+
+    /** The top quarter of a tab, softly tinted with the page's color: strongest at the top, gone by the quarter-line. */
+    private class TopGlow(private val color: Int) : android.graphics.drawable.Drawable() {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        override fun draw(c: android.graphics.Canvas) {
+            val b = bounds; val h = b.height() * 0.25f
+            if (h <= 0f) return
+            val rgb = color and 0x00FFFFFF
+            paint.shader = android.graphics.LinearGradient(0f, b.top.toFloat(), 0f, b.top + h, rgb or 0x59000000, rgb, android.graphics.Shader.TileMode.CLAMP)
+            c.drawRect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.top + h, paint)
+        }
+        override fun setAlpha(alpha: Int) {}
+        override fun setColorFilter(filter: android.graphics.ColorFilter?) {}
+        override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+    }
+
+    private fun tabBackground(open: Boolean, playing: Boolean = false, lineUnderActive: Boolean = false, glow: Int? = null): android.graphics.drawable.Drawable {
+        val base = tabBase(open, playing, lineUnderActive)
+        return if (glow == null) base else android.graphics.drawable.LayerDrawable(arrayOf(base, TopGlow(glow)))
+    }
+
+    private fun tabBase(open: Boolean, playing: Boolean = false, lineUnderActive: Boolean = false): android.graphics.drawable.Drawable {
         if (open) {
             val shape = TabShape(glassColor(), pal.border, dp(1).toFloat(), dp(6).toFloat(), dp(4).toFloat())
             if (!lineUnderActive) return shape
@@ -1293,7 +1317,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             val chip = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), 0, 0, 0)
-                background = tabBackground(active, g == null && !active && boxTab == t.id, lineUnderActive = active && mediaElsewhere)
+                background = tabBackground(active, g == null && !active && boxTab == t.id, lineUnderActive = active && mediaElsewhere, glow = t.themeColor ?: pal.accent)
                 // The open tab sits a little above the strip, with a soft shadow under it.
                 elevation = if (active) dp(2).toFloat() else 0f
                 if (g != null) {
