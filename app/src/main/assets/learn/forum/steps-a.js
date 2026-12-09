@@ -123,22 +123,24 @@ CREATE TABLE IF NOT EXISTS comments (
     },
     {
       title: 'Write the settings file',
-      popup: 'config.php holds the database settings in one place. The password is not typed into the file. Firmament sets it as the FM_DB_PASSWORD setting on the local server, and getenv() reads it.',
+      popup: 'config.php holds the settings for this forum: where the database is, its name, and the user that connects. The user is learner, which can only reach learning_forum. Firmament creates that user with a generated password and fills in {{DB_PASS}} when you press Save and check.',
       file: 'config.php',
       code: `<?php
 // Database settings. Every page that talks to the database loads this file.
 $DB_HOST = '127.0.0.1';
 $DB_PORT = 3307;
 $DB_NAME = 'learning_forum';
-$DB_USER = 'root';
-$DB_PASS = getenv('FM_DB_PASSWORD') ?: '';
+$DB_USER = 'learner';
+$DB_PASS = '{{DB_PASS}}';
 `,
       check: function (text) {
-        var e = L.save('config.php', text);
+        if (text.indexOf("'learner'") === -1) return L.bad("config.php should use the learner user: $DB_USER = 'learner';");
+        var filled = text.replace('{{DB_PASS}}', L.dbPassword());
+        if (filled.indexOf('{{DB_PASS}}') !== -1) return L.bad('config.php still has the {{DB_PASS}} placeholder.');
+        var e = L.save('config.php', filled);
         if (e) return L.bad('Could not save config.php: ' + e);
-        if (text.indexOf('FM_DB_PASSWORD') === -1) return L.bad('config.php should read the password with getenv(\'FM_DB_PASSWORD\').');
         var r = L.get('/config.php');
-        if (r.status === 200) return L.ok('config.php is saved. The password comes from the server, not from this file.');
+        if (r.status === 200) return L.ok('config.php is saved with the learner user and its password.');
         return L.bad('config.php did not load (status ' + r.status + ').');
       }
     },

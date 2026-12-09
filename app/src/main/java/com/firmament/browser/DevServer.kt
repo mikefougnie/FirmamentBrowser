@@ -219,6 +219,11 @@ object DevServer {
         Passwords.generate(20).also { Passwords.putBlob(app, "db-root", it) }
     }
 
+    /** A generated password for one site's own database user (like the sites you publish), kept encrypted. */
+    fun siteDbPassword(blob: String): String = Passwords.getBlob(app, blob).ifEmpty {
+        Passwords.generate(20).also { Passwords.putBlob(app, blob, it) }
+    }
+
     private fun sqlQuote(s: String) = "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
     /** Run SQL as root with the given password (not the marker-dependent default in [client]). */

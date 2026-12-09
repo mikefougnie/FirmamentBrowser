@@ -2817,7 +2817,10 @@ class MainActivity : AppCompatActivity(), TabHost {
             "This page" to pick("Reader view", "Find in page", "Translate page", "Text size", "Full screen", "Pop out video", "Desktop site", "Share page", "Screenshot", "Print", "Save page", "Hard reload (keep login)", "Open in installed browser"),
             "Protection" to pick("Block ads & trackers", "Allow ads on*", "Site settings"),
             "More" to all.filter { it !in placed }))
-        return listOfNotNull(browse, bookmarks, library, identity, messaging, developer, ai, ext, settings)
+        // Learn sits between Developer and AI Assistant. Its walkthroughs are not in the other categories.
+        val learn = MenuCategory("", "Learn", listOf(
+            MenuEntry("Build a forum", icon = "", hint = "PHP · SQL · CSS, step by step") { start(LearnForumActivity::class.java) }))
+        return listOfNotNull(browse, bookmarks, library, identity, messaging, developer, learn, ai, ext, settings)
     }
 
     /** Headings inside each submenu. Items not listed keep their place under [fallback]. */
