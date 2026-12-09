@@ -817,14 +817,21 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun isInternalPage(t: BlinkTab): Boolean = "${t.url}".let { it.startsWith("https://appassets.androidplatform.net") || it.startsWith("firmament:") }
 
     /** The top quarter of a tab, softly tinted with the page's color: strongest at the top, gone by the quarter-line. */
-    private class TopGlow(private val color: Int) : android.graphics.drawable.Drawable() {
+    private class TopGlow(private val color: Int, private val radius: Float) : android.graphics.drawable.Drawable() {
         private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         override fun draw(c: android.graphics.Canvas) {
-            val b = bounds; val h = b.height() * 0.25f
-            if (h <= 0f) return
+            // Inside the tab's own outline (rounded top corners, 1px in from the border), so nothing spills past it.
+            val rect = android.graphics.RectF(bounds.left + 1f, bounds.top + 1f, bounds.right - 1f, bounds.bottom.toFloat())
+            val h = rect.height() * 0.25f
+            if (h <= 0f || rect.width() <= 0f) return
+            val path = android.graphics.Path().apply {
+                addRoundRect(rect, floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f), android.graphics.Path.Direction.CW)
+            }
             val rgb = color and 0x00FFFFFF
-            paint.shader = android.graphics.LinearGradient(0f, b.top.toFloat(), 0f, b.top + h, rgb or 0x59000000, rgb, android.graphics.Shader.TileMode.CLAMP)
-            c.drawRect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.top + h, paint)
+            paint.shader = android.graphics.LinearGradient(0f, rect.top, 0f, rect.top + h, rgb or 0x59000000, rgb, android.graphics.Shader.TileMode.CLAMP)
+            c.save(); c.clipPath(path)
+            c.drawRect(rect.left, rect.top, rect.right, rect.top + h, paint)
+            c.restore()
         }
         override fun setAlpha(alpha: Int) {}
         override fun setColorFilter(filter: android.graphics.ColorFilter?) {}
@@ -833,7 +840,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private fun tabBackground(open: Boolean, playing: Boolean = false, lineUnderActive: Boolean = false, glow: Int? = null): android.graphics.drawable.Drawable {
         val base = tabBase(open, playing, lineUnderActive)
-        return if (glow == null) base else android.graphics.drawable.LayerDrawable(arrayOf(base, TopGlow(glow)))
+        return if (glow == null) base else android.graphics.drawable.LayerDrawable(arrayOf(base, TopGlow(glow, dp(6).toFloat())))
     }
 
     private fun tabBase(open: Boolean, playing: Boolean = false, lineUnderActive: Boolean = false): android.graphics.drawable.Drawable {
@@ -1317,7 +1324,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             val chip = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), 0, 0, 0)
-                background = tabBackground(active, g == null && !active && boxTab == t.id, lineUnderActive = active && mediaElsewhere, glow = t.themeColor ?: pal.accent)
+                background = tabBackground(active, g == null && !active && boxTab == t.id, lineUnderActive = active && mediaElsewhere, glow = SiteAccent.of(t.themeColor, t.icon) ?: pal.accent)
                 // The open tab sits a little above the strip, with a soft shadow under it.
                 elevation = if (active) dp(2).toFloat() else 0f
                 if (g != null) {
