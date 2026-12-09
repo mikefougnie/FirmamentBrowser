@@ -47,10 +47,14 @@
   .overlay.on { display: flex; }
   .card { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 18px; max-width: 420px; width: 100%; }
   .card pre { background: var(--input); padding: 10px; border-radius: 8px; overflow: auto; font-size: 13px; white-space: pre; }
+  .card-inline { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin: 10px 0; }
+  .card-inline dl { margin: 0; }
+  .card-inline dt { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 600; margin-top: 10px; }
+  .card-inline dd { margin: 2px 0 0 0; color: var(--muted); }
 </style>
 </head>
 <body>
-<header><h1>Build a forum</h1><span class="muted" id="count"></span></header>
+<header><h1>Build a forum</h1><span><span class="muted" id="count"></span> <button id="restart">Start over</button></span></header>
 <main>
   <div class="progress"><div id="bar"></div></div>
   <h2 class="step-title" id="title"></h2>
@@ -59,10 +63,18 @@
   <div class="bar">
     <button id="reset">Clear what I typed</button>
     <button id="answer">Show answer</button>
+    <button id="cmds">What the commands do</button>
     <button id="check" class="primary">Save and check</button>
     <button id="next" disabled>Next step</button>
   </div>
   <div class="result" id="result"></div>
+  <div class="card-inline" id="cmdbox" style="display:none"></div>
+  <div class="card-inline" id="finished" style="display:none">
+    <h3 style="margin:0 0 6px">Your forum is finished</h3>
+    <p class="muted" style="margin:0 0 10px">Add it as a site on your local server: the finished forum, with its own database and files, for you to change and build on. Your tutorial project is left as it is.</p>
+    <div class="bar"><button id="deliver" class="primary">Add the finished forum as a site</button></div>
+    <div class="result" id="delivered"></div>
+  </div>
 </main>
 
 <div class="overlay" id="pop"><div class="card">
@@ -115,6 +127,74 @@ window.Lesson = {
   }
 };
 </script>
+<script>
+// What the commands in the steps do. Each entry is matched against a step's code and file name; a step shows the ones it uses.
+window.LESSON_COMMANDS = [
+  [/<\?php/, '', '<?php ... ?>', 'Starts PHP code. It runs on the server; the browser only ever gets what it prints.'],
+  [/\becho\b/, '', 'echo', 'Sends text to the browser. Whatever follows is what the visitor sees on the page.'],
+  [/session_start\(/, '', 'session_start()', 'Starts or resumes the visitor\'s session, so the server remembers them from one page to the next.'],
+  [/\$_SESSION/, '', '$_SESSION', 'Values kept on the server for this visitor, such as their user id after they sign in.'],
+  [/\$_POST/, '', '$_POST', 'The form fields the browser sent with a POST request, keyed by each field\'s name.'],
+  [/\$_GET/, '', '$_GET', 'The values after the ? in the address, such as ?page=2.'],
+  [/\$_SERVER/, '', '$_SERVER', 'Facts about the request, such as the method (GET or POST) and the address asked for.'],
+  [/password_hash\(/, '', 'password_hash()', 'Turns a password into a one-way scrambled text to store. The real password is never saved.'],
+  [/password_verify\(/, '', 'password_verify()', 'Checks a typed password against a stored scrambled text. Gives true or false.'],
+  [/random_bytes\(|bin2hex\(/, '', 'random_bytes() and bin2hex()', 'Make random bytes for a token, written as text, such as a password-reset code.'],
+  [/hash_equals\(/, '', 'hash_equals()', 'Compares two strings in a way that does not leak how much they match. Used to check tokens safely.'],
+  [/session_regenerate_id\(/, '', 'session_regenerate_id()', 'Gives the visitor a new session id after they sign in, so an old id cannot be reused.'],
+  [/session_destroy\(/, '', 'session_destroy()', 'Ends the session, which signs the visitor out.'],
+  [/\bheader\(/, '', 'header()', 'Sends an HTTP header before the page, such as Location: to redirect the visitor to another page.'],
+  [/http_response_code\(/, '', 'http_response_code()', 'Sets the status of the reply, such as 404 for not found.'],
+  [/\bexit\b/, '', 'exit', 'Stops the script at this point, so nothing after it runs.'],
+  [/htmlspecialchars\(/, '', 'htmlspecialchars()', 'Escapes < > & and quotes, so text a visitor typed shows as text and cannot run as HTML.'],
+  [/nl2br\(/, '', 'nl2br()', 'Turns line breaks in the text into <br> tags, so they show on the page.'],
+  [/\btrim\(/, '', 'trim()', 'Removes the spaces at the start and end of a value.'],
+  [/strlen\(/, '', 'strlen()', 'Counts the characters in a text.'],
+  [/preg_match\(/, '', 'preg_match()', 'Checks a text against a pattern (a regular expression).'],
+  [/\bcount\(/, '', 'count()', 'Counts the items in an array.'],
+  [/\bceil\(/, '', 'ceil()', 'Rounds a number up. Used to work out how many pages there are.'],
+  [/\bPDO\b/, '', 'PDO', 'PHP\'s connection to the database. The other database calls go through it.'],
+  [/\$pdo\b/, '', '$pdo', 'The database connection that the code uses.'],
+  [/->prepare\(/, '', '->prepare()', 'Prepares a SQL statement with ? placeholders, so user input is never pasted into the SQL text.'],
+  [/->bindValue\(|->bind_param\(/, '', '->bindValue()', 'Puts a value into one placeholder. The database treats it as data, never as SQL.'],
+  [/->execute\(/, '', '->execute()', 'Runs a prepared statement with the values bound to it.'],
+  [/->fetchAll\(/, '', '->fetchAll()', 'Returns every row of a result as an array.'],
+  [/->fetchColumn\(/, '', '->fetchColumn()', 'Returns one value from the first row of a result.'],
+  [/->lastInsertId\(/, '', '->lastInsertId()', 'The id the database gave the row that was just added.'],
+  [/require_login\(/, '', 'require_login()', 'A helper from this project: sends a visitor who is not signed in to the login page.'],
+  [/current_user_id\(/, '', 'current_user_id()', 'A helper from this project: the id of the signed-in user.'],
+  [/CREATE DATABASE/, 'i', 'CREATE DATABASE', 'Makes an empty database to hold tables.'],
+  [/CREATE TABLE/, 'i', 'CREATE TABLE', 'Makes a table. The columns are listed in the brackets after its name.'],
+  [/IF NOT EXISTS/, 'i', 'IF NOT EXISTS', 'Creates the table only if it is missing, so running the file twice is safe.'],
+  [/INSERT INTO/, 'i', 'INSERT INTO', 'Adds a new row to a table.'],
+  [/\bVALUES\b/, 'i', 'VALUES', 'The values for the new row, in the same order as the columns.'],
+  [/\bUPDATE\b\s+\w+/, 'i', 'UPDATE', 'Changes existing rows. Pair it with WHERE, or every row changes.'],
+  [/DELETE FROM|\bDELETE\b\s+FROM/, 'i', 'DELETE FROM', 'Removes rows. Pair it with WHERE, or every row is removed.'],
+  [/\bSELECT\b/, 'i', 'SELECT', 'Reads rows and names the columns to return.'],
+  [/\bFROM\b/, 'i', 'FROM', 'Names the table that the rows come from.'],
+  [/\bWHERE\b/, 'i', 'WHERE', 'Keeps only the rows that match a condition.'],
+  [/\bJOIN\b/, 'i', 'JOIN', 'Combines rows from two tables that match on a column, such as a post and the user who wrote it.'],
+  [/ORDER BY/, 'i', 'ORDER BY', 'Sorts the rows. DESC puts the newest or largest first.'],
+  [/\bLIMIT\b/, 'i', 'LIMIT', 'Returns only that many rows, such as one page of posts.'],
+  [/\bCOUNT\(/, 'i', 'COUNT()', 'Counts the rows.'],
+  [/PRIMARY KEY/, 'i', 'PRIMARY KEY', 'The column that uniquely identifies each row.'],
+  [/AUTO_INCREMENT/, 'i', 'AUTO_INCREMENT', 'The database numbers new rows 1, 2, 3… by itself.'],
+  [/FOREIGN KEY|REFERENCES/, 'i', 'FOREIGN KEY', 'Links a column to a row in another table. The database refuses links to rows that do not exist.'],
+  [/ON DELETE CASCADE/, 'i', 'ON DELETE CASCADE', 'When the row being linked to is deleted, the rows that point at it are deleted too.'],
+  [/\bUNIQUE\b/, 'i', 'UNIQUE', 'No two rows may hold the same value in this column.'],
+  [/NOT NULL/, 'i', 'NOT NULL', 'The column must have a value.'],
+  [/\bDEFAULT\b/, 'i', 'DEFAULT', 'The value used when none is given.'],
+  [/CURRENT_TIMESTAMP/, 'i', 'CURRENT_TIMESTAMP', 'The current date and time, filled in automatically.'],
+  [/\bUSE\s+\w+\s*;/, 'i', 'USE', 'Chooses the database that the statements after it act on.'],
+  [/GRANT|CREATE USER/, 'i', 'GRANT', 'Gives a database user rights, here only on this one database.'],
+  [/\b(INT|VARCHAR|TEXT|DATETIME)\b/, '', 'Column types', 'INT is a whole number, VARCHAR(n) is text up to n characters, TEXT is long text, DATETIME is a date and time.'],
+  [/<form\b/i, '', '<form>', 'A form the visitor fills in. Its fields are sent to the page named in action.'],
+  [/<input\b/i, '', '<input>', 'A field the visitor types into. Its name is the key used in $_POST.'],
+  [/type=["\']submit["\']|<button\b/i, '', 'Submit button', 'Sends the form to the page named in its action.'],
+  [/<table\b/i, '', '<table>', 'A table on the page, built from rows (<tr>) and cells (<td>).'],
+];
+window.LESSON_PROGRESS_KEY = 'learnForumProgress';
+</script>
 <script src="steps-a.js"></script>
 <script src="steps-b.js"></script>
 
@@ -124,6 +204,27 @@ window.Lesson = {
   var L = window.Lesson;
 
   var i = 0, passed = {};
+  var PROGRESS = window.LESSON_PROGRESS_KEY;
+  var delivered = null;
+  try {
+    var saved = JSON.parse(localStorage.getItem(PROGRESS) || 'null');
+    if (saved && saved.i >= 0 && saved.i < steps.length) { i = saved.i; passed = saved.passed || {}; delivered = saved.delivered || null; }
+  } catch (e) {}
+  function saveProgress() {
+    try { localStorage.setItem(PROGRESS, JSON.stringify({ i: i, passed: passed, delivered: delivered })); } catch (e) {}
+  }
+  // The commands a step uses, each with what it does.
+  function commandsFor(step) {
+    var text = (step.code || '') + '\n' + (step.file || '');
+    return window.LESSON_COMMANDS.filter(function (c) { return c[0].test(text); });
+  }
+  function showFinished() {
+    var last = i === steps.length - 1 && passed[i];
+    $('finished').style.display = last ? 'block' : 'none';
+    var b = $('deliver');
+    if (delivered) { b.disabled = true; b.textContent = 'Already added as ' + delivered; }
+    else { b.disabled = false; b.textContent = 'Add the finished forum as a site'; }
+  }
   var $ = function (id) { return document.getElementById(id); };
 
   // Keep the gray guide scrolled exactly where the typing area is, both ways.
@@ -158,6 +259,10 @@ window.Lesson = {
     $('next').textContent = i === steps.length - 1 ? 'Finish' : 'Next step';
     $('check').disabled = false;
     $('check').textContent = 'Save and check';
+    $('cmdbox').style.display = 'none';
+    $('next').disabled = !passed[i];
+    showFinished();
+    saveProgress();
     showPopup(step);
   }
 
@@ -175,6 +280,7 @@ window.Lesson = {
       try { r = steps[i].check($('typed').value); }
       catch (e) { r = L.bad(String(e && e.message || e)); }
       if (r.ok) passed[i] = true;
+      saveProgress(); showFinished();
       showResult(r);
       $('check').disabled = false;
       $('check').textContent = 'Save and check';
@@ -194,6 +300,51 @@ window.Lesson = {
   };
 
   $('reset').onclick = function () { $('typed').value = ''; syncGuide(); $('typed').focus(); };
+
+  $('restart').onclick = function () {
+    i = 0; passed = {}; delivered = null;
+    try { localStorage.removeItem(PROGRESS); } catch (e) {}
+    render();
+  };
+
+  $('cmds').onclick = function () {
+    var box = $('cmdbox');
+    if (box.style.display === 'block') { box.style.display = 'none'; return; }
+    var list = commandsFor(steps[i]);
+    box.textContent = '';
+    var h = document.createElement('h3'); h.style.margin = '0 0 4px'; h.textContent = 'What the commands do';
+    box.appendChild(h);
+    if (!list.length) {
+      var p = document.createElement('p'); p.className = 'muted'; p.textContent = 'This step uses no commands to explain. Its code is plain text.';
+      box.appendChild(p);
+    } else {
+      var dl = document.createElement('dl');
+      list.forEach(function (c) {
+        var dt = document.createElement('dt'); dt.textContent = c[2];
+        var dd = document.createElement('dd'); dd.textContent = c[3];
+        dl.appendChild(dt); dl.appendChild(dd);
+      });
+      box.appendChild(dl);
+    }
+    box.style.display = 'block';
+  };
+
+  $('deliver').onclick = function () {
+    $('deliver').disabled = true; $('deliver').textContent = 'Adding…';
+    setTimeout(function () {
+      var r;
+      try { r = JSON.parse(Fm.deliverSample()); } catch (e) { r = { ok: false, error: String(e) }; }
+      var out = $('delivered');
+      out.className = 'result ' + (r.ok ? 'ok' : 'bad');
+      if (r.ok) {
+        delivered = r.name; saveProgress();
+        out.textContent = 'Added as ' + r.name + '. It is in Server files, with its own database. Change it however you like.';
+      } else {
+        out.textContent = 'Could not add it: ' + r.error;
+      }
+      showFinished();
+    }, 30);
+  };
 
   $('answer').onclick = function () {
     $('ans-code').textContent = steps[i].code || 'Nothing to type in this step.';

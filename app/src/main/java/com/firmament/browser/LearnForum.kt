@@ -73,6 +73,13 @@ class LearnForumTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(ac
             DevServer.query(DevServer.projectFile(PROJECT, rel).readText()).take(4000)
         }.getOrElse { it.message ?: "Could not run the file" }
 
+        /** Add the finished forum (the forum template, with its database) as a site of its own, to change and build on. */
+        @JavascriptInterface fun deliverSample(): String = runCatching {
+            val name = DevServer.freeName(DevServer.defaultSiteName("forum"))
+            DevServer.createFromTemplate(name, "forum")
+            JSONObject().put("ok", true).put("name", name).toString()
+        }.getOrElse { JSONObject().put("ok", false).put("error", it.message ?: "Could not add the sample").toString() }
+
         /** Run one SQL statement. Returns the server's answer. */
         @JavascriptInterface fun sql(text: String): String = runCatching { DevServer.query(text).take(4000) }
             .getOrElse { it.message ?: "Could not run the SQL" }

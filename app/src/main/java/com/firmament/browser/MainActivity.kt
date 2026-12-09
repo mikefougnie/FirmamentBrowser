@@ -167,7 +167,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     override fun onPause() { isResumedNow = false; flushCookies(); frameHandler.removeCallbacks(mailTick); tab()?.let { tools[it.id] }?.onHidden(); super.onPause(); saveTabs(); History.save() }
-    override fun onResume() { super.onResume(); isResumedNow = true; tab()?.let { tools[it.id] }?.onShown(); frameHandler.removeCallbacks(mailTick); frameHandler.post(mailTick); tab()?.let { if (Notifier.unseen.remove(it.id) != null) renderTabs() }; Extensions.top = this; (tab() as? GeckoTab)?.resumed(); (splitOther as? GeckoTab)?.resumed(); Playback.stop(this) }
+    override fun onResume() { super.onResume(); isResumedNow = true; tab()?.let { tools[it.id] }?.onShown(); frameHandler.removeCallbacks(mailTick); frameHandler.post(mailTick); tab()?.let { if (Notifier.unseen.remove(it.id) != null) renderTabs() }; Extensions.top = this; (tab() as? GeckoTab)?.resumed(); (splitOther as? GeckoTab)?.resumed(); Playback.stop(this); fillOtp() }
 
     /** System light/dark changed (or the Theme setting): redraw in the right Breeze palette, keeping tabs. */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -832,7 +832,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         override fun draw(c: android.graphics.Canvas) {
             // Inside the tab's own outline (rounded top corners, 1px in from the border), so nothing spills past it.
             val rect = android.graphics.RectF(bounds.left + 1f, bounds.top + 1f, bounds.right - 1f, bounds.bottom.toFloat())
-            val h = rect.height() * 0.25f
+            val h = rect.height() / 7f   // a seventh of the tab
             if (h <= 0f || rect.width() <= 0f) return
             val path = android.graphics.Path().apply {
                 addRoundRect(rect, floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f), android.graphics.Path.Direction.CW)
@@ -1208,6 +1208,17 @@ class MainActivity : AppCompatActivity(), TabHost {
         tab.setLoadProgress(tab.progress)
     }
     @Volatile var isResumedNow = false; private set
+
+    // A security code that arrived by mail, waiting for a code field to type it into (for three minutes).
+    private var pendingOtp: Pair<String, Long>? = null
+    fun codeArrived(code: String) = runOnUiThread { pendingOtp = code to System.currentTimeMillis(); if (isResumedNow) fillOtp() }
+    /** Types the pending code into the page in front, if that page is asking for one. */
+    fun fillOtp() {
+        val (code, t) = pendingOtp ?: return
+        if (System.currentTimeMillis() - t > 180_000L) { pendingOtp = null; return }
+        val web = (tab() as? BlinkTab)?.web ?: return
+        web.evaluateJavascript(SecurityCodes.typeScript(code)) { r -> if (r == "true") pendingOtp = null }
+    }
 
     /**
      * New-item count for a tab: website notifications it sent while you were away, or the number

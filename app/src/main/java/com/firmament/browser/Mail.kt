@@ -156,6 +156,19 @@ object Mail {
         } finally { runCatching { f.close(false) } }
     }
 
+    /** A message's text, without marking it read (for finding a security code in new mail). */
+    fun peekText(id: String, folder: String, uid: String): String? {
+        if (id == LOCAL) return null
+        val (m, f) = open(id, folder, uid, false)
+        try { return plainOf(m) } finally { runCatching { f?.close(false) } }
+    }
+    private fun plainOf(p: Part): String? = when {
+        p.isMimeType("text/plain") -> p.content.toString()
+        p.isMimeType("text/html") -> p.content.toString().replace(Regex("<[^>]+>"), " ")
+        p.isMimeType("multipart/*") -> (p.content as Multipart).let { mp -> (0 until mp.count).firstNotNullOfOrNull { plainOf(mp.getBodyPart(it)) } }
+        else -> null
+    }
+
     fun folders(id: String): JSONArray {
         if (id == LOCAL) return JSONArray(localFolders.map { f -> JSONObject().put("name", f).put("label", if (f == "INBOX") "Inbox" else f).put("unread", localList(f).count { !it.second.optBoolean("seen") }) })
         val out = JSONArray()

@@ -114,6 +114,7 @@
 .sheet .grp h4 { margin: 12px 20px 2px; font-size: 11.5px; color: var(--muted); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .sheet .grp + .grp { margin-top: 2px; }
 .sheet.min .sh, .sheet.min .grp { display: none; }
+.grouphead { margin: 12px 14px 4px; font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 </style>
 </head>
 <body>
@@ -156,16 +157,18 @@ let counts = {};
 function loadCounts() { try { counts = JSON.parse(Fm.unreadCounts()); } catch (e) { counts = {}; } }
 const totalUnread = () => Object.values(counts).reduce((x, y) => x + (y || 0), 0);
 try { const s = JSON.parse(localStorage.getItem('mailPlace') || '{}'); if (s.acc) { acc = s.acc; folder = s.folder || 'INBOX'; folderLabel = s.label || 'Inbox'; } } catch (e) {}
-function remember() { try { localStorage.setItem('mailPlace', JSON.stringify({ acc, folder, label: folderLabel })); } catch (e) {} }
+let labelName = null;   // set while one label's messages are listed, from every folder
+function remember() { labelName = null; try { localStorage.setItem('mailPlace', JSON.stringify({ acc, folder, label: folderLabel })); } catch (e) {} }
 
 function go(v, keep) { if (picked.size) clearPicks(); if (!keep) stack.push(view); view = v; $('#compose').style.display = v === 'list' ? '' : 'none'; $('#main').scrollTop = 0; }
 const VIEWS = { notify: () => showNotify(true), list: () => showList(true), folders: () => showFolders(true), server: () => showServer(true), read: () => showRead(cur) };
 function back() { if (!stack.length) { Fm.close(); return; } const v = stack.pop(); view = v; (VIEWS[v] || VIEWS.list)(); }
-window.onAppBack = () => { if (closeSheet() || closeDrawer()) return 'stay'; if (picked.size) { clearPicks(); return 'stay'; } back(); return 'stay'; };
+window.onAppBack = () => { if (closeSheet() || closeDrawer()) return 'stay'; if (picked.size) { clearPicks(); return 'stay'; } if (labelName) { labelName = null; showList(true); return 'stay'; } back(); return 'stay'; };
 
 // ---------------- Message list ----------------
 async function showList(again) {
   if (!again && view !== 'list') go('list');
+  if (labelName) { view = 'list'; $('#compose').style.display = ''; $('#heading').textContent = labelName; $('#sub').textContent = 'Label · every folder'; drawList(); return; }
   view = 'list'; $('#compose').style.display = '';
   $('#heading').textContent = folderLabel; $('#sub').textContent = accName(acc);
   const m = $('#main');
@@ -191,7 +194,8 @@ async function loadAll(first) {
 function drawList() {
   try { getSelection().removeAllRanges(); } catch (_) {}   // the list never keeps a text selection
   document.body.classList.add('listing');                  // no text selection in the inbox (only in an open message)
-  const m = $('#main');
+  const m = $('#main'), rows = shownRows();
+  if (!rows.length && msgs.length) { m.innerHTML = '<div class="empty">Nothing here matches “' + esc(FILTERS[viewPrefs().filter]) + '”.<br><br><button id="showAll">Show everything</button></div>'; $('#showAll').onclick = () => { setView({ filter: 'all' }); drawList(); }; return; }
   if (!msgs.length) {
     m.innerHTML = acc === 'all' ? '<div class="empty"><span class="fa" style="font-size:34px;color:var(--accent)">&#xf01c;</span><br><br>Nothing in your inboxes.<br><br><button id="addAcc">Add an email account</button></div>'
       : acc === 'local' && folder === 'INBOX'
@@ -201,16 +205,88 @@ function drawList() {
     return;
   }
   const all = acc === 'all';
-  m.innerHTML = msgs.map((x, i) => '<div class="item' + (x.seen ? ' seen' : '') + (all ? ' tag" style="--tag:' + accColor(x.acc) : '') + '" data-own-press data-i="' + i + '"><div class="ck">&#xf00c;</div><div class="dot"></div><div class="body"><div class="top"><div class="who">' +
+  m.innerHTML = rows.map((x, i) => groupHead(rows, i) + '<div class="item' + (x.seen ? ' seen' : '') + (all ? ' tag" style="--tag:' + accColor(x.acc) : '') + '" data-own-press data-i="' + i + '"><div class="ck">&#xf00c;</div><div class="dot"></div><div class="body"><div class="top"><div class="who">' +
     esc(folder === 'Sent' ? 'To: ' + (x.to || '') : x.from || x.fromFull || '(unknown)') + '</div><div class="when">' + esc(ago(x.date)) + '</div></div><div class="sub">' + (x.starred ? '<span class="fa" style="color:#e0a800;font-size:12px">&#xf005;</span> ' : '') + (x.important ? '<span class="fa" style="color:#d93025;font-size:12px">&#xf12a;</span> ' : '') + esc(x.subject) + (labelsOf(x).length ? ' <span class="lbls">' + esc(labelsOf(x).join(' · ')) + '</span>' : '') + '</div></div></div>').join('') +
     (msgs.length < total ? '<div class="btns" style="justify-content:center"><button id="more">Show older</button></div>' : '');
   m.querySelectorAll('.item').forEach(el => {
-    const x = msgs[+el.dataset.i];
+    const x = rows[+el.dataset.i];
     if (picked.has(key(x))) el.classList.add('picked');
     holdItem(el, () => { if (picked.size) togglePick(x, el); else itemMenu(x, el); });
     el.onclick = () => { if (el.dataset.held) { delete el.dataset.held; return; } if (picked.size) togglePick(x, el); else open(x); };
   });
   const more = $('#more'); if (more) more.onclick = async () => { if (acc === 'all') { await loadAll(false); drawList(); return; } const r = await call('list', acc, folder, ++page); msgs = msgs.concat(r.items); drawList(); };
+}
+
+// ---------------- Sorting, filtering, labels across folders ----------------
+const VIEW_KEY = 'mailView';
+const SORTS = { newest: 'Newest first', oldest: 'Oldest first', unread: 'Unread first', sender: 'Sender A–Z', subject: 'Subject A–Z', starred: 'Starred first', label: 'By label' };
+const FILTERS = { all: 'Everything', unread: 'Unread only', starred: 'Starred only' };
+const viewPrefs = () => { try { return Object.assign({ sort: 'newest', filter: 'all' }, JSON.parse(localStorage.getItem(VIEW_KEY) || '{}')); } catch (e) { return { sort: 'newest', filter: 'all' }; } };
+function setView(p) { try { localStorage.setItem(VIEW_KEY, JSON.stringify(Object.assign(viewPrefs(), p))); } catch (e) {} }
+// The messages as the list shows them: filtered, then sorted.
+function shownRows() {
+  const v = viewPrefs();
+  const xs = msgs.filter(x => v.filter === 'unread' ? !x.seen : v.filter === 'starred' ? !!x.starred : true);
+  const t = x => x.date || 0, from = x => String(x.from || x.fromFull || '').toLowerCase(), subj = x => String(x.subject || '').toLowerCase();
+  const byDate = (a, b) => t(b) - t(a);
+  const cmp = {
+    newest: byDate,
+    oldest: (a, b) => t(a) - t(b),
+    unread: (a, b) => (!!a.seen - !!b.seen) || byDate(a, b),
+    sender: (a, b) => from(a).localeCompare(from(b)) || byDate(a, b),
+    subject: (a, b) => subj(a).localeCompare(subj(b)) || byDate(a, b),
+    starred: (a, b) => (!!b.starred - !!a.starred) || byDate(a, b),
+    label: (a, b) => { const la = labelsOf(a)[0], lb = labelsOf(b)[0]; if (!la !== !lb) return la ? -1 : 1; return (la || '').localeCompare(lb || '') || byDate(a, b); },
+  }[v.sort] || byDate;
+  return xs.sort(cmp);
+}
+// With the label sort, a heading above each run of messages that share their first label.
+function groupHead(rows, i) {
+  if (viewPrefs().sort !== 'label') return '';
+  const name = labelsOf(rows[i])[0] || 'No label';
+  if (i && (labelsOf(rows[i - 1])[0] || 'No label') === name) return '';
+  return '<h3 class="grouphead">' + esc(name) + '</h3>';
+}
+// Each labelled message is also kept here, so a label lists its messages from every folder.
+const labelIndex = () => { try { return JSON.parse(localStorage.getItem('mailLabelIndex') || '{}'); } catch (e) { return {}; } };
+const saveLabelIndex = ix => { try { localStorage.setItem('mailLabelIndex', JSON.stringify(ix)); } catch (e) {} };
+function labelCands() {
+  const seen = new Map();
+  Object.values(labelIndex()).forEach(x => seen.set(key(x), x));
+  msgs.forEach(x => seen.set(key(x), x));
+  return [...seen.values()];
+}
+const labelCount = n => labelCands().filter(x => labelsOf(x).includes(n)).length;
+function labelView(name) {
+  labelName = name;
+  msgs = labelCands().filter(x => labelsOf(x).includes(name)).sort((a, b) => (b.date || 0) - (a.date || 0));
+  total = msgs.length; page = 0; picked.clear();
+  showList(true);
+}
+function labelsSheet() {
+  const names = allLabels();
+  if (!names.length) return toast('No labels yet. Label a message first.');
+  sheet('Labels', 'Every message with a label, from any folder', names.map(n => ['&#xf02b;', n + '  ·  ' + labelCount(n), () => labelView(n)]));
+}
+function sortSheet() {
+  const cur = viewPrefs().sort;
+  sheet('Sort by', 'Applies to this list', [...Object.entries(SORTS).map(([k, n]) => [cur === k ? '&#xf00c;' : '&#xf0dc;', n, () => { setView({ sort: k }); drawList(); }]), ['&#xf00d;', 'Close', () => {}]]);
+}
+function filterSheet() {
+  const cur = viewPrefs().filter;
+  sheet('Show', 'Which messages the list shows', [...Object.entries(FILTERS).map(([k, n]) => [cur === k ? '&#xf00c;' : '&#xf0b0;', n, () => { setView({ filter: k }); drawList(); }]), ['&#xf00d;', 'Close', () => {}]]);
+}
+function markAllRead() {
+  const unread = msgs.filter(x => !x.seen);
+  if (!unread.length) return toast('Nothing unread here');
+  setSeen(unread, true);
+}
+function codesSheet() {
+  const on = !!Fm.autoCode();
+  sheet('Security codes', 'A code that arrives by mail goes into its notification, and is typed into a code field on the page in front for three minutes. Only codes the message calls codes are typed.', [
+    [on ? '&#xf00c;' : '&#xf00d;', 'Type codes into pages: ' + (on ? 'on' : 'off') + ' (tap to change)', () => { Fm.setAutoCode(!on); toast('Codes ' + (on ? 'will not be typed' : 'will be typed into pages')); }],
+    ['&#xf00d;', 'Close', () => {}],
+  ]);
 }
 
 // ---------------- Long-press options, selecting ----------------
@@ -462,9 +538,16 @@ const addrOf = s => { const m = /[^\s<>,"';]+@[^\s<>,"';]+/.exec(String(s || '')
 const labelStore = () => { try { return JSON.parse(localStorage.getItem('mailLabels') || '{}'); } catch (e) { return {}; } };
 const labelsOf = x => [...new Set([...(labelStore()[key(x)] || []), ...ruleLabels(x)])];
 function setLabels(xs, name, on) {
-  const st = labelStore();
-  for (const x of xs) { const k = key(x), set = new Set(st[k] || []); on ? set.add(name) : set.delete(name); if (set.size) st[k] = [...set]; else delete st[k]; }
+  const st = labelStore(), ix = labelIndex();
+  for (const x of xs) {
+    const k = key(x), set = new Set(st[k] || []);
+    on ? set.add(name) : set.delete(name);
+    if (set.size) st[k] = [...set]; else delete st[k];
+    if (set.size) ix[k] = { acc: x.acc || acc, folder: x.folder || folder, uid: x.uid, subject: x.subject, from: x.from, fromFull: x.fromFull, date: x.date, seen: !!x.seen, starred: !!x.starred, important: !!x.important };
+    else delete ix[k];
+  }
   try { localStorage.setItem('mailLabels', JSON.stringify(st)); } catch (e) {}
+  saveLabelIndex(ix);
 }
 const allLabels = () => { const out = new Set(); Object.values(labelStore()).forEach(a => a.forEach(n => out.add(n))); rulesStore().forEach(r => r.label && out.add(r.label)); return [...out].sort(); };
 // Groups the messages by account and folder, then runs one server action per group.
@@ -550,10 +633,12 @@ async function runSearch(q) {
   } catch (e) { toast(e); showList(true); }
 }
 function listMenu() {
+  const v = viewPrefs();
   panel(folderLabel, esc(accName(acc)), [
     { h: 'Find', opts: [['&#xf002;', 'Search', searchAsk], ['&#xf560;', 'Select all', () => { msgs.forEach(x => picked.set(key(x), x)); drawList(); selBar(); }]] },
+    { h: 'View', opts: [['&#xf0dc;', 'Sort: ' + SORTS[v.sort], sortSheet], ['&#xf0b0;', 'Show: ' + FILTERS[v.filter], filterSheet], ['&#xf02b;', 'Labels…', labelsSheet], ['&#xf0e0;', 'Mark all as read', markAllRead]] },
     { h: 'Folder', opts: [['&#xf021;', 'Refresh', () => showList(true)], ['&#xf1f8;', 'Delete all in this folder', emptyAsk, true]] },
-    { h: 'Rules and look', opts: [['&#xf02b;', 'Label rules…', rulesSheet], ['&#xf53f;', 'Accent colour…', accentSheet]] },
+    { h: 'Rules and look', opts: [['&#xf02b;', 'Label rules…', rulesSheet], ['&#xf084;', 'Security codes…', codesSheet], ['&#xf53f;', 'Accent colour…', accentSheet]] },
   ]);
 }
 function emptyAsk() {
@@ -685,7 +770,7 @@ async function showFolders(again) {
     m.appendChild(sec);
     call('folders', a.id).then(fs => {
       sec.innerHTML = '<h3>' + esc(a.local ? 'Local mail' : a.name || a.email) + '</h3>' + fs.map(f => '<div class="row' + (a.id === acc && f.name === folder ? ' on' : '') + '" data-f="' + esc(f.name) + '" data-l="' + esc(f.label) + '"><span class="fa">' +
-        ({ INBOX: '&#xf01c;', Sent: '&#xf1d8;', Trash: '&#xf1f8;' }[f.label === 'Inbox' ? 'INBOX' : f.label] || (/sent/i.test(f.name) ? '&#xf1d8;' : /trash|bin|deleted/i.test(f.name) ? '&#xf1f8;' : /spam|junk/i.test(f.name) ? '&#xf05e;' : /draft/i.test(f.name) ? '&#xf15c;' : '&#xf07b;')) +
+        ({ INBOX: '&#xf01c;', Sent: '&#xf1d8;', Trash: '&#xf1f8;' }[f.label === 'Inbox' ? 'INBOX' : f.label] || (/sent/i.test(f.name) ? '&#xf1d8;' : /trash|bin|deleted/i.test(f.name) ? '&#xf1f8;' : /spam|junk/i.test(f.name) ? '&#xf05e;' : /draft/i.test(f.name) ? '&#xf15c;' : /archive|all mail/i.test(f.name) ? '&#xf187;' : '&#xf07b;')) +
         '</span><span class="l">' + esc(f.label) + '</span>' + (f.unread ? '<span class="n">' + f.unread + '</span>' : '') + '</div>').join('') +
         (a.local ? '' : '<div class="row" data-edit="1"><span class="fa">&#xf013;</span><span class="l">Account settings</span></div>');
       sec.querySelectorAll('[data-f]').forEach(r => r.onclick = () => { acc = a.id; folder = r.dataset.f; folderLabel = r.dataset.l; remember(); stack = []; msgs = []; showList(true); view = 'list'; });
@@ -734,7 +819,7 @@ function openDrawer(which) {
   pane.innerHTML = '<div class="pt">' + esc(a.local ? 'Local mail' : a.name || a.email) + '</div><div class="pe">' + esc(a.local ? 'What your local sites send' : a.email) + '</div><div class="empty" style="padding:16px">Loading…</div>';
   call('folders', a.id).then(fs => {
     if (drawerAcc !== a.id || !$('#dPane')) return;
-    const icon = f => f.name.toUpperCase() === 'INBOX' ? '&#xf01c;' : /sent/i.test(f.name) ? '&#xf1d8;' : /trash|bin|deleted/i.test(f.name) ? '&#xf1f8;' : /spam|junk/i.test(f.name) ? '&#xf05e;' : /draft/i.test(f.name) ? '&#xf15c;' : /star|flag|important/i.test(f.name) ? '&#xf005;' : '&#xf07b;';
+    const icon = f => f.name.toUpperCase() === 'INBOX' ? '&#xf01c;' : /sent/i.test(f.name) ? '&#xf1d8;' : /trash|bin|deleted/i.test(f.name) ? '&#xf1f8;' : /spam|junk/i.test(f.name) ? '&#xf05e;' : /draft/i.test(f.name) ? '&#xf15c;' : /archive|all mail/i.test(f.name) ? '&#xf187;' : /star|flag|important/i.test(f.name) ? '&#xf005;' : '&#xf07b;';
     fs.sort((x, y) => (y.name.toUpperCase() === 'INBOX') - (x.name.toUpperCase() === 'INBOX'));
     pane.innerHTML = '<div class="pt">' + esc(a.local ? 'Local mail' : a.name || a.email) + '</div><div class="pe">' + esc(a.local ? 'What your local sites send' : a.email) + '</div>' +
       fs.map(f => row(icon(f), f.label, f.unread, a.id === acc && f.name === folder, 'data-f="' + esc(f.name) + '" data-l="' + esc(f.label) + '"')).join('') +

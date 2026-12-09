@@ -67,7 +67,10 @@ object MailWatch {
                     Mail.isBlocked(j.optString("fromFull")) && runCatching { Mail.bulk(id, "INBOX", listOf(j.optString("uid")), "spam") }.isSuccess
                 }
                 if (top != last) p.edit().putLong("last_$id", top).apply()
-                if (notify && fresh.isNotEmpty() && Mail.notifyMode() != "off" && !mailOpen) notifyNew(c, id, fresh)
+                // Security codes in the new mail: shown on the notification, and typed into a page that asks for one.
+                val codes = if (fresh.isNotEmpty() && fresh.size <= 5) SecurityCodes.forNew(id, fresh.map { it.optString("uid") }) else emptyMap()
+                if (SecurityCodes.autoFill(c)) codes.values.firstOrNull { it.second }?.let { MainActivity.instance?.codeArrived(it.first) }
+                if (notify && fresh.isNotEmpty() && Mail.notifyMode() != "off" && !mailOpen) notifyNew(c, id, fresh, codes)
             }
         }
         p.edit().putString("counts", JSONObject(counts as Map<*, *>).toString()).apply()
@@ -93,7 +96,7 @@ object MailWatch {
         Intent(c, MailActivity::class.java).putExtra("topic", topic).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    private fun notifyNew(c: Context, acc: String, msgs: List<JSONObject>) {
+    private fun notifyNew(c: Context, acc: String, msgs: List<JSONObject>, codes: Map<String, Pair<String, Boolean>> = emptyMap()) {
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
         channel(c)
         val email = Mail.account(acc)?.optString("email").orEmpty()
@@ -101,15 +104,19 @@ object MailWatch {
         val nm = NotificationManagerCompat.from(c)
         msgs.forEach { m ->
             val uid = m.optString("uid"); val code = "$acc:$uid".hashCode()
-            val n = NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notify)
+            val otp = codes[uid]?.first
+            val b = NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notify)
                 .setContentTitle(m.optString("from").ifBlank { "New email" })
-                .setContentText(m.optString("subject"))
+                .setContentText(if (otp != null) "Security code $otp · " + m.optString("subject") else m.optString("subject"))
                 .setSubText(email)
                 .setWhen(m.optLong("date").takeIf { it > 0 } ?: System.currentTimeMillis()).setShowWhen(true)
                 .setCategory(NotificationCompat.CATEGORY_EMAIL)
                 .setGroup(group).setAutoCancel(true)
                 .setContentIntent(openIntent(c, "open:$acc:$uid", code))
-                .build()
+            if (otp != null) b.addAction(0, "Copy code", PendingIntent.getActivity(c, code + 1,
+                Intent(c, CodeCopyActivity::class.java).putExtra("code", otp).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            val n = b.build()
             runCatching { nm.notify(code, n) }
         }
         // A summary that bundles this account's messages together.

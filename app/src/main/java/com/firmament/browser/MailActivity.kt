@@ -28,6 +28,9 @@ class MailTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     }
 
     inner class MailBridge : BaseBridge() {
+        /** Whether a security code that arrives by mail is typed into the page in front. */
+        @JavascriptInterface fun autoCode(): Boolean = SecurityCodes.autoFill(act)
+        @JavascriptInterface fun setAutoCode(on: Boolean) { act.getSharedPreferences("prefs", android.content.Context.MODE_PRIVATE).edit().putBoolean("autoCode", on).apply() }
         @JavascriptInterface fun startWith(): String = intent.getStringExtra("topic") ?: ""
         @JavascriptInterface fun info(): String = Mail.settings().toString()
         @JavascriptInterface fun saveSettings(json: String) = Mail.saveSettings(JSONObject(json))

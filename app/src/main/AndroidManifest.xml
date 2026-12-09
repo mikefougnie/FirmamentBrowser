@@ -45,6 +45,7 @@
         android:theme="@style/Theme.Firmament"
         android:hardwareAccelerated="true"
         android:largeHeap="true">
+        <activity android:name=".CodeCopyActivity" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".MediaGrabberActivity" android:exported="false" android:label="Media Grabber"
             android:theme="@android:style/Theme.DeviceDefault.Dialog" />
         <service android:name=".MediaGrabService" android:exported="false" android:foregroundServiceType="dataSync" />
