@@ -221,17 +221,33 @@ object DevServer {
 
     private fun sqlQuote(s: String) = "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
-    /** First run: give root a password on both the socket and TCP, then remember that it is set. */
+    /** Run SQL as root with the given password (not the marker-dependent default in [client]). */
+    private fun queryAs(sql: String, pw: String): String {
+        val pb = client("--batch", "--raw", "-e", sql)
+        pb.environment()["MYSQL_PWD"] = pw
+        val p = pb.redirectErrorStream(true).start()
+        val out = readUpTo(p.inputStream, 100_000)
+        p.waitFor(30, TimeUnit.SECONDS)
+        return out
+    }
+
+    /**
+     * First run: give root a password on both the socket and TCP, then remember that it is set.
+     * If an earlier run already set the password but lost the marker, the stored password is checked instead.
+     */
     private fun secureRoot() {
         if (secured()) return
-        val q = sqlQuote(rootPassword())
+        val pw = rootPassword()
+        val q = sqlQuote(pw)
         val out = query("ALTER USER 'root'@'localhost' IDENTIFIED BY $q; " +
             "CREATE USER IF NOT EXISTS 'root'@'127.0.0.1' IDENTIFIED BY $q; " +
             "ALTER USER 'root'@'127.0.0.1' IDENTIFIED BY $q; " +
             "GRANT ALL PRIVILEGES ON *.* TO 'root'@'127.0.0.1' WITH GRANT OPTION; FLUSH PRIVILEGES;")
-        if (out.contains("ERROR")) return
+        val ready = !out.contains("ERROR") || !queryAs("SELECT 1", pw).contains("ERROR")
+        if (!ready) return
         File(dataDir, "fm-secured").writeText("1")
-        if (query("SELECT 1").contains("ERROR")) File(dataDir, "fm-secured").delete()
+        // A web server started before this point has no password in its environment: restart it.
+        web?.destroy(); web = null
     }
 
     /** Change root's password (Settings › Database password). Restarts the local server. */
