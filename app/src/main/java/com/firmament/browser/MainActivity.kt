@@ -266,6 +266,8 @@ class MainActivity : AppCompatActivity(), TabHost {
             setSingleLine(); inputType = InputType.TYPE_TEXT_VARIATION_URI
             customSelectionActionModeCallback = urlSelectionCallback()
             imeOptions = EditorInfo.IME_ACTION_GO; setTextColor(p.text); setHintTextColor(p.muted); textSize = 14f
+            // Narrow and light, so a long address fits the phone's width. Built into Android, nothing bundled.
+            typeface = android.graphics.Typeface.create("sans-serif-condensed-light", android.graphics.Typeface.NORMAL)
             hint = "Search with ${Settings.searchName(this@MainActivity)} or type an address"
             typeface = android.graphics.Typeface.MONOSPACE
             // Loading bar: a soft accent fill that sweeps across behind the address.

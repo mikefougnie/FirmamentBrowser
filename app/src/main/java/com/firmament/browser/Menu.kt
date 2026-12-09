@@ -153,6 +153,7 @@ object DropdownMenu {
                 addView(stepBtn("\uf067", "Larger") { r.step.second() }, LinearLayout.LayoutParams(dp(34), dp(32)))
             } else r.value?.takeIf { it.isNotBlank() }?.let { v -> addView(TextView(a).apply {
                 text = v; textSize = 12f; setTextColor(pal.muted); maxWidth = dp(120); setSingleLine(); ellipsize = TextUtils.TruncateAt.END
+                typeface = Typeface.create("sans-serif-condensed-light", Typeface.NORMAL)
             }) }
             r.trailing?.let { t -> addView(TextView(a).apply {
                 text = t; typeface = Fa.font(a); textSize = 12f; setPadding(dp(10), 0, 0, 0)
