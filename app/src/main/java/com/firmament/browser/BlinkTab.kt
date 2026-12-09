@@ -40,7 +40,8 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         // WebView pauses a page's media as soon as its window goes hidden (another tab, another app, the screen
         // off). While this tab's media is playing, the window is reported as still visible.
         override fun onWindowVisibilityChanged(visibility: Int) {
-            val keep = visibility != VISIBLE && Playback.isPlaying(this@BlinkTab.id)
+            // A video that stalls to buffer can report "not playing" for a while: keep the window up for that long too.
+            val keep = visibility != VISIBLE && (Playback.isPlaying(this@BlinkTab.id) || Playback.playedRecently(this@BlinkTab.id))
             super.onWindowVisibilityChanged(if (keep) VISIBLE else visibility)
         }
 

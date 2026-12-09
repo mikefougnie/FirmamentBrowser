@@ -32,7 +32,7 @@ object Playback {
     // When each tab last reported playing. A video that stalls to buffer can report "not playing" for a moment.
     private val lastPlaying = ConcurrentHashMap<String, Long>()
     /** Whether the tab was playing within the last [ms]: its view must stay attached through a tab switch. */
-    fun playedRecently(tabId: String, ms: Long = 20_000L) = (lastPlaying[tabId] ?: 0L) > System.currentTimeMillis() - ms
+    fun playedRecently(tabId: String, ms: Long = 60_000L) = (lastPlaying[tabId] ?: 0L) > System.currentTimeMillis() - ms
 
     /** Whether the tab's page has any media, playing or paused: its speaker stays up for play/restart. */
     fun hasMedia(tabId: String) = withMedia.contains(tabId)
