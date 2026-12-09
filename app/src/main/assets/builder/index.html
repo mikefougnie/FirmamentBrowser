@@ -310,7 +310,7 @@ document.querySelectorAll('.contact form').forEach(function (f) {
 function php(db) {
   return `<?php
 // Contact form: messages are saved in the contact_messages table.
-$DB_HOST = '127.0.0.1'; $DB_PORT = 3307; $DB_NAME = '` + db + `'; $DB_USER = 'root'; $DB_PASS = '';
+$DB_HOST = '127.0.0.1'; $DB_PORT = 3307; $DB_NAME = '` + db + `'; $DB_USER = 'root'; $DB_PASS = getenv('FM_DB_PASSWORD') ?: '';
 $sent = isset($_GET['sent']); $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['contact'])) {
     $name = trim($_POST['name'] ?? ''); $email = trim($_POST['email'] ?? ''); $message = trim($_POST['message'] ?? '');

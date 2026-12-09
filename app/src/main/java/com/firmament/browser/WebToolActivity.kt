@@ -263,7 +263,7 @@ class PlaygroundTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(ac
             val php = t("index.php")
                 .replace("require __DIR__ . '/config.php';",
                     "// Playground database (MariaDB on this phone). In a project these live in config.php.\n" +
-                    "\$DB_HOST = '127.0.0.1'; \$DB_PORT = 3307; \$DB_NAME = 'playground'; \$DB_USER = 'root'; \$DB_PASS = '';")
+                    "\$DB_HOST = '127.0.0.1'; \$DB_PORT = 3307; \$DB_NAME = 'playground'; \$DB_USER = 'root'; \$DB_PASS = getenv('FM_DB_PASSWORD') ?: '';")
                 .replace(Regex("\\s*<link rel=\"stylesheet\" href=\"style.css\">"), "")
                 .replace(Regex("\\s*<script src=\"script.js\"></script>"), "")
                 .replace("style.css → how it looks     script.js → live checks in the browser",
