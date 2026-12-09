@@ -226,6 +226,7 @@ object Tools {
         Def("history", "History", "\uf1da", "history/index.html", HistoryActivity::class.java, group = "Browse") { HistoryTool(it) },
         Def("passwords", "Passwords", "\uf084", "passwords/index.html", PasswordsActivity::class.java, group = "Browse") { PasswordsTool(it) },
         Def("toolbox", "All tools", "\uf7d9", "launcher/index.html", ToolboxActivity::class.java, group = "Toolbox") { LauncherTool(it) },
+        Def("learn-forum", "Build a forum", "\uf19d", "learn/forum/index.html", LearnForumActivity::class.java, group = "Develop") { LearnForumTool(it) },
         Def("help", "Help", "\uf059", "help/index.html", HelpActivity::class.java, group = "Media") { HelpTool(it) },
         Def("about", "About Firmament", "\uf05a", "about/index.html", AboutActivity::class.java, group = "Other") { AboutTool(it) },
         Def("legal", "Legal & licences", "\uf24e", "legal/index.html", LegalActivity::class.java, group = "Other") { LegalTool(it) },

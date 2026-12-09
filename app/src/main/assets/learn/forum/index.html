@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build a forum</title>
+<style>
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #f6f6f4; color: #222; }
+  header { padding: 12px 16px; background: #fff; border-bottom: 1px solid #ddd; display: flex; justify-content: space-between; align-items: center; }
+  h1 { font-size: 18px; margin: 0; }
+  main { padding: 14px 16px; max-width: 760px; margin: 0 auto; }
+  .step-title { font-size: 19px; margin: 6px 0 4px; }
+  .muted { color: #666; font-size: 13px; margin: 0; }
+  .progress { height: 6px; background: #e3e3e3; border-radius: 3px; margin: 6px 0 8px; }
+  .progress div { height: 100%; background: #2d6cdf; border-radius: 3px; width: 0; }
+  .trace { position: relative; background: #fff; border: 1px solid #ccc; border-radius: 8px; height: 220px; margin: 10px 0; }
+  .trace pre, .trace textarea { position: absolute; inset: 0; margin: 0; padding: 12px; box-sizing: border-box; width: 100%; height: 100%;
+    font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre; overflow: auto; border: 0; tab-size: 4; }
+  .trace pre { color: #c3c3c3; pointer-events: none; }
+  .trace textarea { background: transparent; color: #111; resize: none; outline: none; caret-color: #111; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; }
+  button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid #bbb; background: #fff; color: #222; }
+  button.primary { background: #2d6cdf; border-color: #2d6cdf; color: #fff; }
+  button:disabled { opacity: .45; }
+  .result { margin: 12px 0; padding: 10px 12px; border-radius: 8px; display: none; white-space: pre-wrap; font-size: 14px; }
+  .result.ok { display: block; background: #e6f4ea; color: #1e5b2e; }
+  .result.bad { display: block; background: #fbe9e7; color: #7a2418; }
+  .overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); display: none; align-items: center; justify-content: center; padding: 16px; }
+  .overlay.on { display: flex; }
+  .card { background: #fff; border-radius: 12px; padding: 18px; max-width: 420px; width: 100%; box-sizing: border-box; }
+  .card pre { background: #f3f3f3; padding: 10px; border-radius: 8px; overflow: auto; font-size: 13px; white-space: pre; }
+</style>
+</head>
+<body>
+<header><h1>Build a forum</h1><span class="muted" id="count"></span></header>
+<main>
+  <div class="progress"><div id="bar"></div></div>
+  <h2 class="step-title" id="title"></h2>
+  <p class="muted" id="file"></p>
+  <div class="trace" id="trace"><pre id="ghost" aria-hidden="true"></pre><textarea id="typed" spellcheck="false" autocapitalize="off" autocorrect="off" wrap="off"></textarea></div>
+  <div class="bar">
+    <button id="reset">Clear what I typed</button>
+    <button id="answer">Show answer</button>
+    <button id="check" class="primary">Save and check</button>
+    <button id="next" disabled>Next step</button>
+  </div>
+  <div class="result" id="result"></div>
+</main>
+
+<div class="overlay" id="pop"><div class="card">
+  <h3 id="pop-title" style="margin-top:0"></h3>
+  <p id="pop-text"></p>
+  <div class="bar" style="justify-content:flex-end"><button id="pop-ok" class="primary">Got it</button></div>
+</div></div>
+
+<div class="overlay" id="ans"><div class="card">
+  <h3 style="margin-top:0">Answer</h3>
+  <pre id="ans-code"></pre>
+  <div class="bar" style="justify-content:flex-end"><button id="ans-close">Close</button></div>
+</div></div>
+
+<script>
+(function () {
+  function ok(msg) { return { ok: true, msg: msg }; }
+  function bad(msg) { return { ok: false, msg: msg }; }
+  function save(file, text) { var r = Fm.save(file, text); return r === 'ok' ? null : r; }
+
+  var steps = [
+    {
+      title: 'Create your project',
+      popup: 'Firmament makes a project called learning-tutorial on your local server. You will add a file to it in each step. Press Save and check to create it.',
+      file: null,
+      code: null,
+      check: function () {
+        var r = JSON.parse(Fm.project());
+        return r.ok ? ok('Your project is ready. Its files are in Server files, under learning-tutorial.') : bad(r.error);
+      }
+    },
+    {
+      title: 'Make a hello page',
+      popup: 'PHP runs on the server. Code between <?php and ?> runs there, and echo sends text to the browser. Trace over the gray text, then press Save and check.',
+      file: 'index.php',
+      code: '<?php\necho "<h1>Hello, forum</h1>";\n',
+      check: function (text) {
+        var e = save('index.php', text);
+        if (e) return bad('Could not save index.php: ' + e);
+        var r = JSON.parse(Fm.get('/'));
+        if (r.body.indexOf('Hello, forum') !== -1) return ok('The page says "Hello, forum". PHP ran on the server.');
+        return bad('The page did not show "Hello, forum" (status ' + r.status + '). The echo line needs quotes and a semicolon at the end.');
+      }
+    },
+    {
+      title: 'Create the database',
+      popup: 'A database stores your forum\'s users, posts and comments. This step saves a small SQL file that creates one called learning_forum, runs it on the local MariaDB server, and checks that it exists.',
+      file: 'setup/create_database.sql',
+      code: 'CREATE DATABASE IF NOT EXISTS learning_forum;\n',
+      check: function (text) {
+        var e = save('setup/create_database.sql', text);
+        if (e) return bad('Could not save the SQL file: ' + e);
+        var out = Fm.runSql('setup/create_database.sql');
+        var dbs = Fm.sql('SHOW DATABASES');
+        if (dbs.indexOf('learning_forum') !== -1) return ok('The learning_forum database exists.');
+        return bad('learning_forum was not found. The server said:\n' + (out || dbs));
+      }
+    }
+  ];
+
+  var i = 0, passed = {};
+  var $ = function (id) { return document.getElementById(id); };
+
+  function showPopup(step) {
+    $('pop-title').textContent = step.title;
+    $('pop-text').textContent = step.popup;
+    $('pop').classList.add('on');
+  }
+
+  function render() {
+    var step = steps[i];
+    $('count').textContent = 'Step ' + (i + 1) + ' of ' + steps.length;
+    $('bar').style.width = ((i + (passed[i] ? 1 : 0)) / steps.length * 100) + '%';
+    $('title').textContent = step.title;
+    $('file').textContent = step.file ? 'File: ' + step.file : '';
+    $('trace').style.display = step.code ? 'block' : 'none';
+    $('ghost').textContent = step.code || '';
+    $('typed').value = '';
+    $('answer').style.display = step.code ? '' : 'none';
+    $('reset').style.display = step.code ? '' : 'none';
+    $('result').className = 'result';
+    $('result').textContent = '';
+    $('next').disabled = !passed[i];
+    $('next').textContent = i === steps.length - 1 ? 'Finish' : 'Next step';
+    $('check').disabled = false;
+    $('check').textContent = 'Save and check';
+    showPopup(step);
+  }
+
+  $('pop-ok').onclick = function () {
+    $('pop').classList.remove('on');
+    if (steps[i].code) $('typed').focus();
+  };
+
+  $('check').onclick = function () {
+    if (typeof Fm === 'undefined') return showResult(bad('Open this page in Firmament to run the checks.'));
+    $('check').disabled = true;
+    $('check').textContent = 'Checking…';
+    setTimeout(function () {
+      var r;
+      try { r = steps[i].check($('typed').value); }
+      catch (e) { r = bad(String(e && e.message || e)); }
+      if (r.ok) passed[i] = true;
+      showResult(r);
+      $('check').disabled = false;
+      $('check').textContent = 'Save and check';
+      $('next').disabled = !passed[i];
+      $('bar').style.width = ((i + (passed[i] ? 1 : 0)) / steps.length * 100) + '%';
+    }, 30);
+  };
+
+  function showResult(r) {
+    $('result').className = 'result ' + (r.ok ? 'ok' : 'bad');
+    $('result').textContent = r.msg;
+  }
+
+  $('next').onclick = function () {
+    if (i === steps.length - 1) { showResult(ok('You finished the first three steps. The next steps are coming.')); return; }
+    i++; render();
+  };
+
+  $('reset').onclick = function () { $('typed').value = ''; $('typed').focus(); };
+
+  $('answer').onclick = function () {
+    $('ans-code').textContent = steps[i].code || 'Nothing to type in this step.';
+    $('ans').classList.add('on');
+  };
+  $('ans-close').onclick = function () { $('ans').classList.remove('on'); };
+
+  render();
+})();
+</script>
+</body>
+</html>

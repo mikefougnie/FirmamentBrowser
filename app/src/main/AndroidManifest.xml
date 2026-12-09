@@ -421,6 +421,10 @@
             <intent-filter><action android:name="android.net.VpnService" /></intent-filter>
             <property android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false" />
         </service>
+        <activity android:name=".LearnForumActivity"
+            android:label="Build a forum"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize" />
         <activity android:name=".SqlEditorActivity"
             android:label="SQL Editor"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize"
