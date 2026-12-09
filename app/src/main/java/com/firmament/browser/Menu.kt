@@ -96,13 +96,22 @@ object DropdownMenu {
         val outer = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             addView(top, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
         val width = min((a.resources.displayMetrics.widthPixels * 0.86).toInt(), dp(330))
         val popup = PopupWindow(outer, width, WRAP_CONTENT, true).apply {
             inputMethodMode = PopupWindow.INPUT_METHOD_NEEDED
             setBackgroundDrawable(GradientDrawable().apply { setColor(pal.window); setStroke(dp(1), pal.border); cornerRadius = dp(4).toFloat() })
             elevation = dp(10).toFloat(); isOutsideTouchable = true
+        }
+
+        // On a small screen the menu is only as tall as the room below its anchor allows; the list scrolls within it.
+        fun fit() {
+            val loc = IntArray(2); anchor.getLocationOnScreen(loc)
+            val room = a.resources.displayMetrics.heightPixels - (loc[1] + anchor.height) - dp(16)
+            outer.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+            val h = min(outer.measuredHeight, maxOf(room, dp(160)))
+            if (popup.isShowing) popup.update(width, h) else popup.height = h
         }
 
         lateinit var render: () -> Unit
@@ -275,6 +284,7 @@ object DropdownMenu {
             rows.forEach { list.addView(rowView(it)) }
             scroll.scrollTo(0, 0)
             }
+            fit()
         }
 
         stack.addLast(Level(null, null) { grouped(cats, { it.group }) { catRow(it, null) } })
@@ -341,6 +351,13 @@ object ListPopup {
                 setOnClickListener { _ -> popup.dismiss(); close() }
             }, LinearLayout.LayoutParams(dp(44), dp(44))) }
             list.addView(row)
+        }
+        // Capped to the room below the anchor, so on a small screen the list scrolls.
+        run {
+            val loc = IntArray(2); anchor.getLocationOnScreen(loc)
+            val room = a.resources.displayMetrics.heightPixels - (loc[1] + anchor.height) - dp(16)
+            scroll.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+            popup.height = min(scroll.measuredHeight, maxOf(room, dp(160)))
         }
         popup.showAsDropDown(anchor, 0, 0, Gravity.START)
         return popup
