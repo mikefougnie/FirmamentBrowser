@@ -1324,7 +1324,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             val chip = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), 0, 0, 0)
-                background = tabBackground(active, g == null && !active && boxTab == t.id, lineUnderActive = active && mediaElsewhere, glow = SiteAccent.of(t.themeColor, t.icon) ?: pal.accent)
+                background = tabBackground(active, g == null && !active && boxTab == t.id, lineUnderActive = active && mediaElsewhere, glow = SiteAccent.of(t.themeColor, t.icon))
                 // The open tab sits a little above the strip, with a soft shadow under it.
                 elevation = if (active) dp(2).toFloat() else 0f
                 if (g != null) {

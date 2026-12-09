@@ -43,8 +43,22 @@ object SiteAccent {
             val bucket = (hsv[0] / 30f).toInt().coerceIn(0, 11)
             count[bucket]++; r[bucket] += Color.red(p).toLong(); g[bucket] += Color.green(p).toLong(); b[bucket] += Color.blue(p).toLong()
         }
-        val best = count.indices.maxByOrNull { count[it] } ?: return null
-        if (count[best] < px.size / 10 || count[best] * 2 < vividCount) return null
+        val best = count.indices.maxByOrNull { count[it] } ?: return commonColor(px)
+        if (count[best] < px.size / 10 || count[best] * 2 < vividCount) return commonColor(px)
         return Color.rgb((r[best] / count[best]).toInt(), (g[best] / count[best]).toInt(), (b[best] / count[best]).toInt())
+    }
+
+    /** No vivid color in the icon: its most common color, grouped coarsely. Null if no color covers a tenth of it. */
+    private fun commonColor(px: IntArray): Int? {
+        val counts = HashMap<Int, Int>()
+        for (p in px) {
+            if (Color.alpha(p) < 200) continue
+            val key = ((Color.red(p) / 32) shl 6) or ((Color.green(p) / 32) shl 3) or (Color.blue(p) / 32)
+            counts[key] = (counts[key] ?: 0) + 1
+        }
+        val top = counts.maxByOrNull { it.value } ?: return null
+        if (top.value < px.size / 10) return null
+        val key = top.key
+        return Color.rgb(((key shr 6) and 7) * 32 + 16, ((key shr 3) and 7) * 32 + 16, (key and 7) * 32 + 16)
     }
 }
