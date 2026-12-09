@@ -1051,7 +1051,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     /** Move the views of playing tabs out of the frame (into the holder) before the frame is cleared. */
     /** A tab whose page has media, playing or paused: it must stay attached, or its play button can't resume it. */
-    private fun keepsMedia(id: String) = Playback.isPlaying(id) || Playback.hasMedia(id) || Playback.gecko.containsKey(id)
+    private fun keepsMedia(id: String) = Playback.isPlaying(id) || Playback.playedRecently(id) || Playback.hasMedia(id) || Playback.gecko.containsKey(id)
 
     private fun parkPlaying(except: BrowserTab?, from: android.view.ViewGroup = frame) {
         for (idx in (from.childCount - 1) downTo 0) {
@@ -1325,8 +1325,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), 0, 0, 0)
                 background = tabBackground(active, g == null && !active && boxTab == t.id, lineUnderActive = active && mediaElsewhere, glow = SiteAccent.of(t.themeColor, t.icon))
-                // The open tab sits a little above the strip, with a soft shadow under it.
-                elevation = if (active) dp(2).toFloat() else 0f
+                // Inactive tabs get a soft shadow; the open tab stays flat so it joins the bar without a seam.
+                elevation = if (active) 0f else dp(2).toFloat()
                 if (g != null) {
                     // A group: tap for its tabs, in a drop-down.
                     setOnClickListener { v -> showGroup(g, v) }

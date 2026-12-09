@@ -29,6 +29,11 @@ object Playback {
 
     fun isPlaying(tabId: String) = tabs[tabId]?.playing == true
 
+    // When each tab last reported playing. A video that stalls to buffer can report "not playing" for a moment.
+    private val lastPlaying = ConcurrentHashMap<String, Long>()
+    /** Whether the tab was playing within the last [ms]: its view must stay attached through a tab switch. */
+    fun playedRecently(tabId: String, ms: Long = 20_000L) = (lastPlaying[tabId] ?: 0L) > System.currentTimeMillis() - ms
+
     /** Whether the tab's page has any media, playing or paused: its speaker stays up for play/restart. */
     fun hasMedia(tabId: String) = withMedia.contains(tabId)
 
@@ -59,6 +64,7 @@ object Playback {
         val s = tabs.getOrPut(tabId) { State(tabId, playing, title, site) }
         val was = if (isNew) !playing else s.playing
         s.playing = playing; if (title.isNotBlank()) s.title = title; if (site.isNotBlank()) s.site = site
+        if (playing) lastPlaying[tabId] = System.currentTimeMillis()
         keepAwake(c)
         if (was != playing) changed()
         if (tabs.values.any { it.playing }) PlaybackService.show(c.applicationContext)
