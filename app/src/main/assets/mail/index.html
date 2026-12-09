@@ -104,16 +104,16 @@
   .sheet .so.danger, .sheet .so.danger .fa { color: var(--negative); }
   .chipx { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; margin: 4px 4px 0 0; font-size: 13px; }
 /* The message panel: a header with minimize and close, an icon bar, the subject and sender, then groups of options */
-.sheet .mh { display: flex; align-items: center; gap: 4px; padding: 0 8px 0 18px; }
-.sheet .mh .ttl { flex: 1; color: var(--muted); font-size: 12.5px; }
-.sheet .mh button { min-width: 38px; min-height: 36px; }
-.sheet .ib-bar { display: flex; justify-content: space-around; padding: 4px 6px 10px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.sheet .ib-bar { display: flex; align-items: stretch; padding: 4px 4px 6px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.sheet .ib-bar .ib { flex: 1; }
+.sheet .ib-bar .ctl { flex: none; width: 40px; min-height: 58px; display: flex; align-items: center; justify-content: center; background: none; border: 0; color: var(--muted); font-size: 14px; }
+.sheet .ib-bar .ctl:active { color: var(--text); }
 .sheet .ib { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 11.5px; padding: 8px 2px; min-height: 58px; background: none; border: 0; color: var(--text); }
 .sheet .ib .fa { font-size: 19px; color: var(--accent); }
 .sheet .ib:active { background: var(--panel2); border-radius: 8px; }
 .sheet .grp h4 { margin: 12px 20px 2px; font-size: 11.5px; color: var(--muted); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .sheet .grp + .grp { margin-top: 2px; }
-.sheet.min .ib-bar, .sheet.min .grp { display: none; }
+.sheet.min .sh, .sheet.min .grp { display: none; }
 </style>
 </head>
 <body>
@@ -275,15 +275,16 @@ function itemMenu(x, el) {
 function panel(title, subHtml, groups, icons) {
   const bg = document.createElement('div'); bg.className = 'shBg';
   const acts = [], act = fn => acts.push(fn) - 1;
-  const bar = icons && icons.length ? '<div class="ib-bar">' + icons.map(i => '<button class="ib" data-a="' + act(i[2]) + '"><span class="fa">' + i[0] + '</span><span>' + esc(i[1]) + '</span></button>').join('') + '</div>' : '';
+  // The icon row holds the actions, then minimize and close at its right, as in Firmament's other menus.
+  const bar = '<div class="ib-bar">' + (icons || []).map(i => '<button class="ib" data-a="' + act(i[2]) + '"><span class="fa">' + i[0] + '</span><span>' + esc(i[1]) + '</span></button>').join('') +
+    '<button class="ctl fa" data-min aria-label="Minimize to the icon row">&#xf068;</button><button class="ctl fa" data-close aria-label="Close menu">&#xf00d;</button></div>';
   const body = groups.filter(g => g.opts.length).map(g => '<div class="grp">' + (g.h ? '<h4>' + esc(g.h) + '</h4>' : '') +
     g.opts.map(o => '<div class="so' + (o[3] ? ' danger' : '') + '" data-a="' + act(o[2]) + '"><span class="fa">' + o[0] + '</span>' + esc(o[1]) + '</div>').join('') + '</div>').join('');
-  bg.innerHTML = '<div class="sheet"><div class="mh"><span class="ttl"></span><button class="fa" data-min aria-label="Minimize">&#xf078;</button><button class="fa" data-close aria-label="Close">&#xf00d;</button></div>' +
-    bar + '<div class="sh"><b>' + esc(title) + '</b><small>' + subHtml + '</small></div>' + body + '</div>';
+  bg.innerHTML = '<div class="sheet">' + bar + '<div class="sh"><b>' + esc(title) + '</b><small>' + subHtml + '</small></div>' + body + '</div>';
   bg.onclick = e => { if (e.target === bg) bg.remove(); };
   bg.querySelector('[data-close]').onclick = () => bg.remove();
   const mn = bg.querySelector('[data-min]');
-  mn.onclick = () => { const on = bg.querySelector('.sheet').classList.toggle('min'); mn.innerHTML = on ? '&#xf077;' : '&#xf078;'; mn.setAttribute('aria-label', on ? 'Expand' : 'Minimize'); };
+  mn.onclick = () => { const on = bg.querySelector('.sheet').classList.toggle('min'); mn.innerHTML = on ? '&#xf077;' : '&#xf068;'; mn.setAttribute('aria-label', on ? 'Expand' : 'Minimize'); };
   bg.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { bg.remove(); acts[+b.dataset.a](); });
   document.body.appendChild(bg);
 }
