@@ -260,7 +260,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         chromeViews.clear(); chromeViews += strip
 
         // Address bar
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(glassColor()); setPadding(0, dp(2), 0, dp(2)) }
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(glassColor()); setPadding(0, dp(2), 0, dp(2)); elevation = dp(3).toFloat() }
         glassBar = bar
         urlBar = EditText(this).apply {
             setSingleLine(); inputType = InputType.TYPE_TEXT_VARIATION_URI
@@ -1294,6 +1294,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), 0, 0, 0)
                 background = tabBackground(active, g == null && !active && boxTab == t.id, lineUnderActive = active && mediaElsewhere)
+                // The open tab sits a little above the strip, with a soft shadow under it.
+                elevation = if (active) dp(2).toFloat() else 0f
                 if (g != null) {
                     // A group: tap for its tabs, in a drop-down.
                     setOnClickListener { v -> showGroup(g, v) }
