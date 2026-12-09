@@ -153,7 +153,7 @@ object CtxMenu {
             })
         }
         scroll = ScrollView(a).apply { addView(list); isVerticalScrollBarEnabled = false }
-        box.addView(scroll)
+        box.addView(ScrollCue.wrap(a, scroll, pal.muted))
 
         // A sheet: the full width of the page, stuck to the bottom edge (above the navigation bar),
         // with rounded top corners, like the app's other menus.

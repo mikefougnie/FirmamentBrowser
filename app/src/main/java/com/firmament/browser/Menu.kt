@@ -96,7 +96,7 @@ object DropdownMenu {
         val outer = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             addView(top, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(ScrollCue.wrap(a, scroll, pal.muted), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
         val width = min((a.resources.displayMetrics.widthPixels * 0.86).toInt(), dp(330))
         val popup = PopupWindow(outer, width, WRAP_CONTENT, true).apply {
@@ -310,7 +310,8 @@ object ListPopup {
         val list = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(1), dp(4), dp(1), dp(4)) }
         val scroll = ScrollView(a).apply { addView(list); isVerticalScrollBarEnabled = false }
         val width = min((a.resources.displayMetrics.widthPixels * 0.86).toInt(), dp(320))
-        val popup = PopupWindow(scroll, width, WRAP_CONTENT, true).apply {
+        val box = ScrollCue.wrap(a, scroll, pal.muted)
+        val popup = PopupWindow(box, width, WRAP_CONTENT, true).apply {
             setBackgroundDrawable(GradientDrawable().apply { setColor(pal.window); setStroke(dp(1), pal.border); cornerRadius = dp(4).toFloat() })
             elevation = dp(10).toFloat(); isOutsideTouchable = true
         }
@@ -356,8 +357,8 @@ object ListPopup {
         run {
             val loc = IntArray(2); anchor.getLocationOnScreen(loc)
             val room = a.resources.displayMetrics.heightPixels - (loc[1] + anchor.height) - dp(16)
-            scroll.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
-            popup.height = min(scroll.measuredHeight, maxOf(room, dp(160)))
+            box.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+            popup.height = min(box.measuredHeight, maxOf(room, dp(160)))
         }
         popup.showAsDropDown(anchor, 0, 0, Gravity.START)
         return popup

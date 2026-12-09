@@ -114,6 +114,11 @@
 .sheet .grp h4 { margin: 12px 20px 2px; font-size: 11.5px; color: var(--muted); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .sheet .grp + .grp { margin-top: 2px; }
 .sheet.min .sh, .sheet.min .grp { display: none; }
+/* Chevrons on a sheet that scrolls: up at the top while more is above, down while more is below. */
+.sheet .cue { position: sticky; z-index: 3; height: 18px; line-height: 18px; text-align: center; color: var(--muted); background: var(--panel); font-size: 12px; pointer-events: none; }
+.sheet .cue.up { top: 0; }
+.sheet .cue.down { bottom: 0; }
+.sheet.min .cue { display: none !important; }
 .grouphead { margin: 12px 14px 4px; font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 </style>
 </head>
@@ -314,6 +319,26 @@ function sheet(title, sub, opts) {
   bg.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { bg.remove(); opts[+b.dataset.o][2](); });
   document.body.appendChild(bg);
 }
+// Chevrons for a sheet that scrolls, kept up to date as it scrolls.
+function scrollCue(sheetEl) {
+  if (!sheetEl || sheetEl.querySelector(':scope > .cue')) return;
+  const up = document.createElement('div'), down = document.createElement('div');
+  up.className = 'cue up'; down.className = 'cue down';
+  up.innerHTML = '<span class="fa">&#xf077;</span>'; down.innerHTML = '<span class="fa">&#xf078;</span>';
+  sheetEl.prepend(up); sheetEl.append(down);
+  const upd = () => {
+    const more = sheetEl.scrollHeight - sheetEl.clientHeight > 2;
+    up.style.display = more && sheetEl.scrollTop > 2 ? '' : 'none';
+    down.style.display = more && sheetEl.scrollTop + sheetEl.clientHeight < sheetEl.scrollHeight - 2 ? '' : 'none';
+  };
+  sheetEl.addEventListener('scroll', upd);
+  sheetEl._cue = upd;
+  upd();
+}
+// Every sheet and panel gets its chevrons when it opens.
+new MutationObserver(list => list.forEach(r => r.addedNodes.forEach(n => {
+  if (n.nodeType === 1 && n.classList && n.classList.contains('shBg')) scrollCue(n.querySelector('.sheet'));
+}))).observe(document.body, { childList: true });
 function closeSheet() { const s = $('.shBg'); if (s) { s.remove(); return true; } return false; }
 // One message's panel: an icon bar (open, reply, forward, copy code, select), then the subject, sender and labels,
 // then its options in groups. Minimize folds it down to the subject; close (or a tap outside) puts it away.
@@ -360,7 +385,7 @@ function panel(title, subHtml, groups, icons) {
   bg.onclick = e => { if (e.target === bg) bg.remove(); };
   bg.querySelector('[data-close]').onclick = () => bg.remove();
   const mn = bg.querySelector('[data-min]');
-  mn.onclick = () => { const on = bg.querySelector('.sheet').classList.toggle('min'); mn.innerHTML = on ? '&#xf077;' : '&#xf068;'; mn.setAttribute('aria-label', on ? 'Expand' : 'Minimize'); };
+  mn.onclick = () => { const on = bg.querySelector('.sheet').classList.toggle('min'); const cueFn = bg.querySelector('.sheet')._cue; if (cueFn) cueFn(); mn.innerHTML = on ? '&#xf077;' : '&#xf068;'; mn.setAttribute('aria-label', on ? 'Expand' : 'Minimize'); };
   bg.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { bg.remove(); acts[+b.dataset.a](); });
   document.body.appendChild(bg);
 }
