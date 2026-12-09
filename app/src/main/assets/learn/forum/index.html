@@ -13,7 +13,7 @@
   .muted { color: #666; font-size: 13px; margin: 0; }
   .progress { height: 6px; background: #e3e3e3; border-radius: 3px; margin: 6px 0 8px; }
   .progress div { height: 100%; background: #2d6cdf; border-radius: 3px; width: 0; }
-  .trace { position: relative; background: #fff; border: 1px solid #ccc; border-radius: 8px; height: 220px; margin: 10px 0; }
+  .trace { position: relative; background: #fff; border: 1px solid #ccc; border-radius: 8px; height: 260px; margin: 10px 0; }
   .trace pre, .trace textarea { position: absolute; inset: 0; margin: 0; padding: 12px; box-sizing: border-box; width: 100%; height: 100%;
     font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre; overflow: auto; border: 0; tab-size: 4; }
   .trace pre { color: #c3c3c3; pointer-events: none; }
@@ -60,50 +60,49 @@
 </div></div>
 
 <script>
-(function () {
-  function ok(msg) { return { ok: true, msg: msg }; }
-  function bad(msg) { return { ok: false, msg: msg }; }
-  function save(file, text) { var r = Fm.save(file, text); return r === 'ok' ? null : r; }
+// Helpers the steps use. Fm is the bridge Firmament gives this page (see LearnForum.kt).
+window.LESSON_STEPS = [];
+window.Lesson = {
+  state: {},
+  ok: function (msg) { return { ok: true, msg: msg }; },
+  bad: function (msg) { return { ok: false, msg: msg }; },
+  save: function (file, text) { var r = Fm.save(file, text); return r === 'ok' ? null : r; },
+  get: function (path) { return JSON.parse(Fm.get(path)); },
+  post: function (path, data) {
+    var parts = [];
+    for (var k in data) parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(data[k]));
+    return JSON.parse(Fm.post(path, parts.join('&')));
+  },
+  register: function (user, pass) { return this.post('/register.php', { username: user, password: pass }); },
+  login: function (user, pass) {
+    Fm.forget();
+    var r = this.post('/login.php', { username: user, password: pass });
+    return r.status === 302 && r.location.indexOf('index.php') !== -1;
+  },
+  forget: function () { Fm.forget(); },
+  sql: function (text) { return Fm.sql(text); },
+  runSql: function (file) { return Fm.runSql(file); },
+  read: function (file) { return Fm.read(file); },
+  // The id of the newest post with this exact title, or null.
+  newestPostId: function (title) {
+    var out = Fm.sql("SELECT id FROM learning_forum.posts WHERE title = '" + title + "' ORDER BY id DESC LIMIT 1");
+    var m = out.match(/\d+/g);
+    return m ? m[m.length - 1] : null;
+  },
+  // The last number in a SQL answer, such as a COUNT(*).
+  lastNumber: function (out) {
+    var m = String(out).match(/\d+/g);
+    return m ? m[m.length - 1] : null;
+  }
+};
+</script>
+<script src="steps-a.js"></script>
+<script src="steps-b.js"></script>
 
-  var steps = [
-    {
-      title: 'Create your project',
-      popup: 'Firmament makes a project called learning-tutorial on your local server. You will add a file to it in each step. Press Save and check to create it.',
-      file: null,
-      code: null,
-      check: function () {
-        var r = JSON.parse(Fm.project());
-        return r.ok ? ok('Your project is ready. Its files are in Server files, under learning-tutorial.') : bad(r.error);
-      }
-    },
-    {
-      title: 'Make a hello page',
-      popup: 'PHP runs on the server. Code between <?php and ?> runs there, and echo sends text to the browser. Trace over the gray text, then press Save and check.',
-      file: 'index.php',
-      code: '<?php\necho "<h1>Hello, forum</h1>";\n',
-      check: function (text) {
-        var e = save('index.php', text);
-        if (e) return bad('Could not save index.php: ' + e);
-        var r = JSON.parse(Fm.get('/'));
-        if (r.body.indexOf('Hello, forum') !== -1) return ok('The page says "Hello, forum". PHP ran on the server.');
-        return bad('The page did not show "Hello, forum" (status ' + r.status + '). The echo line needs quotes and a semicolon at the end.');
-      }
-    },
-    {
-      title: 'Create the database',
-      popup: 'A database stores your forum\'s users, posts and comments. This step saves a small SQL file that creates one called learning_forum, runs it on the local MariaDB server, and checks that it exists.',
-      file: 'setup/create_database.sql',
-      code: 'CREATE DATABASE IF NOT EXISTS learning_forum;\n',
-      check: function (text) {
-        var e = save('setup/create_database.sql', text);
-        if (e) return bad('Could not save the SQL file: ' + e);
-        var out = Fm.runSql('setup/create_database.sql');
-        var dbs = Fm.sql('SHOW DATABASES');
-        if (dbs.indexOf('learning_forum') !== -1) return ok('The learning_forum database exists.');
-        return bad('learning_forum was not found. The server said:\n' + (out || dbs));
-      }
-    }
-  ];
+<script>
+(function () {
+  var steps = window.LESSON_STEPS;
+  var L = window.Lesson;
 
   var i = 0, passed = {};
   var $ = function (id) { return document.getElementById(id); };
@@ -140,13 +139,13 @@
   };
 
   $('check').onclick = function () {
-    if (typeof Fm === 'undefined') return showResult(bad('Open this page in Firmament to run the checks.'));
+    if (typeof Fm === 'undefined') return showResult(L.bad('Open this page in Firmament to run the checks.'));
     $('check').disabled = true;
     $('check').textContent = 'Checking…';
     setTimeout(function () {
       var r;
       try { r = steps[i].check($('typed').value); }
-      catch (e) { r = bad(String(e && e.message || e)); }
+      catch (e) { r = L.bad(String(e && e.message || e)); }
       if (r.ok) passed[i] = true;
       showResult(r);
       $('check').disabled = false;
@@ -162,7 +161,7 @@
   }
 
   $('next').onclick = function () {
-    if (i === steps.length - 1) { showResult(ok('You finished the first three steps. The next steps are coming.')); return; }
+    if (i === steps.length - 1) { showResult(L.ok('You built the forum. Open it from Server files, or start the local server and visit it in the browser.')); return; }
     i++; render();
   };
 

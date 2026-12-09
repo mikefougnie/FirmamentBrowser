@@ -2773,7 +2773,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
         val developer = MenuCategory("\uf552", "Developer", emptyList(), children = listOf(
             sub("\uf0ac", "Website", heads(
-                "Build" to pick("Full Stack Sandbox", "Site Builder", "Design tools", "Blank page · code editor", "Scratchpad"),
+                "Build" to pick("Full Stack Sandbox", "Site Builder", "Blank page · code editor", "Scratchpad"),
                 "Sites" to pick("Sites", "New site from template", "App installer"))),
             sub("\uf233", "Server", heads(
                 "Local server" to pick("Open localhost*", "Server", "Server logs", "Pretend HTTPS", "Legacy PHP", "Show PHP warnings in pages"),
@@ -2792,7 +2792,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 "Keyboards" to pick("Gaming keyboard", "Developer keyboard"),
                 "Scan" to pick("Barcode & QR scanner"),
                 "Convert" to pick("Encode / Decode", "Crypto", "Data"),
-                "Design" to pick("Design", "Pixel editor")))))
+                "Design" to pick("Design", "Pixel editor", "Design tools")))))
 
         val messaging = MenuCategory("\uf0e0", "Messaging", emptyList(), children = listOfNotNull(cat("Email"), cat("Send / Receive Files")))
         val ai = cat("AI Assistant")?.let { c -> placed += c.entries; c.withEntries(groupEntries(c)) }
@@ -2834,7 +2834,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 "Options" to listOf("Offer to save passwords")) to null
             "Display" -> linkedMapOf("Engine" to listOf("Rendering engine", "Browser identity"),
                 "Screen" to listOf("Fake screen", "View mode", "Frame", "Precise mode"), "Page" to listOf("Force dark pages")) to null
-            "Build Website" -> linkedMapOf("Build" to listOf("Full Stack Sandbox", "Site Builder", "Design tools"), "Blank pages" to listOf("Blank page · code editor", "Scratchpad")) to null
+            "Build Website" -> linkedMapOf("Build" to listOf("Full Stack Sandbox", "Site Builder"), "Blank pages" to listOf("Blank page · code editor", "Scratchpad")) to null
             "Local Server" -> linkedMapOf("Sites" to listOf("Sites", "App installer", "New site from template", "Legacy PHP", "Pretend HTTPS", "Show PHP warnings in pages"), "Server" to listOf("Server", "Server logs")) to "Server"
             "Network Tools" -> linkedMapOf("This network" to listOf("Identify network", "Speed test"),
                 "Reach a host" to listOf("Ping", "Traceroute", "DNS lookup", "Port check"),

@@ -29,15 +29,39 @@ class LearnForumTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(ac
             "ok"
         }.getOrElse { it.message ?: "Could not save the file" }
 
-        /** Ask the local server for a page of the tutorial project. */
-        @JavascriptInterface fun get(path: String): String = runCatching {
+        /** Read a file from the tutorial project ("" when it does not exist). */
+        @JavascriptInterface fun read(rel: String): String = runCatching {
+            DevServer.projectFile(PROJECT, rel).takeIf { it.exists() }?.readText() ?: ""
+        }.getOrElse { "" }
+
+        /** Ask the local server for a page of the tutorial project, as the signed-in test visitor. */
+        @JavascriptInterface fun get(path: String): String = request(path, "GET", null)
+
+        /** Send a form (url-encoded) to a page of the tutorial project. Redirects are not followed. */
+        @JavascriptInterface fun post(path: String, form: String): String = request(path, "POST", form)
+
+        /** Forget the test visitor's session, as if signed out. */
+        @JavascriptInterface fun forget() { cookie = "" }
+
+        private fun request(path: String, method: String, form: String?): String = runCatching {
             DevServer.start(PROJECT)
             val c = URL("http://127.0.0.1:${DevServer.WEB_PORT}" + path).openConnection() as HttpURLConnection
             c.connectTimeout = 5000; c.readTimeout = 5000
+            c.instanceFollowRedirects = false
+            c.requestMethod = method
+            if (cookie.isNotEmpty()) c.setRequestProperty("Cookie", cookie)
+            if (form != null) {
+                val bytes = form.toByteArray(Charsets.UTF_8)
+                c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                c.setFixedLengthStreamingMode(bytes.size)
+                c.outputStream.use { it.write(bytes) }
+            }
             val code = c.responseCode
+            c.getHeaderField("Set-Cookie")?.let { cookie = it.substringBefore(';') }
             val body = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText().take(20000) } ?: ""
-            JSONObject().put("status", code).put("body", body).toString()
-        }.getOrElse { JSONObject().put("status", 0).put("body", it.message ?: "").toString() }
+            JSONObject().put("status", code).put("body", body).put("location", c.getHeaderField("Location") ?: "").toString()
+        }.getOrElse { JSONObject().put("status", 0).put("body", it.message ?: "").put("location", "").toString() }
 
         /** Run a SQL file from the tutorial project. Returns the server's answer. */
         @JavascriptInterface fun runSql(rel: String): String = runCatching {
@@ -49,5 +73,9 @@ class LearnForumTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(ac
             .getOrElse { it.message ?: "Could not run the SQL" }
     }
 
-    companion object { const val PROJECT = "learning-tutorial" }
+    companion object {
+        const val PROJECT = "learning-tutorial"
+        /** The test visitor's session cookie, kept between checks so logins carry over. */
+        @Volatile private var cookie = ""
+    }
 }
