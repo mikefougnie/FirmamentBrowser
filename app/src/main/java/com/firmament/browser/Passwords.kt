@@ -153,6 +153,8 @@ object Passwords {
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        // Never make a new key over an existing one: every secret saved with the old key would be lost.
+        if (ks.containsAlias(ALIAS)) throw IllegalStateException("The saved-password key is not available right now. Close Firmament and open it again.")
         val g = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         g.init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
@@ -178,7 +180,8 @@ object Passwords {
     @Synchronized fun getBlob(c: Context, name: String): String {
         require(name in BLOB_NAMES)
         val f = File(c.filesDir, "secure-$name.enc")
-        return if (f.exists()) runCatching { String(decrypt(f.readBytes()), Charsets.UTF_8) }.getOrDefault("") else ""
+        // A saved file that cannot be opened is an error, not "nothing saved": callers would then save over it.
+        return if (f.exists()) String(decrypt(f.readBytes()), Charsets.UTF_8) else ""
     }
     @Synchronized fun putBlob(c: Context, name: String, text: String) {
         require(name in BLOB_NAMES)

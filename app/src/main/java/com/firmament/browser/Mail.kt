@@ -80,7 +80,8 @@ object Mail {
     }
 
     // ---------------- Accounts (kept encrypted) ----------------
-    private fun accountsJson(): JSONArray = runCatching { JSONArray(Passwords.getBlob(app, "mail-accounts").ifBlank { "[]" }) }.getOrDefault(JSONArray())
+    // Not caught: if the saved accounts cannot be read, saving would overwrite them with an empty list.
+    private fun accountsJson(): JSONArray = JSONArray(Passwords.getBlob(app, "mail-accounts").ifBlank { "[]" })
     fun account(id: String): JSONObject? = accountsJson().let { a -> (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optString("id") == id } }
     /** Accounts without their passwords, for the page. */
     fun accounts(): JSONArray = JSONArray().apply {
