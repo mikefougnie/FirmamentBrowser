@@ -4,31 +4,49 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Build a forum</title>
+<!-- Sets data-theme to "light" or "dark" from the app's theme. Dark is the default. -->
+<script src="../../shared/theme.js"></script>
 <style>
-  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #f6f6f4; color: #222; }
-  header { padding: 12px 16px; background: #fff; border-bottom: 1px solid #ddd; display: flex; justify-content: space-between; align-items: center; }
+  :root {
+    --bg: #232629; --panel: #2a2e32; --panel2: #31363b; --border: #4d5257; --input: #1b1e20;
+    --text: #fcfcfc; --muted: #a1a9b1; --accent: #3daee9; --on-accent: #fcfcfc;
+    --ghost: #6b7278; --overlay: rgba(0, 0, 0, .55);
+    --ok-bg: #1d3b2a; --ok-text: #b7e4c7; --bad-bg: #3d1f24; --bad-text: #f5b7bf;
+    color-scheme: dark;
+  }
+  html[data-theme="light"] {
+    --bg: #eff0f1; --panel: #fcfcfc; --panel2: #e3e5e7; --border: #bdc3c7; --input: #fcfcfc;
+    --text: #232629; --muted: #707d8a; --accent: #2980b9; --on-accent: #fcfcfc;
+    --ghost: #b5b9bd; --overlay: rgba(0, 0, 0, .35);
+    --ok-bg: #dff3e7; --ok-text: #1e5b2e; --bad-bg: #f8dfe3; --bad-text: #7a2418;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 12px 16px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
   h1 { font-size: 18px; margin: 0; }
   main { padding: 14px 16px; max-width: 760px; margin: 0 auto; }
   .step-title { font-size: 19px; margin: 6px 0 4px; }
-  .muted { color: #666; font-size: 13px; margin: 0; }
-  .progress { height: 6px; background: #e3e3e3; border-radius: 3px; margin: 6px 0 8px; }
-  .progress div { height: 100%; background: #2d6cdf; border-radius: 3px; width: 0; }
-  .trace { position: relative; background: #fff; border: 1px solid #ccc; border-radius: 8px; height: 260px; margin: 10px 0; }
+  .muted { color: var(--muted); font-size: 13px; margin: 0; }
+  .progress { height: 6px; background: var(--panel2); border-radius: 3px; margin: 6px 0 8px; }
+  .progress div { height: 100%; background: var(--accent); border-radius: 3px; width: 0; }
+  .trace { position: relative; background: var(--input); border: 1px solid var(--border); border-radius: 8px; height: 260px; margin: 10px 0; }
+  /* The gray guide and the typing area share the same box, font and wrapping, so they line up when scrolled. */
   .trace pre, .trace textarea { position: absolute; inset: 0; margin: 0; padding: 12px; box-sizing: border-box; width: 100%; height: 100%;
-    font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre; overflow: auto; border: 0; tab-size: 4; }
-  .trace pre { color: #c3c3c3; pointer-events: none; }
-  .trace textarea { background: transparent; color: #111; resize: none; outline: none; caret-color: #111; }
+    font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre; border: 0; tab-size: 4; }
+  .trace pre { color: var(--ghost); pointer-events: none; overflow: hidden; }
+  .trace textarea { background: transparent; color: var(--text); resize: none; outline: none; caret-color: var(--text); overflow: auto; }
   .bar { display: flex; flex-wrap: wrap; gap: 8px; }
-  button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid #bbb; background: #fff; color: #222; }
-  button.primary { background: #2d6cdf; border-color: #2d6cdf; color: #fff; }
+  button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--text); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   button:disabled { opacity: .45; }
   .result { margin: 12px 0; padding: 10px 12px; border-radius: 8px; display: none; white-space: pre-wrap; font-size: 14px; }
-  .result.ok { display: block; background: #e6f4ea; color: #1e5b2e; }
-  .result.bad { display: block; background: #fbe9e7; color: #7a2418; }
-  .overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); display: none; align-items: center; justify-content: center; padding: 16px; }
+  .result.ok { display: block; background: var(--ok-bg); color: var(--ok-text); }
+  .result.bad { display: block; background: var(--bad-bg); color: var(--bad-text); }
+  .overlay { position: fixed; inset: 0; background: var(--overlay); display: none; align-items: center; justify-content: center; padding: 16px; }
   .overlay.on { display: flex; }
-  .card { background: #fff; border-radius: 12px; padding: 18px; max-width: 420px; width: 100%; box-sizing: border-box; }
-  .card pre { background: #f3f3f3; padding: 10px; border-radius: 8px; overflow: auto; font-size: 13px; white-space: pre; }
+  .card { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 18px; max-width: 420px; width: 100%; }
+  .card pre { background: var(--input); padding: 10px; border-radius: 8px; overflow: auto; font-size: 13px; white-space: pre; }
 </style>
 </head>
 <body>
@@ -108,6 +126,14 @@ window.Lesson = {
   var i = 0, passed = {};
   var $ = function (id) { return document.getElementById(id); };
 
+  // Keep the gray guide scrolled exactly where the typing area is, both ways.
+  function syncGuide() {
+    $('ghost').scrollTop = $('typed').scrollTop;
+    $('ghost').scrollLeft = $('typed').scrollLeft;
+  }
+  $('typed').addEventListener('scroll', syncGuide);
+  $('typed').addEventListener('input', syncGuide);
+
   function showPopup(step) {
     $('pop-title').textContent = step.title;
     $('pop-text').textContent = step.popup;
@@ -123,6 +149,7 @@ window.Lesson = {
     $('trace').style.display = step.code ? 'block' : 'none';
     $('ghost').textContent = step.code || '';
     $('typed').value = '';
+    syncGuide();
     $('answer').style.display = step.code ? '' : 'none';
     $('reset').style.display = step.code ? '' : 'none';
     $('result').className = 'result';
@@ -166,7 +193,7 @@ window.Lesson = {
     i++; render();
   };
 
-  $('reset').onclick = function () { $('typed').value = ''; $('typed').focus(); };
+  $('reset').onclick = function () { $('typed').value = ''; syncGuide(); $('typed').focus(); };
 
   $('answer').onclick = function () {
     $('ans-code').textContent = steps[i].code || 'Nothing to type in this step.';
