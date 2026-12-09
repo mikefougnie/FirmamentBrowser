@@ -814,7 +814,17 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** Tab background: border on top and sides with rounded top corners. The open tab is the
      *  address bar's colour and covers the strip's bottom line; the others stop above it. */
     /** Firmament's own pages (the app's files, not the web). */
-    private fun isInternalPage(t: BlinkTab): Boolean = "${t.url}".let { it.startsWith("https://appassets.androidplatform.net") || it.startsWith("firmament:") }
+    private fun isInternalPage(t: BrowserTab): Boolean = "${t.url}".let { it.startsWith("https://appassets.androidplatform.net") || it.startsWith("firmament:") }
+
+    /** Tab accents are on unless turned off in Settings › Look & Feel › Tab accents. */
+    private fun tabAccentsOn(): Boolean = getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("tabAccents", true)
+
+    /** The colour for a tab's top glow: the standard accent for Firmament's own pages, the site's own colour otherwise. */
+    private fun tabGlow(t: BrowserTab): Int? = when {
+        !tabAccentsOn() -> null
+        isInternalPage(t) -> pal.accent
+        else -> SiteAccent.of(t.themeColor, t.icon)
+    }
 
     /** The top quarter of a tab, softly tinted with the page's color: strongest at the top, gone by the quarter-line. */
     private class TopGlow(private val color: Int, private val radius: Float) : android.graphics.drawable.Drawable() {
@@ -1041,11 +1051,14 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     /**
      * A tab that is playing media is not removed from the window when another tab is shown: its page stays
-     * attached in a hidden 1-pixel holder, so the browser doesn't freeze it and the sound carries on.
+     * attached in a hidden holder, so the browser doesn't freeze it and the sound carries on. The holder is the
+     * size of the screen, behind the app and untouchable: a 1-pixel holder laid its page out as a 1-pixel screen,
+     * which stalled the video (buffering) every time the tab was switched away from.
      */
     private val parkHolder: android.widget.FrameLayout by lazy {
-        android.widget.FrameLayout(this).apply { alpha = 0.01f }.also {
-            (window.decorView.findViewById<android.view.ViewGroup>(android.R.id.content)).addView(it, android.widget.FrameLayout.LayoutParams(1, 1))
+        android.widget.FrameLayout(this).apply { alpha = 0.01f; isClickable = false; isFocusable = false }.also {
+            (window.decorView.findViewById<android.view.ViewGroup>(android.R.id.content)).addView(it, 0,
+                android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
         }
     }
 
@@ -1324,7 +1337,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             val chip = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), 0, 0, 0)
-                background = tabBackground(active, g == null && !active && boxTab == t.id, lineUnderActive = active && mediaElsewhere, glow = SiteAccent.of(t.themeColor, t.icon))
+                background = tabBackground(active, g == null && !active && boxTab == t.id, lineUnderActive = active && mediaElsewhere, glow = tabGlow(t))
                 // Inactive tabs get a soft shadow; the open tab stays flat so it joins the bar without a seam.
                 elevation = if (active) 0f else dp(2).toFloat()
                 if (g != null) {
@@ -2834,7 +2847,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val ext = cat("Extensions")?.let { c -> placed += c.entries; c.withEntries(groupEntries(c)) }
         val settings = MenuCategory("\uf013", "Settings & Help", heads(
             "About" to pick("About Firmament", "Firmament Premium", "Legal & licences", "Help & guide", "Buy me a coffee"),
-            "Look & Feel" to pick("Theme", "Tab bar colour", "App icon", "Menu button icon", "Nav bar & extra tool bar"),
+            "Look & Feel" to pick("Theme", "Tab bar colour", "Tab accents", "App icon", "Menu button icon", "Nav bar & extra tool bar"),
             "Browsing" to pick("Home page", "Search engine", "Desktop sites by default", "Pop out videos when leaving", "Spell check in pages", "Android spell checker"),
             "Privacy" to pick("HTTPS-only mode", "Block third-party cookies", "Clear browsing data on exit", "Clear all cookies and site data"),
             "Your settings" to pick("Export my settings\u2026", "Import settings\u2026"),
@@ -2881,7 +2894,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             "AI Assistant" -> linkedMapOf("Claude" to listOf("Claude panel", "Claude connector"), "ChatGPT" to listOf("ChatGPT panel", "ChatGPT connector"),
                 "Gemini" to listOf("Gemini panel"), "Grok" to listOf("Grok panel", "Grok connector"),
                 "Connector" to listOf("Connector", "Copy connector URL", "Stop connector now")) to null
-            "Settings & Help" -> linkedMapOf("Look & Feel" to listOf("Theme", "Tab bar colour", "App icon", "Menu button icon", "Nav bar & extra tool bar"),
+            "Settings & Help" -> linkedMapOf("Look & Feel" to listOf("Theme", "Tab bar colour", "Tab accents", "App icon", "Menu button icon", "Nav bar & extra tool bar"),
                 "Browsing" to listOf("Home page", "Search engine", "Desktop sites by default", "Pop out videos when leaving", "Spell check in pages", "Android spell checker"),
                 "Your settings" to listOf("Export my settings…", "Import settings…"),
                 "About" to listOf("About Firmament", "Firmament Premium", "Legal & licences", "Help & guide", "Buy me a coffee"),
@@ -3189,6 +3202,10 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("App icon", icon = "\uf5fd", value = {
                     if (iconSymbol() == "rich") "Full space logo" else (if (iconSymbol() == "light") "Light F" else "Blue F") + " · " + (ICON_BGS.firstOrNull { it.first == iconBg() }?.second ?: "")
                 }) { appIconPicker() },
+                MenuEntry("Tab accents", icon = "", hint = "a soft colour at the top of each tab", toggle = { tabAccentsOn() }) {
+                    val p = getSharedPreferences("prefs", MODE_PRIVATE); val on = !p.getBoolean("tabAccents", true)
+                    p.edit().putBoolean("tabAccents", on).apply(); renderTabs()
+                },
                 MenuEntry("Tab bar colour", icon = "\uf1fc", value = {
                     when (val m = tabBarMode()) { "theme" -> "Theme"; "accent" -> "Accent"; "page" -> "Page"; else -> TAB_COLORS.entries.firstOrNull { it.value == m }?.key ?: "Custom" }
                 }, choices = {
@@ -3783,7 +3800,11 @@ class MainActivity : AppCompatActivity(), TabHost {
             t.group = j.optString("group").ifBlank { null }?.takeIf { groups.containsKey(it) }
             (t as? BlinkTab)?.precise = j.optBoolean("precise")
             tabs.add(t)
-            t.applySettings(); t.load(j.getString("url"))
+            // A tool tab (Email, Notes…) gets its tool back, with its bridge, as when it was opened;
+            // loading it bare left the page without its bridge ("Fm is not defined").
+            val url = j.getString("url")
+            Tools.forUrl(url)?.let { d -> if (t is BlinkTab) attachTool(t, d, url) }
+            t.applySettings(); t.load(tools[t.id]?.startUrl() ?: url)
             if (j.optBoolean("current")) cur = i
             j.getString("session").toIntOrNull()?.let { if (it >= nextSession) nextSession = it + 1 }
         }

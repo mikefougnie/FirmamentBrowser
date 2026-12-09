@@ -103,6 +103,17 @@
   .sheet .so .fa { width: 20px; text-align: center; color: var(--accent); }
   .sheet .so.danger, .sheet .so.danger .fa { color: var(--negative); }
   .chipx { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; margin: 4px 4px 0 0; font-size: 13px; }
+/* The message panel: a header with minimize and close, an icon bar, the subject and sender, then groups of options */
+.sheet .mh { display: flex; align-items: center; gap: 4px; padding: 0 8px 0 18px; }
+.sheet .mh .ttl { flex: 1; color: var(--muted); font-size: 12.5px; }
+.sheet .mh button { min-width: 38px; min-height: 36px; }
+.sheet .ib-bar { display: flex; justify-content: space-around; padding: 4px 6px 10px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.sheet .ib { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 11.5px; padding: 8px 2px; min-height: 58px; background: none; border: 0; color: var(--text); }
+.sheet .ib .fa { font-size: 19px; color: var(--accent); }
+.sheet .ib:active { background: var(--panel2); border-radius: 8px; }
+.sheet .grp h4 { margin: 12px 20px 2px; font-size: 11.5px; color: var(--muted); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.sheet .grp + .grp { margin-top: 2px; }
+.sheet.min .ib-bar, .sheet.min .grp { display: none; }
 </style>
 </head>
 <body>
@@ -228,22 +239,137 @@ function sheet(title, sub, opts) {
   document.body.appendChild(bg);
 }
 function closeSheet() { const s = $('.shBg'); if (s) { s.remove(); return true; } return false; }
+// One message's panel: an icon bar (open, reply, forward, copy code, select), then the subject, sender and labels,
+// then its options in groups. Minimize folds it down to the subject; close (or a tap outside) puts it away.
 function itemMenu(x, el) {
-  const A = x.acc || acc, F = x.folder || folder;
-  sheet(x.subject || '(no subject)', (F === 'Sent' ? 'To ' + (x.to || '') : x.from || x.fromFull || '') + (acc === 'all' ? ' · ' + accName(A) : ''), [
+  const A = x.acc || acc, F = x.folder || folder, addr = addrOf(x.fromFull || x.from);
+  const labels = labelsOf(x);
+  const who = (F === 'Sent' ? 'To ' + (x.to || '') : x.from || x.fromFull || '') + (acc === 'all' ? ' · ' + accName(A) : '');
+  panel(x.subject || '(no subject)', esc(who) + (labels.length ? ' <span class="lbls">' + esc(labels.join(' · ')) + '</span>' : ''), [
+    { h: 'Status', opts: [
+      x.seen ? ['&#xf2b6;', 'Mark as unread', () => setSeen([x], false)] : ['&#xf0e0;', 'Mark as read', () => setSeen([x], true)],
+      ['&#xf005;', x.starred ? 'Unstar' : 'Star', () => flagMsgs([x], 'star', 'starred', null)],
+      ['&#xf12a;', x.important ? 'Not important' : 'Mark important', () => flagMsgs([x], 'important', 'important', null)],
+    ] },
+    { h: 'Organise', opts: [
+      ['&#xf187;', 'Archive', () => archiveMsgs([x])],
+      ['&#xf07b;', 'Move to…', () => moveMsgs([x])],
+      ['&#xf02b;', 'Label…', () => labelMsgs([x], null)],
+      ...(addr ? [['&#xf0ca;', 'Always label mail from ' + addr + '…', () => ruleForm({ field: 'sender', match: addr })]] : []),
+    ] },
+    { h: 'Senders and spam', opts: [
+      ...(x.unsub ? [['&#xf506;', 'Unsubscribe', () => unsubscribe([x])]] : []),
+      ...(A !== 'local' ? [['&#xf05e;', 'Report spam', () => spamMsgs([x]), true]] : []),
+      ...(addr ? [['&#xf502;', 'Block sender', () => blockAsk([addr]), true]] : []),
+    ] },
+    { h: '', opts: [['&#xf1f8;', F === 'Trash' ? 'Delete forever' : 'Delete', () => removeMsgs([x]), true]] },
+  ], [
     ['&#xf06e;', 'Open', () => open(x)],
-    ['&#xf3e5;', 'Reply', async () => { try { const r = await call('read', A, F, x.uid); x.seen = true; drawList(); compose({ from: A, to: r.replyTo || r.from, subject: /^re:/i.test(r.subject) ? r.subject : 'Re: ' + r.subject, text: '\n\n— On ' + new Date(r.date).toLocaleString() + ', ' + r.from + ' wrote:\n' + (r.text || htmlText(r.html)).split('\n').map(l => '> ' + l).join('\n'), inReplyTo: r.messageId }); } catch (e) { toast(e); } }],
-    x.seen ? ['&#xf2b6;', 'Mark as unread', () => setSeen([x], false)] : ['&#xf0e0;', 'Mark as read', () => setSeen([x], true)],
+    ['&#xf3e5;', 'Reply', () => replyMsg(x)],
+    ['&#xf064;', 'Forward', () => forwardMsg(x)],
+    ['&#xf0c5;', 'Copy code', () => copyCodeOf(x)],
     ['&#xf14a;', 'Select', () => togglePick(x, el)],
-    ...(x.unsub ? [['&#xf506;', 'Unsubscribe', () => unsubscribe([x])]] : []),
-    ...(A !== 'local' ? [['&#xf05e;', 'Report spam', () => spamMsgs([x]), true]] : []),
-    ['&#xf005;', x.starred ? 'Unstar' : 'Star', () => flagMsgs([x], 'star', 'starred', null)],
-    ['&#xf12a;', x.important ? 'Not important' : 'Mark important', () => flagMsgs([x], 'important', 'important', null)],
-    ['&#xf187;', 'Archive', () => archiveMsgs([x])],
-    ['&#xf07b;', 'Move to…', () => moveMsgs([x])],
-    ['&#xf02b;', 'Label…', () => labelMsgs([x], null)],
-    ...(addrOf(x.fromFull || x.from) ? [['&#xf502;', 'Block sender', () => blockAsk([addrOf(x.fromFull || x.from)]), true]] : []),
-    ['&#xf1f8;', F === 'Trash' ? 'Delete forever' : 'Delete', () => removeMsgs([x]), true],
+  ]);
+}
+// A sheet with headed groups of options, and an optional icon bar above its title.
+function panel(title, subHtml, groups, icons) {
+  const bg = document.createElement('div'); bg.className = 'shBg';
+  const acts = [], act = fn => acts.push(fn) - 1;
+  const bar = icons && icons.length ? '<div class="ib-bar">' + icons.map(i => '<button class="ib" data-a="' + act(i[2]) + '"><span class="fa">' + i[0] + '</span><span>' + esc(i[1]) + '</span></button>').join('') + '</div>' : '';
+  const body = groups.filter(g => g.opts.length).map(g => '<div class="grp">' + (g.h ? '<h4>' + esc(g.h) + '</h4>' : '') +
+    g.opts.map(o => '<div class="so' + (o[3] ? ' danger' : '') + '" data-a="' + act(o[2]) + '"><span class="fa">' + o[0] + '</span>' + esc(o[1]) + '</div>').join('') + '</div>').join('');
+  bg.innerHTML = '<div class="sheet"><div class="mh"><span class="ttl"></span><button class="fa" data-min aria-label="Minimize">&#xf078;</button><button class="fa" data-close aria-label="Close">&#xf00d;</button></div>' +
+    bar + '<div class="sh"><b>' + esc(title) + '</b><small>' + subHtml + '</small></div>' + body + '</div>';
+  bg.onclick = e => { if (e.target === bg) bg.remove(); };
+  bg.querySelector('[data-close]').onclick = () => bg.remove();
+  const mn = bg.querySelector('[data-min]');
+  mn.onclick = () => { const on = bg.querySelector('.sheet').classList.toggle('min'); mn.innerHTML = on ? '&#xf077;' : '&#xf078;'; mn.setAttribute('aria-label', on ? 'Expand' : 'Minimize'); };
+  bg.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { bg.remove(); acts[+b.dataset.a](); });
+  document.body.appendChild(bg);
+}
+async function replyMsg(x) {
+  const A = x.acc || acc, F = x.folder || folder;
+  try { const r = await call('read', A, F, x.uid); x.seen = true; drawList(); compose(replyPre(r, A)); } catch (e) { toast(e); }
+}
+function replyPre(r, A) {
+  return { from: A, to: r.replyTo || r.from, subject: /^re:/i.test(r.subject) ? r.subject : 'Re: ' + r.subject,
+    text: '\n\n— On ' + new Date(r.date).toLocaleString() + ', ' + r.from + ' wrote:\n' + (r.text || htmlText(r.html)).split('\n').map(l => '> ' + l).join('\n'), inReplyTo: r.messageId };
+}
+async function forwardMsg(x) {
+  const A = x.acc || acc, F = x.folder || folder;
+  try { const r = await call('read', A, F, x.uid); compose(fwdPre(r, A)); } catch (e) { toast(e); }
+}
+function fwdPre(r, A) {
+  return { from: A, subject: /^fwd?:/i.test(r.subject) ? r.subject : 'Fwd: ' + r.subject,
+    text: '\n\n— Forwarded message —\nFrom: ' + r.from + '\nDate: ' + new Date(r.date).toLocaleString() + '\nSubject: ' + r.subject + '\nTo: ' + r.to + '\n\n' + (r.text || htmlText(r.html)) };
+}
+
+// ---------------- Security codes ----------------
+// The one-time code in a message: "code 123456", "verification code: 482-913", or else a lone six-digit number.
+function findCode(text) {
+  const t = String(text || '').slice(0, 6000);
+  const near = /\b(?:code|passcode|pin|otp|verification|one[- ]time)\b\D{0,60}?\b(\d{3}[- ]?\d{3}|\d{4,8})\b/i.exec(t);
+  if (near) return near[1].replace(/\D/g, '');
+  const lone = /(?:^|[^\d.,$%])(\d{6})(?![\d.,%])/.exec(t);
+  return lone ? lone[1] : '';
+}
+function copyCodeFrom(r) {
+  const code = findCode(r.text || htmlText(r.html));
+  if (!code) return toast('No security code in this message');
+  Fm.copyText(code, true); toast('Code ' + code + ' copied');
+}
+async function copyCodeOf(x) {
+  try { copyCodeFrom(await call('read', x.acc || acc, x.folder || folder, x.uid)); } catch (e) { toast(e); }
+}
+
+// ---------------- Label rules ----------------
+// A rule labels every message whose sender (or subject) contains its text. Checked on each message as it is listed,
+// so mail already here gets its labels too.
+const rulesStore = () => { try { return JSON.parse(localStorage.getItem('mailRules') || '[]'); } catch (e) { return []; } };
+const saveRules = rs => { try { localStorage.setItem('mailRules', JSON.stringify(rs)); } catch (e) {} };
+function ruleLabels(x) {
+  const from = String(x.fromFull || x.from || '').toLowerCase(), subj = String(x.subject || '').toLowerCase(), out = [];
+  for (const r of rulesStore()) {
+    const hay = r.field === 'subject' ? subj : from;
+    if (r.match && r.label && hay.includes(String(r.match).toLowerCase()) && !out.includes(r.label)) out.push(r.label);
+  }
+  return out;
+}
+function rulesSheet() {
+  const opts = rulesStore().map((r, i) => ['&#xf02b;', (r.field === 'subject' ? 'Subject' : 'Sender') + ' contains “' + r.match + '” → ' + r.label + ' (tap to remove)', () => {
+    const rs = rulesStore(); rs.splice(i, 1); saveRules(rs); toast('Rule removed'); if (view === 'list') drawList();
+  }, true]);
+  opts.push(['&#xf067;', 'New rule…', () => ruleForm()]);
+  opts.push(['&#xf00d;', 'Close', () => {}]);
+  sheet('Label rules', 'Mail that matches a rule gets its label, including mail already here', opts);
+}
+function ruleForm(pre) {
+  pre = pre || {};
+  const bg = document.createElement('div'); bg.className = 'shBg';
+  bg.innerHTML = '<div class="sheet"><div class="sh"><b>New label rule</b><small>Mail that matches gets this label</small></div>' +
+    '<div style="padding:4px 18px 0"><label class="f">When</label><select class="t" id="rField"><option value="sender"' + (pre.field !== 'subject' ? ' selected' : '') + '>Sender contains</option><option value="subject"' + (pre.field === 'subject' ? ' selected' : '') + '>Subject contains</option></select>' +
+    '<label class="f">Text to match (an address, a name or a word)</label><input class="t" id="rMatch" autocapitalize="off" value="' + esc(pre.match || '') + '">' +
+    '<label class="f">Label</label><input class="t" id="rLabel" list="rLabels" autocomplete="off" value="' + esc(pre.label || '') + '"><datalist id="rLabels">' + allLabels().map(n => '<option value="' + esc(n) + '">').join('') + '</datalist></div>' +
+    '<div class="btns" style="padding:0 18px"><button class="go" id="rOk">Save rule</button><button id="rNo">Cancel</button></div></div>';
+  bg.onclick = e => { if (e.target === bg) bg.remove(); };
+  document.body.appendChild(bg);
+  bg.querySelector('#rNo').onclick = () => bg.remove();
+  bg.querySelector('#rOk').onclick = () => {
+    const match = bg.querySelector('#rMatch').value.trim(), label = bg.querySelector('#rLabel').value.trim();
+    if (!match || !label) return toast('Fill in the text and the label');
+    const rs = rulesStore(); rs.push({ field: bg.querySelector('#rField').value, match, label }); saveRules(rs);
+    bg.remove(); toast('Rule saved'); if (view === 'list') drawList();
+  };
+}
+
+// ---------------- Accent colour ----------------
+const ACCENTS = [['Blue', '#3daee9'], ['Orange', '#e67e22'], ['Green', '#27ae60'], ['Purple', '#9b59b6'], ['Red', '#e74c3c'], ['Teal', '#16a085'], ['Gold', '#d4a017'], ['Slate', '#5d6d7e']];
+function accentSheet() {
+  const cur = (localStorage.getItem('fmAccent') || '').toLowerCase();
+  sheet('Accent colour', 'Used on Firmament’s own pages', [
+    ...ACCENTS.map(([n, c]) => ['<span style="color:' + c + '">&#xf111;</span>', n + (cur === c ? ' ✓' : ''), () => fmAccent(c)]),
+    ['&#xf021;', 'Default', () => fmAccent('')],
+    ['&#xf00d;', 'Close', () => {}],
   ]);
 }
 function togglePick(x, el) {
@@ -333,13 +459,13 @@ async function unsubscribe(xs) {
 // ---------------- Gmail-style actions ----------------
 const addrOf = s => { const m = /[^\s<>,"';]+@[^\s<>,"';]+/.exec(String(s || '')); return m ? m[0].toLowerCase() : ''; };
 const labelStore = () => { try { return JSON.parse(localStorage.getItem('mailLabels') || '{}'); } catch (e) { return {}; } };
-const labelsOf = x => labelStore()[key(x)] || [];
+const labelsOf = x => [...new Set([...(labelStore()[key(x)] || []), ...ruleLabels(x)])];
 function setLabels(xs, name, on) {
   const st = labelStore();
   for (const x of xs) { const k = key(x), set = new Set(st[k] || []); on ? set.add(name) : set.delete(name); if (set.size) st[k] = [...set]; else delete st[k]; }
   try { localStorage.setItem('mailLabels', JSON.stringify(st)); } catch (e) {}
 }
-const allLabels = () => { const out = new Set(); Object.values(labelStore()).forEach(a => a.forEach(n => out.add(n))); return [...out].sort(); };
+const allLabels = () => { const out = new Set(); Object.values(labelStore()).forEach(a => a.forEach(n => out.add(n))); rulesStore().forEach(r => r.label && out.add(r.label)); return [...out].sort(); };
 // Groups the messages by account and folder, then runs one server action per group.
 async function bulk(xs, op, arg) {
   const groups = new Map();
@@ -423,11 +549,10 @@ async function runSearch(q) {
   } catch (e) { toast(e); showList(true); }
 }
 function listMenu() {
-  sheet(folderLabel, accName(acc), [
-    ['&#xf002;', 'Search', searchAsk],
-    ['&#xf560;', 'Select all', () => { msgs.forEach(x => picked.set(key(x), x)); drawList(); selBar(); }],
-    ['&#xf1f8;', 'Delete all in this folder', emptyAsk, true],
-    ['&#xf021;', 'Refresh', () => showList(true)],
+  panel(folderLabel, esc(accName(acc)), [
+    { h: 'Find', opts: [['&#xf002;', 'Search', searchAsk], ['&#xf560;', 'Select all', () => { msgs.forEach(x => picked.set(key(x), x)); drawList(); selBar(); }]] },
+    { h: 'Folder', opts: [['&#xf021;', 'Refresh', () => showList(true)], ['&#xf1f8;', 'Delete all in this folder', emptyAsk, true]] },
+    { h: 'Rules and look', opts: [['&#xf02b;', 'Label rules…', rulesSheet], ['&#xf53f;', 'Accent colour…', accentSheet]] },
   ]);
 }
 function emptyAsk() {
@@ -458,7 +583,7 @@ function showRead(r, again) {
   m.innerHTML = '<div class="head"><h2>' + esc(r.subject) + '</h2><div class="m"><b>' + esc(r.from) + '</b><br>To ' + esc(r.to) +
     (r.cc ? '<br>Cc ' + esc(r.cc) : '') + '<br>' + esc(r.date ? new Date(r.date).toLocaleString() : '') + '</div>' +
     '<div class="acts"><button id="rp"><span class="fa">&#xf3e5;</span>Reply</button><button id="ra"><span class="fa">&#xf122;</span>Reply all</button>' +
-    '<button id="fw"><span class="fa">&#xf064;</span>Forward</button><button id="ur" aria-label="Mark unread" class="fa">&#xf2b6;</button>' + (r.unsub ? '<button id="un" aria-label="Unsubscribe" class="fa">&#xf506;</button>' : '') + (A !== 'local' ? '<button id="sp" aria-label="Report spam" class="fa">&#xf05e;</button>' : '') + '<button id="dl" aria-label="Delete" class="fa">&#xf1f8;</button>' +
+    '<button id="fw"><span class="fa">&#xf064;</span>Forward</button><button id="cc"><span class="fa">&#xf0c5;</span>Copy code</button><button id="ur" aria-label="Mark unread" class="fa">&#xf2b6;</button>' + (r.unsub ? '<button id="un" aria-label="Unsubscribe" class="fa">&#xf506;</button>' : '') + (A !== 'local' ? '<button id="sp" aria-label="Report spam" class="fa">&#xf05e;</button>' : '') + '<button id="dl" aria-label="Delete" class="fa">&#xf1f8;</button>' +
     '<button id="ar" aria-label="Archive" class="fa">&#xf187;</button><button id="st" aria-label="Star" class="fa">&#xf005;</button><button id="im" aria-label="Mark important" class="fa">&#xf12a;</button>' +
     '<button id="mv" aria-label="Move to folder" class="fa">&#xf07b;</button><button id="lb" aria-label="Labels" class="fa">&#xf02b;</button><button id="bk" aria-label="Block sender" class="fa">&#xf502;</button></div></div>' +
     (remote && !allowImages ? '<div class="imgs"><span>Pictures from the internet are hidden, so senders can’t tell you opened this.</span><button id="showImg">Show</button></div>' : '') +
@@ -489,6 +614,7 @@ function showRead(r, again) {
     compose({ from: A, to: r.replyTo || r.from, cc: others, subject: re(r.subject), text: quote(), inReplyTo: r.messageId });
   };
   $('#fw').onclick = () => compose({ from: A, subject: /^fwd?:/i.test(r.subject) ? r.subject : 'Fwd: ' + r.subject, text: '\n\n— Forwarded message —\nFrom: ' + r.from + '\nDate: ' + new Date(r.date).toLocaleString() + '\nSubject: ' + r.subject + '\nTo: ' + r.to + '\n\n' + (r.text || htmlText(r.html)) });
+  $('#cc').onclick = () => copyCodeFrom(r);
   $('#ur').onclick = async () => { await call('unread', A, F, r.uid); const x = msgs.find(y => y.uid === r.uid); if (x) x.seen = false; back(); };
   const un = $('#un'); if (un) un.onclick = () => unsubscribe([r]);
   const sp = $('#sp'); if (sp) sp.onclick = async () => {
