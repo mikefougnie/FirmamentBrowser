@@ -269,7 +269,6 @@ class MainActivity : AppCompatActivity(), TabHost {
             // Narrow and light, so a long address fits the phone's width. Built into Android, nothing bundled.
             typeface = android.graphics.Typeface.create("sans-serif-condensed-light", android.graphics.Typeface.NORMAL)
             hint = "Search with ${Settings.searchName(this@MainActivity)} or type an address"
-            typeface = android.graphics.Typeface.MONOSPACE
             // Loading bar: a soft accent fill that sweeps across behind the address.
             val r = dp(3).toFloat()
             val base = android.graphics.drawable.GradientDrawable().apply { setColor(p.view); setStroke(dp(1), p.border); cornerRadius = r }
