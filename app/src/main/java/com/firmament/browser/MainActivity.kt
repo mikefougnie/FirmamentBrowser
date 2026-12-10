@@ -105,6 +105,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         DevServer.init(this)
         Mail.init(this)
         runCatching { MailWatch.schedule(this) }
+        runCatching { QeholiaWatch.schedule(this) }
         Bookmarks.init(this)
         History.init(this)
         runCatching { Passwords.init(this) }
@@ -2860,7 +2861,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 "Convert" to pick("Encode / Decode", "Crypto", "Data"),
                 "Design" to pick("Color Studio", "CSS units", "Lorem ipsum", "Case converter", "Pixel editor")))))
 
-        val messaging = MenuCategory("\uf0e0", "Messaging", emptyList(), children = listOfNotNull(cat("Email"), cat("Send / Receive Files")))
+        val messaging = MenuCategory("\uf0e0", "Messaging", emptyList(), children = listOfNotNull(cat("Email"), cat("Qeholia"), cat("Send / Receive Files")))
         val ai = cat("AI Assistant")?.let { c -> placed += c.entries; c.withEntries(groupEntries(c)) }
         val ext = cat("Extensions")?.let { c -> placed += c.entries; c.withEntries(groupEntries(c)) }
         val settings = MenuCategory("\uf013", "Settings & Help", heads(
@@ -3052,6 +3053,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             )),
             MenuCategory("\uf0e0", "Email", emptyList(), action = { start(MailActivity::class.java) }, count = { MailWatch.total(this) }),
             MenuCategory("\uf362", "Send / Receive Files", emptyList(), action = { start(ShareActivity::class.java) }),
+            MenuCategory("\uf086", "Qeholia", emptyList(), action = { start(QeholiaActivity::class.java) }),
             MenuCategory("\uf390", "Display", listOf(
                 MenuEntry("Rendering engine", icon = "\uf085", value = { if (t?.engine == Engine.GECKO) "Gecko" else "Blink" }, choices = {
                     listOf(

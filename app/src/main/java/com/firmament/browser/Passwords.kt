@@ -176,7 +176,7 @@ object Passwords {
 
     // ------------------------------------------------------------ small encrypted blobs (e.g. password maker presets)
 
-    private val BLOB_NAMES = setOf("adder-presets", "git-token", "anthropic-key", "openai-key", "gemini-key", "xai-key", "mail-accounts", "db-root")
+    private val BLOB_NAMES = setOf("adder-presets", "git-token", "anthropic-key", "openai-key", "gemini-key", "xai-key", "mail-accounts", "db-root", "qeholia-session")
     @Synchronized fun getBlob(c: Context, name: String): String {
         require(name in BLOB_NAMES)
         val f = File(c.filesDir, "secure-$name.enc")

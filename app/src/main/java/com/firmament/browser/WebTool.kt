@@ -235,6 +235,7 @@ object Tools {
         Def("share", "Send / Receive Files", "\uf1e0", "share/index.html", ShareActivity::class.java, group = "Communicate") { ShareTool(it) },
         Def("pixel", "Pixel editor", "\uf1fc", "pixel/index.html", PixelActivity::class.java, group = "Media") { PixelTool(it) },
         Def("feeds", "Feeds", "\uf09e", "feeds/index.html", FeedsActivity::class.java, group = "Communicate") { FeedsTool(it) },
+        Def("qeholia", "Qeholia", "\uf086", "qeholia/index.html", QeholiaActivity::class.java, group = "Communicate") { QeholiaTool(it) },
         Def("notes", "Notes", "\uf249", "notes/index.html", NotesActivity::class.java, group = "Browse") { NotesTool(it) },
         Def("reader", "Reader view", "\uf02d", "reader/index.html", ReaderActivity::class.java, group = "Browse", multi = true) { ReaderTool(it) },
         Def("design", "Design Tools", "\uf53f", "design/index.html", DesignActivity::class.java, group = "Design", partsGroup = "Design") { DesignTool(it) },
