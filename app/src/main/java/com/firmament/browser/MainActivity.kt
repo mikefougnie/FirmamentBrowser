@@ -1412,11 +1412,15 @@ class MainActivity : AppCompatActivity(), TabHost {
             if (g == null)
                 // Close: a big touch area (full tab height, wide to the left) but only a small gap on the right.
                 chip.addView(TextView(this).apply {
-                    text = "✕"; setTextColor(if (active) pal.muted else onStrip(true)); textSize = 13f
+                    // No ripple square: the ✕ simply turns red while it is pressed.
+                    val normal = if (active) pal.muted else onStrip(true)
+                    text = "✕"; textSize = 13f
+                    setTextColor(android.content.res.ColorStateList(
+                        arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf()),
+                        intArrayOf(0xFFDA4453.toInt(), normal)))
                     gravity = Gravity.CENTER; setPadding(dp(12), 0, dp(7), 0); minWidth = dp(40)
                     contentDescription = "Close tab"
                     setOnClickListener { closeTab(t) }
-                    foreground = android.util.TypedValue().let { tv -> theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true); getDrawable(tv.resourceId) }
                 }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
             var item: View = chip
             if (g != null && members.size > 1) {
