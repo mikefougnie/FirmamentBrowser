@@ -663,7 +663,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         "keys" to ToolItem("\uf11c", "Developer keyboard") { toggleDevKeys() },
         "gamekeys" to ToolItem("\uf11b", "Gaming keyboard") { toggleGameKeys() },
         "fullscreen" to ToolItem("\uf065", "Full screen (F11)") { setFullscreen(true) },
-        "pip" to ToolItem("\uf2d2", "Pop out video") { popOutVideo() },
+        "pip" to ToolItem("\uf2d2", "Pop out video") { floatVideo() },
         "claude" to ToolItem("\uf544", "AI panel") { toggleClaude() },
         "desktop" to ToolItem("\uf108", "Desktop site") { toggleDesktop() },
         "split" to ToolItem("\uf0db", "Split screen") { if (splitOther != null) exitSplit() else tabs.lastOrNull { it !== tab() }?.let { startSplit(it) } ?: notice("Open another tab first") },
@@ -2343,6 +2343,117 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (inPip) { storeBar.visibility = View.GONE; if (findBar.visibility == View.VISIBLE) hideFind() }
         else tab()?.let { t -> if (t is BlinkTab) t.evaluate("window.__fmPip&&__fmPip(false)") {} else (t as? GeckoTab)?.pip(false) }
     }
+    // ---------------- Floating video: a small window over every tab, tool and page ----------------
+
+    private var miniTab: BrowserTab? = null
+    private var miniPlaced = false
+    private var dragDx = 0f
+    private var dragDy = 0f
+    private val miniScale = 0.4f
+    private val miniBody: FrameLayout by lazy { FrameLayout(this).apply { clipChildren = true } }
+    private val miniTitle: TextView by lazy {
+        TextView(this).apply { setTextColor(pal.text); textSize = 12f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+    }
+    private val miniHost: LinearLayout by lazy {
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(2), 0)
+            setBackgroundColor(pal.view)
+            addView(miniTitle, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(TextView(this@MainActivity).apply {
+                text = "↗"; setTextColor(pal.text); textSize = 16f; setPadding(dp(8), dp(4), dp(8), dp(4))
+                contentDescription = "Back to the tab"; setOnClickListener { expandMini() }
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "✕"; setTextColor(pal.text); textSize = 16f; setPadding(dp(8), dp(4), dp(8), dp(4))
+                contentDescription = "Stop floating the video"; setOnClickListener { stopMini() }
+            })
+            setOnTouchListener { _, e -> dragMini(e); true }
+        }
+        val dm = resources.displayMetrics
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; elevation = dp(10).toFloat(); visibility = View.GONE
+            addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, WRAP_CONTENT))
+            addView(miniBody, LinearLayout.LayoutParams((dm.widthPixels * miniScale).toInt(), (dm.heightPixels * miniScale).toInt()))
+        }
+    }
+
+    /** Float the playing video in a small window that stays over tabs, tools and pages. Other engines use the system window. */
+    fun floatVideo() {
+        val cur = tab()
+        val t = (if (cur != null && Playback.isPlaying(cur.id)) cur else tabs.firstOrNull { Playback.isPlaying(it.id) }) ?: cur ?: return
+        if (t !is BlinkTab) { popOutVideo(); return }
+        // The page's own player fills the page; the window shows that page scaled down.
+        t.evaluate("window.__fmPip?__fmPip(true):''") { res ->
+            val s = res?.trim('"') ?: ""
+            if (s.isBlank()) { notice("There's no video on this page to float"); return@evaluate }
+            if (t === tab()) newTab(home, newSession = false)   // the window takes the front tab, so give the strip another page
+            attachMini(t)
+        }
+    }
+
+    /** The tab's own view moves into the window at full page size, scaled down, so the page keeps playing without reflowing. */
+    private fun attachMini(t: BlinkTab) {
+        stopMini()
+        val dm = resources.displayMetrics
+        val host = miniHost
+        if (host.parent == null) window.decorView.findViewById<android.view.ViewGroup>(android.R.id.content)
+            .addView(host, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
+        val v = t.view
+        (v.parent as? android.view.ViewGroup)?.removeView(v)
+        v.layoutParams = FrameLayout.LayoutParams(dm.widthPixels, dm.heightPixels)
+        v.pivotX = 0f; v.pivotY = 0f; v.scaleX = miniScale; v.scaleY = miniScale; v.visibility = View.VISIBLE
+        miniBody.removeAllViews()
+        miniBody.addView(v, FrameLayout.LayoutParams(dm.widthPixels, dm.heightPixels))
+        miniTitle.text = t.title.ifBlank { "Video" }
+        miniTab = t
+        if (!miniPlaced) {
+            host.translationX = (dm.widthPixels - dm.widthPixels * miniScale - dp(12)).toFloat()
+            host.translationY = dm.heightPixels * 0.45f
+            miniPlaced = true
+        }
+        host.visibility = View.VISIBLE
+        host.bringToFront()
+    }
+
+    /** Drag the window by its title bar, keeping it on screen. */
+    private fun dragMini(e: android.view.MotionEvent) {
+        val h = miniHost
+        val p = h.parent as? View ?: return
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> { dragDx = e.rawX - h.translationX; dragDy = e.rawY - h.translationY }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                h.translationX = (e.rawX - dragDx).coerceIn(0f, (p.width - h.width).coerceAtLeast(0).toFloat())
+                h.translationY = (e.rawY - dragDy).coerceIn(0f, (p.height - h.height).coerceAtLeast(0).toFloat())
+            }
+        }
+    }
+
+    /** Stop floating: the video goes back to its tab, which keeps playing (in front if it is the current tab, else behind). */
+    private fun stopMini() {
+        val t = miniTab ?: return
+        miniTab = null
+        miniHost.visibility = View.GONE
+        miniBody.removeAllViews()
+        val v = t.view
+        v.scaleX = 1f; v.scaleY = 1f; v.visibility = View.VISIBLE
+        (v.parent as? android.view.ViewGroup)?.removeView(v)
+        t.evaluate("window.__fmPip&&__fmPip(false)") {}
+        if (tabs.getOrNull(current) === t) {
+            frame.addView(v, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            v.bringToFront()
+        } else {
+            parkHolder.addView(v, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        }
+    }
+
+    /** Back to the video's tab, in front. */
+    private fun expandMini() {
+        val t = miniTab ?: return
+        stopMini()
+        val i = tabs.indexOf(t)
+        if (i >= 0) switchTo(i)
+    }
+
     /** Leaving the app with a video playing: pop it out, as Chrome and Vivaldi do. */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
@@ -2673,6 +2784,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     fun switchTo(i: Int) {
         if (i !in tabs.indices) return
         hideSelectionMenu()
+        if (miniTab != null && tabs[i] === miniTab) stopMini()   // switching to the floating video's tab brings it back
         Notifier.unseen.remove(tabs[i].id)
         if (splitOther != null && tabs[i] === splitOther) { activatePane(otherPane); return }
         // A picture of the tab we're leaving, for the tab overview.
@@ -2706,6 +2818,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     override fun closeTab(tab: BrowserTab) {
         val i = tabs.indexOf(tab); if (i < 0) return
         if (splitOther != null && (tab === splitOther || tab === tab())) exitSplit()
+        if (miniTab === tab) stopMini()
         thumbs.remove(tab.id)
         tabs.removeAt(i)
         if (!tab.isPrivate) History.closedTab(tab.url, tab.title, tab.session, tab.engine)
@@ -2959,7 +3072,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Text size", icon = "\uf034", value = { "${tab()?.textZoom ?: 100}%" },
                     stepper = Pair({ stepTextZoom(-1) }, { stepTextZoom(1) })) { tab()?.textZoom = 100; pageHost()?.let { SitePerms.setZoom(this, it, 100) } },
                 MenuEntry("Full screen", icon = "\uf065", hint = "F11") { setFullscreen(true) },
-                MenuEntry("Pop out video", icon = "\uf2d2", hint = "floating player") { popOutVideo() },
+                MenuEntry("Pop out video", icon = "\uf2d2", hint = "floats over tabs, tools and pages") { floatVideo() },
                 MenuEntry("Find in page", icon = "\uf002", hint = "Ctrl+F") { showFind() },
                 MenuEntry("Screenshot", icon = "\uf030", choices = { listOf(
                     MenuChoice("Visible part", icon = "\uf3fa") { capture(false) },
