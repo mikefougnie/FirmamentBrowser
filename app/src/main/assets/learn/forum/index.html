@@ -110,7 +110,6 @@ window.Lesson = {
     return r.status === 302 && r.location.indexOf('index.php') !== -1;
   },
   forget: function () { Fm.forget(); },
-  dbPassword: function () { return Fm.dbPassword(); },
   sql: function (text) { return Fm.sql(text); },
   runSql: function (file) { return Fm.runSql(file); },
   read: function (file) { return Fm.read(file); },

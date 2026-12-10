@@ -20,13 +20,10 @@ class LearnForumTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(ac
             if (!DevServer.projectDir(PROJECT).exists()) DevServer.createProject(PROJECT)
             DevServer.use(PROJECT)
             DevServer.start(PROJECT)
-            // The tutorial's own database user, with rights on its database only (as the published sites have).
-            DevServer.dbUser(LEARNER, DevServer.siteDbPassword(LEARNER_BLOB), DB)
+            // The tutorial's database; its config.php connects as root with FM_DB_PASSWORD.
+            DevServer.query("CREATE DATABASE IF NOT EXISTS `$DB`")
             JSONObject().put("ok", true).toString()
         }.getOrElse { JSONObject().put("ok", false).put("error", it.message ?: "Could not start the server").toString() }
-
-        /** The tutorial database user's password, for config.php. Only the tutorial page can ask for it. */
-        @JavascriptInterface fun dbPassword(): String = DevServer.siteDbPassword(LEARNER_BLOB)
 
         /** Write a file into the tutorial project. Returns "ok" or the error. */
         @JavascriptInterface fun save(rel: String, text: String): String = runCatching {
@@ -88,8 +85,6 @@ class LearnForumTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(ac
     companion object {
         const val PROJECT = "learning-tutorial"
         const val DB = "learning_forum"
-        const val LEARNER = "learner"
-        const val LEARNER_BLOB = "learn-db"
         /** The test visitor's session cookie, kept between checks so logins carry over. */
         @Volatile private var cookie = ""
     }

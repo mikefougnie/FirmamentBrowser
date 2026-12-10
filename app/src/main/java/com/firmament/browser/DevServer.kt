@@ -180,6 +180,7 @@ object DevServer {
     @Synchronized fun start(project: String?, withWeb: Boolean = false) {
         check(available) { "This build doesn't include the PHP/MariaDB runtime." }
         ensureRuntime()
+        migrateConfigs()
         if (!dbRunning) {
             initDb()
             socket.delete()
@@ -433,6 +434,21 @@ object DevServer {
     }
 
     fun projects(): List<String> = projectsDir.listFiles { f -> f.isDirectory }?.map { it.name }?.sorted() ?: emptyList()
+
+    /**
+     * Older projects (learning forums made before this change) keep a literal database
+     * password and the learner user in config.php. Move them to root and FM_DB_PASSWORD,
+     * the same as the templates. Only the two settings lines change.
+     */
+    fun migrateConfigs() {
+        val userLine = Regex("\\\$DB_USER\\s*=\\s*(['\"])learner\\1\\s*;")
+        val passLine = Regex("\\\$DB_PASS\\s*=\\s*(['\"]).*?\\1\\s*;")
+        projectsDir.walkTopDown().maxDepth(4).filter { it.isFile && it.name == "config.php" }.forEach { f ->
+            val text = try { f.readText() } catch (_: Exception) { return@forEach }
+            val out = passLine.replace(userLine.replace(text) { "\$DB_USER = 'root';" }) { "\$DB_PASS = getenv('FM_DB_PASSWORD') ?: '';" }
+            if (out != text) try { f.writeText(out) } catch (_: Exception) {}
+        }
+    }
 
     /**
      * Sign in to the site's database exactly as its config says (PDO to "localhost"), repairing
