@@ -48,6 +48,8 @@ class MailTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
         @JavascriptInterface fun folders(acc: String, cb: String) = async(cb) { Mail.folders(acc).toString() }
         @JavascriptInterface fun list(acc: String, folder: String, page: Int, cb: String) = async(cb) { Mail.list(acc, folder, page).toString() }
         @JavascriptInterface fun read(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.read(acc, folder, uid).toString().also { MailWatch.recount(this@MailTool) } }
+        /** Read a message ahead of time (the page prefetches the ones at the top of the list): it stays unread. */
+        @JavascriptInterface fun prefetch(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.read(acc, folder, uid, markSeen = false).toString() }
         @JavascriptInterface fun unsubscribe(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.unsubscribe(acc, folder, uid).toString() }
         @JavascriptInterface fun spam(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.spam(acc, folder, uid); MailWatch.recount(this@MailTool); "true" }
         @JavascriptInterface fun send(json: String, cb: String) = async(cb) { JSONObject.quote(Mail.send(JSONObject(json))) }

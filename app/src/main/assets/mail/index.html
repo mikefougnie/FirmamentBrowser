@@ -119,6 +119,12 @@
 .sheet .cue { flex: none; height: 18px; line-height: 18px; text-align: center; color: var(--muted); background: var(--panel); font-size: 12px; pointer-events: none; }
 .sheet.min .cue { display: none !important; }
 .grouphead { margin: 12px 14px 4px; font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+/* Loading: a thin bar while fresh mail is fetched, and grey bars where a message body is coming. */
+body.loading::before { content: ''; position: fixed; top: 0; left: 0; height: 2px; width: 35%; background: currentColor; opacity: .6; z-index: 50; animation: fmBar 1s ease-in-out infinite; }
+@keyframes fmBar { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+.skel i { display: block; height: 12px; margin: 14px 16px; border-radius: 6px; background: linear-gradient(90deg, rgba(127,127,127,.18) 25%, rgba(127,127,127,.34) 50%, rgba(127,127,127,.18) 75%); background-size: 200% 100%; animation: fmShimmer 1.1s linear infinite; }
+.skel i:nth-child(2) { width: 70%; } .skel i:nth-child(3) { width: 45%; }
+@keyframes fmShimmer { to { background-position: -200% 0; } }
 </style>
 </head>
 <body>
@@ -176,12 +182,17 @@ async function showList(again) {
   view = 'list'; $('#compose').style.display = '';
   $('#heading').textContent = folderLabel; $('#sub').textContent = accName(acc);
   const m = $('#main');
-  if (!again || !msgs.length) m.innerHTML = '<div class="empty">Loading…</div>';
+  const lk = 'mailList|' + acc + '|' + folder;
+  const shown = msgs.length ? null : listCache(lk);
+  if (shown) { msgs = shown.items; total = shown.total; page = 0; drawList(); }   // the last list, at once; fresh mail follows
+  else if (!again || !msgs.length) m.innerHTML = '<div class="empty">Loading…</div>';
+  document.body.classList.add('loading');
   try {
     if (acc === 'all') { await loadAll(true); drawList(); if (!again) Fm.clearNotes('all'); return; }
     const r = await call('list', acc, folder, 0); msgs = r.items; total = r.total; page = 0; drawList();
+    saveList(lk, r); prefetchTop();
     if (folder === 'INBOX') accounts.forEach(a => { if (a.id === acc) Fm.clearNotes(acc); });
-  } catch (e) { m.innerHTML = '<div class="empty">Couldn’t load this folder.<br><small>' + esc(e) + '</small><br><br><button id="fix">Check account settings</button></div>'; const b = $('#fix'); if (b) b.onclick = () => editAccount(accounts.find(a => a.id === acc)); }
+  } catch (e) { document.body.classList.remove('loading'); m.innerHTML = '<div class="empty">Couldn’t load this folder.<br><small>' + esc(e) + '</small><br><br><button id="fix">Check account settings</button></div>'; const b = $('#fix'); if (b) b.onclick = () => editAccount(accounts.find(a => a.id === acc)); }
 }
 // "All inboxes": every account's Inbox, newest first; "Show older" pages each account further.
 let allPages = {};
@@ -196,6 +207,7 @@ async function loadAll(first) {
   total = Object.values(allPages).some(p => p.items.length < p.total) ? msgs.length + 1 : msgs.length;
 }
 function drawList() {
+  document.body.classList.remove('loading');
   try { getSelection().removeAllRanges(); } catch (_) {}   // the list never keeps a text selection
   document.body.classList.add('listing');                  // no text selection in the inbox (only in an open message)
   const m = $('#main'), rows = shownRows();
@@ -686,13 +698,50 @@ function emptyAsk() {
 // ---------------- Reading ----------------
 // Messages already opened this session come from memory, so reopening (and going back) is instant.
 const readCache = new Map();
+let pendingRead = null;
 async function open(x) {
   const A = x.acc || acc, F = x.folder || folder, key = A + '|' + F + '|' + x.uid;
+  let r = readCache.get(key) || bodyCache(A, F, x.uid);
+  if (r) { r.acc = A; r.folder = F; readCache.set(key, r); x.seen = true; cur = r; go('read'); showRead(r); return; }
+  // Not stored yet: the header (from the list) shows now, and the body fills in where it will be.
+  const row = msgs.find(mm => String(mm.uid) === String(x.uid)) || {};
+  pendingRead = key; go('read'); showSkeleton(row, A);
   try {
-    let r = readCache.get(key);
-    if (!r) { r = await call('read', A, F, x.uid); r.acc = A; r.folder = F; readCache.set(key, r); if (readCache.size > 60) readCache.delete(readCache.keys().next().value); }
-    x.seen = true; cur = r; go('read'); showRead(r); }
-  catch (e) { toast(e); }
+    r = await call('read', A, F, x.uid); r.acc = A; r.folder = F;
+    readCache.set(key, r); if (readCache.size > 60) readCache.delete(readCache.keys().next().value); saveBody(r);
+    if (pendingRead !== key) return;   // the reader has gone elsewhere since
+    x.seen = true; cur = r; showRead(r);
+  } catch (e) { toast(e); }
+}
+function showSkeleton(row, A) {
+  view = 'read'; document.body.classList.remove('listing'); $('#compose').style.display = 'none';
+  $('#heading').textContent = row.subject || 'Loading…'; $('#sub').textContent = accName(A);
+  $('#main').innerHTML = '<div class="head"><h2>' + esc(row.subject || '') + '</h2><div class="m"><b>' + esc(row.from || '') + '</b></div></div><div class="skel"><i></i><i></i><i></i></div>';
+}
+// Saved lists and bodies: they survive closing the app, so the inbox and recent messages open at once.
+const listCache = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+function saveList(k, r) { try { localStorage.setItem(k, JSON.stringify({ items: r.items.slice(0, 40), total: r.total })); } catch (e) {} }
+const bodyKey = (A, F, uid) => 'mailBody|' + A + '|' + F + '|' + uid;
+const bodyCache = (A, F, uid) => listCache(bodyKey(A, F, uid));
+function saveBody(r) {
+  if (JSON.stringify(r).length > 300000) return;
+  try {
+    const k = bodyKey(r.acc, r.folder, r.uid);
+    localStorage.setItem(k, JSON.stringify(r));
+    const ks = listCache('mailBodyKeys') || []; const rest = ks.filter(x => x !== k); rest.push(k);
+    while (rest.length > 20) localStorage.removeItem(rest.shift());
+    localStorage.setItem('mailBodyKeys', JSON.stringify(rest));
+  } catch (e) {}
+}
+// The top few messages are read ahead, without marking them read, so opening them is instant.
+function prefetchTop() {
+  if (acc === 'all') return;
+  const A = acc, F = folder;
+  msgs.slice(0, 3).forEach(mm => {
+    const k = A + '|' + F + '|' + mm.uid;
+    if (readCache.has(k) || bodyCache(A, F, mm.uid)) return;
+    call('prefetch', A, F, mm.uid).then(r => { r.acc = A; r.folder = F; readCache.set(k, r); saveBody(r); }).catch(() => {});
+  });
 }
 let allowImages = false;
 function showRead(r, again) {

@@ -251,8 +251,8 @@ object Mail {
         return m to f
     }
 
-    fun read(id: String, folder: String, uid: String): JSONObject {
-        val (m, f) = open(id, folder, uid, true)
+    fun read(id: String, folder: String, uid: String, markSeen: Boolean = true): JSONObject {
+        val (m, f) = open(id, folder, uid, markSeen)
         try {
             var html: String? = null; var text: String? = null
             val atts = JSONArray(); val cids = HashMap<String, String>()
@@ -279,7 +279,7 @@ object Mail {
             walk(m, "0")
             var h = html
             if (h != null) cids.forEach { (k, v) -> h = h!!.replace("cid:$k", v) }
-            if (id == LOCAL) setLocalSeen(folder, uid, true) else runCatching { m.setFlag(Flags.Flag.SEEN, true) }
+            if (markSeen) { if (id == LOCAL) setLocalSeen(folder, uid, true) else runCatching { m.setFlag(Flags.Flag.SEEN, true) } }
             return JSONObject().put("uid", uid).put("from", addr(m.from)).put("to", addr(m.getRecipients(Message.RecipientType.TO)))
                 .put("cc", addr(m.getRecipients(Message.RecipientType.CC))).put("replyTo", addr(m.replyTo))
                 .put("subject", m.subject ?: "(no subject)").put("date", (m.sentDate ?: m.receivedDate)?.time ?: 0L)

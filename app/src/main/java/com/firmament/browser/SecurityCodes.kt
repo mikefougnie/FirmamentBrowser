@@ -9,13 +9,23 @@ import android.widget.Toast
 
 /** One-time codes in mail: found in a message, shown on its notification, and typed into a page's code field. */
 object SecurityCodes {
-    private val keyword = Regex("""\b(?:code|passcode|pin|otp|verification|one[- ]time)\b\D{0,60}?\b(\d{3}[- ]?\d{3}|\d{4,8})\b""", RegexOption.IGNORE_CASE)
-    private val bare = Regex("""(?:^|[^\d.,$%])(\d{6})(?![\d.,%])""")
+    /** Markup, links, colour codes and entities are removed first, so their digits are never a code. */
+    private val tags = Regex("""<style[\s\S]*?</style>|<script[\s\S]*?</script>|<[^>]+>|https?://\S+|www\.\S+|#[0-9a-fA-F]{3,8}\b|&#?\w+;""")
+    /** A code word, then the number close behind it on the same line: "security code 468496", "code: 123 456". */
+    private val keyword = Regex("""(?<![\w#/=&.-])(?:security code|verification code|passcode|one[- ]time (?:code|passcode|password)|otp|pin|code)\b[^\w\n]{0,4}(?:is|:|-|=)?[^\w\n]{0,4}(\d{3}[- ]?\d{3}|\d{4,8})(?![\w%$/-]|[.,]\d)""", RegexOption.IGNORE_CASE)
+    /** A bare six-digit number counts only where the mail talks about signing in or verifying. */
+    private val bareContext = Regex("""verif|sign.?in|log.?in|authenticat|one.?time|expires? in|do not share""", RegexOption.IGNORE_CASE)
+    private val bare = Regex("""(?<![\d#/=&.,$%-])(\d{6})(?![\d%/-]|[.,]\d)""")
 
     /** The code in [text], and whether the text says what it is ("code 123456"). A bare six-digit number is not typed. */
     fun find(text: String): Pair<String, Boolean>? {
-        val t = text.take(6000)
-        keyword.find(t)?.let { return it.groupValues[1].filter(Char::isDigit) to true }
+        val t = text.take(6000).replace(tags, " ")
+        for (m in keyword.findAll(t)) {
+            val g = m.groupValues[1]
+            if (g.length == 4 && g.toInt() in 1900..2099) continue   // a year, not a code
+            return g.filter(Char::isDigit) to true
+        }
+        if (!bareContext.containsMatchIn(t)) return null
         return bare.find(t)?.let { it.groupValues[1] to false }
     }
 
