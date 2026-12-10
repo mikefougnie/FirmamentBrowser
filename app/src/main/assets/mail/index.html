@@ -93,7 +93,8 @@
   .selbar button { flex: none; min-width: 62px; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11.5px; padding: 6px 2px; min-height: 52px; }
   .selbar .fa { font-size: 17px; }
   .shBg { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 45; display: flex; align-items: flex-end; }
-  .sheet { width: 100%; max-height: 88vh; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--panel); border-radius: 16px 16px 0 0; padding: 8px 0 14px; animation: shIn .15s ease-out; }
+  .sheet { width: 100%; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border-radius: 16px 16px 0 0; padding: 0; animation: shIn .15s ease-out; }
+  .sheet .sheetBody { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 8px 0 14px; }
   @keyframes shIn { from { transform: translateY(30px); opacity: .5 } to { transform: none; opacity: 1 } }
   .sheet .sh { padding: 10px 18px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
   .sheet .sh b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -115,9 +116,7 @@
 .sheet .grp + .grp { margin-top: 2px; }
 .sheet.min .sh, .sheet.min .grp { display: none; }
 /* Chevrons on a sheet that scrolls: up at the top while more is above, down while more is below. */
-.sheet .cue { position: sticky; z-index: 3; height: 18px; line-height: 18px; text-align: center; color: var(--muted); background: var(--panel); font-size: 12px; pointer-events: none; }
-.sheet .cue.up { top: 0; }
-.sheet .cue.down { bottom: 0; }
+.sheet .cue { flex: none; height: 18px; line-height: 18px; text-align: center; color: var(--muted); background: var(--panel); font-size: 12px; pointer-events: none; }
 .sheet.min .cue { display: none !important; }
 .grouphead { margin: 12px 14px 4px; font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 </style>
@@ -320,19 +319,26 @@ function sheet(title, sub, opts) {
   document.body.appendChild(bg);
 }
 // Chevrons for a sheet that scrolls, kept up to date as it scrolls.
+// The sheet's contents move into a scrolling body; the chevron bars sit fixed above and below it, outside the scroll.
 function scrollCue(sheetEl) {
   if (!sheetEl || sheetEl.querySelector(':scope > .cue')) return;
+  const body = document.createElement('div');
+  body.className = 'sheetBody';
+  while (sheetEl.firstChild) body.appendChild(sheetEl.firstChild);
   const up = document.createElement('div'), down = document.createElement('div');
   up.className = 'cue up'; down.className = 'cue down';
   up.innerHTML = '<span class="fa">&#xf077;</span>'; down.innerHTML = '<span class="fa">&#xf078;</span>';
-  sheetEl.prepend(up); sheetEl.append(down);
+  sheetEl.append(up, body, down);
   const upd = () => {
-    const more = sheetEl.scrollHeight - sheetEl.clientHeight > 2;
-    up.style.display = more && sheetEl.scrollTop > 2 ? '' : 'none';
-    down.style.display = more && sheetEl.scrollTop + sheetEl.clientHeight < sheetEl.scrollHeight - 2 ? '' : 'none';
+    const more = body.scrollHeight - body.clientHeight > 2;
+    up.style.display = more && body.scrollTop > 2 ? '' : 'none';
+    down.style.display = more && body.scrollTop + body.clientHeight < body.scrollHeight - 2 ? '' : 'none';
   };
-  sheetEl.addEventListener('scroll', upd);
+  body.addEventListener('scroll', upd);
   sheetEl._cue = upd;
+  // Open at the top, so the icon bar is whole.
+  body.scrollTop = 0;
+  requestAnimationFrame(() => { body.scrollTop = 0; upd(); });
   upd();
 }
 // Every sheet and panel gets its chevrons when it opens.

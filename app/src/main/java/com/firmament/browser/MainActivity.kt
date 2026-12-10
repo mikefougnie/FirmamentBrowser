@@ -2859,7 +2859,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 "Keyboards" to pick("Gaming keyboard", "Developer keyboard"),
                 "Scan" to pick("Barcode & QR scanner"),
                 "Convert" to pick("Encode / Decode", "Crypto", "Data"),
-                "Design" to pick("Design", "Pixel editor", "Design tools")))))
+                "Design" to pick("Color Studio", "CSS units", "Lorem ipsum", "Case converter", "Pixel editor")))))
 
         val messaging = MenuCategory("\uf0e0", "Messaging", emptyList(), children = listOfNotNull(cat("Email"), cat("Send / Receive Files")))
         val ai = cat("AI Assistant")?.let { c -> placed += c.entries; c.withEntries(groupEntries(c)) }
@@ -2909,7 +2909,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             "Network Tools" -> linkedMapOf("This network" to listOf("Identify network", "Speed test"),
                 "Reach a host" to listOf("Ping", "Traceroute", "DNS lookup", "Port check"),
                 "HTTP" to listOf("HTTP timing", "HTTP client"), "Watch" to listOf("Traffic capture")) to null
-            "Toolbox" -> linkedMapOf("Media" to listOf("Media Grabber"), "Keyboard" to listOf("Gaming keyboard", "Developer keyboard"), "Scan" to listOf("Barcode & QR scanner"), "Convert" to listOf("Encode / Decode", "Crypto", "Data"), "Design" to listOf("Design", "Pixel editor")) to null
+            "Toolbox" -> linkedMapOf("Media" to listOf("Media Grabber"), "Keyboard" to listOf("Gaming keyboard", "Developer keyboard"), "Scan" to listOf("Barcode & QR scanner"), "Convert" to listOf("Encode / Decode", "Crypto", "Data"), "Design" to listOf("Color Studio", "CSS units", "Lorem ipsum", "Case converter", "Pixel editor")) to null
             "AI Assistant" -> linkedMapOf("Claude" to listOf("Claude panel", "Claude connector"), "ChatGPT" to listOf("ChatGPT panel", "ChatGPT connector"),
                 "Gemini" to listOf("Gemini panel"), "Grok" to listOf("Grok panel", "Grok connector"),
                 "Connector" to listOf("Connector", "Copy connector URL", "Stop connector now")) to null
@@ -3106,7 +3106,6 @@ class MainActivity : AppCompatActivity(), TabHost {
                 },
             )),
             MenuCategory("\uf121", "Build Website", listOf(
-                MenuEntry("Design tools", icon = "\uf1fc", hint = "CSS generators") { start(DesignActivity::class.java) },
                 MenuEntry("Full Stack Sandbox", icon = "\uf0e8", hint = "HTML·PHP·SQL") { openPlayground(null) },
                 MenuEntry("Site Builder", icon = "\uf5fd", hint = "blocks → sandbox") { start(BuilderActivity::class.java) },
                 MenuEntry("Blank page · code editor", icon = "\uf044", hint = "paste & preview") { openBlankEditor() },
@@ -3178,8 +3177,10 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Crypto", icon = "\uf084", choices = { listOf(MenuChoice("Hashes (MD5 · SHA)", icon = "\uf023", action = tool("hash")), MenuChoice("UUIDs", icon = "\uf2f6", action = tool("uuid"))) }),
                 MenuEntry("Data", icon = "\uf1c0", choices = { listOf(MenuChoice("JSON", icon = "\uf1c9", action = tool("json")), MenuChoice("Regex tester", icon = "\uf002", action = tool("regex")),
                     MenuChoice("Text diff", icon = "\uf0ec", action = tool("diff")), MenuChoice("Timestamps", icon = "\uf017", action = tool("time"))) }),
-                MenuEntry("Design", icon = "\uf53f", choices = { listOf(MenuChoice("Color Studio", icon = "\uf53f") { start(ColorStudioActivity::class.java) }, MenuChoice("CSS units", icon = "\uf545", action = tool("units")),
-                    MenuChoice("Lorem ipsum", icon = "\uf1ea", action = tool("lorem")), MenuChoice("Case converter", icon = "\uf031", action = tool("cases"))) }),
+                MenuEntry("Color Studio", icon = "\uf53f") { start(ColorStudioActivity::class.java) },
+                MenuEntry("CSS units", icon = "\uf545", action = tool("units")),
+                MenuEntry("Lorem ipsum", icon = "\uf1ea", action = tool("lorem")),
+                MenuEntry("Case converter", icon = "\uf031", action = tool("cases")),
             )),
             MenuCategory("\uf6ff", "Network Tools", listOf(
                 MenuEntry("Identify network", icon = "\uf1eb") { netTool("info") },
