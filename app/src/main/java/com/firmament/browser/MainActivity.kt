@@ -282,7 +282,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             setPadding(dp(30), dp(6), dp(62), dp(6))
             setSelectAllOnFocus(true)
             setOnEditorActionListener { _, a, e ->
-                if (a == EditorInfo.IME_ACTION_GO || e?.keyCode == KeyEvent.KEYCODE_ENTER) { go(text.toString()); true } else false
+                if (a == EditorInfo.IME_ACTION_GO || e?.keyCode == KeyEvent.KEYCODE_ENTER) { hideSuggest(); go(text.toString()); true } else false
             }
         }
         // Lock over the start of the address: closed = HTTPS, open = plain HTTP.
@@ -355,7 +355,16 @@ class MainActivity : AppCompatActivity(), TabHost {
             layoutParams = LinearLayout.LayoutParams(dp(46), MATCH_PARENT)
         }
         // Done with the address over a tool: its own toolbar comes back.
-        urlBar.setOnFocusChangeListener { _, has -> if (!has && addressOverTool) { addressOverTool = false; applyToolStrip() } }
+        urlBar.setOnFocusChangeListener { _, has ->
+            if (!has) hideSuggest()
+            else showSuggest(urlBar.text.toString())
+            if (!has && addressOverTool) { addressOverTool = false; applyToolStrip() }
+        }
+        urlBar.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { showSuggest(s?.toString().orEmpty()) }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
         toolStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE }
         bar.addView(toolStrip, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         bar.addView(menuBtn)
@@ -3260,6 +3269,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                     val on = !Privacy.blockThirdParty(this); Privacy.setBlockThirdParty(this, on)
                     notice(if (on) "Third-party cookies blocked in new pages" else "Third-party cookies allowed")
                 },
+                MenuEntry("Make Firmament the default browser", icon = "", hint = "Links from other apps open here") { requestDefaultBrowser() },
                 MenuEntry("Clear browsing data on exit", icon = "", hint = "cookies and site data · you sign in again", toggle = { Privacy.clearOnExit(this) }) {
                     val on = !Privacy.clearOnExit(this); Privacy.setClearOnExit(this, on)
                     notice(if (on) "Cookies and site data clear when Firmament closes" else "Clear on exit is off")
@@ -3767,6 +3777,67 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
             "playground" -> openPlayground(TextStore.put(TextStore.Doc("From editor", body, baseUrl, mode = TextStore.Mode.PICKED)))
         }
+    }
+
+    // ---------------- Address bar: previous sites, like Vivaldi ----------------
+
+    private var suggestPop: android.widget.PopupWindow? = null
+
+    private fun hideSuggest() { suggestPop?.dismiss(); suggestPop = null }
+
+    /** Rows of earlier sites under the address bar. Tap a row to open it; the arrow puts its address in the bar. */
+    private fun showSuggest(typed: String) {
+        if (!urlBar.hasFocus()) { hideSuggest(); return }
+        val q = typed.trim().lowercase()
+        val hits = if (q.isEmpty()) History.recent(6) else History.recent(400)
+            .filter { it.url.lowercase().contains(q) || it.title.lowercase().contains(q) }
+            .sortedBy { v -> if (v.url.lowercase().substringAfter("://").startsWith(q) || v.title.lowercase().startsWith(q)) 0 else 1 }
+            .take(6)
+        if (hits.isEmpty()) { hideSuggest(); return }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(pal.view); elevation = dp(6).toFloat() }
+        hits.forEach { v ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(8), dp(4), dp(8)) }
+            val lines = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            lines.addView(TextView(this).apply {
+                text = v.title.ifBlank { v.url }; setTextColor(pal.text); textSize = 14f
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            lines.addView(TextView(this).apply {
+                text = v.url; setTextColor(pal.muted); textSize = 12f
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            row.addView(lines, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            row.addView(TextView(this).apply {
+                text = "↖"; setTextColor(pal.muted); textSize = 18f; gravity = Gravity.CENTER
+                setPadding(dp(12), 0, dp(8), 0); contentDescription = "Put this address in the bar"
+                setOnClickListener { urlBar.setText(v.url); urlBar.setSelection(v.url.length) }
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            row.setOnClickListener { hideSuggest(); go(v.url) }
+            col.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        val pop = suggestPop ?: android.widget.PopupWindow(col, urlBar.width, WRAP_CONTENT, false).also { suggestPop = it }
+        pop.contentView = col
+        pop.isOutsideTouchable = true; pop.isFocusable = false
+        if (pop.isShowing) pop.update(urlBar, 0, dp(4), urlBar.width, WRAP_CONTENT)
+        else pop.showAsDropDown(urlBar, 0, dp(4))
+    }
+
+    // ---------------- Default browser ----------------
+
+    private val roleLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { }
+
+    /** Asks Android to make Firmament the default browser (the system shows the choice). */
+    private fun requestDefaultBrowser() {
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            val rm = getSystemService(android.app.role.RoleManager::class.java)
+            if (rm.isRoleHeld(android.app.role.RoleManager.ROLE_BROWSER)) {
+                Toast.makeText(this, "Firmament is already your default browser.", Toast.LENGTH_SHORT).show(); return
+            }
+            if (rm.isRoleAvailable(android.app.role.RoleManager.ROLE_BROWSER)) {
+                roleLauncher.launch(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_BROWSER)); return
+            }
+        }
+        startActivity(Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
     }
 
     // ---------------- Hand off to a real installed browser ----------------

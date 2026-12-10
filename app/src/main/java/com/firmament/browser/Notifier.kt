@@ -44,7 +44,7 @@ object Notifier {
         }
         val open = PendingIntent.getActivity(c, id, Intent(c, MainActivity::class.java).setAction(ACTION_CLICK).putExtra("nid", id)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val n = NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notify)
+        val n = NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notify_mark)
             .setContentTitle(title.ifBlank { host }).setContentText(body).setSubText(host)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(open).setAutoCancel(true).build()

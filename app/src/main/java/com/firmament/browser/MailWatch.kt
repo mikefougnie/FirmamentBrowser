@@ -105,7 +105,7 @@ object MailWatch {
         msgs.forEach { m ->
             val uid = m.optString("uid"); val code = "$acc:$uid".hashCode()
             val otp = codes[uid]?.first
-            val b = NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notify)
+            val b = NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notify_mark)
                 .setContentTitle(m.optString("from").ifBlank { "New email" })
                 .setContentText(if (otp != null) "Security code $otp · " + m.optString("subject") else m.optString("subject"))
                 .setSubText(email)
@@ -120,7 +120,7 @@ object MailWatch {
             runCatching { nm.notify(code, n) }
         }
         // A summary that bundles this account's messages together.
-        val summary = NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notify)
+        val summary = NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notify_mark)
             .setContentTitle("New email").setSubText(email)
             .setStyle(NotificationCompat.InboxStyle().also { s -> msgs.takeLast(6).forEach { s.addLine(it.optString("from") + "  " + it.optString("subject")) } }.setSummaryText(email))
             .setCategory(NotificationCompat.CATEGORY_EMAIL)

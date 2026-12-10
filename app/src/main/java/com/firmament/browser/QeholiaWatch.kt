@@ -80,7 +80,7 @@ object QeholiaWatch {
             val open = PendingIntent.getActivity(c, code,
                 Intent(c, QeholiaActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val n = NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notify)
+            val n = NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notify_mark)
                 .setContentTitle(from)
                 .setContentText(body)
                 .setSubText(where)

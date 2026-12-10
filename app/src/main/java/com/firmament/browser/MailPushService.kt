@@ -46,7 +46,7 @@ class MailPushService : Service() {
                 setShowBadge(false)
             })
         val open = PendingIntent.getActivity(this, ID, Intent(this, MailActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
-        val n = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notify)
+        val n = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notify_mark)
             .setContentTitle("Watching for new email").setContentText("Instant notifications are on (Email › Notifications)")
             .setOngoing(true).setPriority(NotificationCompat.PRIORITY_MIN).setContentIntent(open).build()
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING else 0
