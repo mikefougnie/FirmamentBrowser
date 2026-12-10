@@ -2670,11 +2670,19 @@ class MainActivity : AppCompatActivity(), TabHost {
         (tabs[i] as? GeckoTab)?.setActive(true)
         applyStripColor()
         val t = tabs[i]
-        parkPlaying(except = t)
-        frame.removeAllViews()
+        // A tab that is playing media is never detached: detaching a WebView pauses its page, which is what stalled
+        // video on every tab switch. Such tabs stay in the frame underneath the tab in front, which is raised.
+        for (idx in frame.childCount - 1 downTo 0) {
+            val c = frame.getChildAt(idx)
+            val owner = tabs.firstOrNull { it.view === c }
+            if (c === t.view || (owner != null && owner !== t && keepsMedia(owner.id))) continue
+            frame.removeViewAt(idx)
+        }
         frame.screen = t.screen; frame.fill = t.scrolled || Settings.fillPhone(this)
-        (t.view.parent as? android.view.ViewGroup)?.removeView(t.view)
-        frame.addView(t.view)
+        val front = t.view
+        if (front.parent === frame) front.bringToFront()
+        else { (front.parent as? android.view.ViewGroup)?.removeView(front); frame.addView(front) }
+        front.visibility = android.view.View.VISIBLE
         urlBar.setText(shownUrl(t.url))
         onTabChanged(t)
         updateFrameWidth()
