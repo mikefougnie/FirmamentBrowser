@@ -143,4 +143,7 @@ class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
 }
 
 /** The old way in: opens the tab. */
-class QeholiaActivity : ToolActivity("qeholia")
+class QeholiaActivity : ToolActivity("qeholia") {
+    // Opening Qeholia reads its new messages: the menu count starts again from zero.
+    override fun onResume() { super.onResume(); QeholiaWatch.clearUnread(this) }
+}

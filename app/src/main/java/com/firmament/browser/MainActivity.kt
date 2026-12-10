@@ -300,7 +300,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
         // Key: shown when this page has a login form and a saved login for its site. Tap to fill.
         keyIcon = TextView(this).apply {
-            text = "\uf084"; typeface = Fa.font(this@MainActivity); textSize = 14f; gravity = Gravity.CENTER
+            text = "\uf007"; typeface = Fa.font(this@MainActivity); textSize = 14f; gravity = Gravity.CENTER
             setPadding(dp(8), 0, dp(4), 0); setTextColor(p.accent); visibility = View.GONE; contentDescription = "Fill saved login"
             setOnClickListener { fillLoginMenu() }
             setOnLongClickListener { start(PasswordsActivity::class.java); true }
@@ -2128,10 +2128,20 @@ class MainActivity : AppCompatActivity(), TabHost {
         urlBar.setPadding(urlBar.paddingLeft, dp(6), if (has) dp(88) else dp(62), dp(6))
     }
 
+    /** Fill a page's login by itself when there is exactly one saved login for it (the setting is on by default). */
+    private val autoFilled = HashSet<String>()
+    private fun autoFillOn() = getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("autoFillLogin", true)
+
     override fun onLoginForm(tab: BrowserTab, origin: String) {
         if (tab !== tab()) return
         showKey(tab)
-        if (savedFor(tab).isNotEmpty()) notice("Saved login for ${Passwords.hostOf(origin)}: tap the key to fill it")
+        val logins = savedFor(tab)
+        if (logins.isEmpty()) return
+        if (autoFillOn() && logins.size == 1 && autoFilled.add("${tab.id}|$origin")) {
+            val l = logins[0]
+            if (tab.fillLogin(origin, l.username, l.password)) { Passwords.markUsed(l.id); notice("Filled ${l.username.ifEmpty { "password" }}"); return }
+        }
+        notice("Saved login for ${Passwords.hostOf(origin)}: tap the user icon to choose one")
     }
 
     private var lastOffer = ""
@@ -2400,10 +2410,11 @@ class MainActivity : AppCompatActivity(), TabHost {
             .addView(host, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
         val v = t.view
         (v.parent as? android.view.ViewGroup)?.removeView(v)
-        v.layoutParams = FrameLayout.LayoutParams(dm.widthPixels, dm.heightPixels)
-        v.pivotX = 0f; v.pivotY = 0f; v.scaleX = miniScale; v.scaleY = miniScale; v.visibility = View.VISIBLE
+        // Laid out at the window's real size (no scaling): the page's video fills the window, and scaled video showed black.
+        val bw = (dm.widthPixels * miniScale).toInt(); val bh = (dm.heightPixels * miniScale).toInt()
+        v.scaleX = 1f; v.scaleY = 1f; v.visibility = View.VISIBLE
         miniBody.removeAllViews()
-        miniBody.addView(v, FrameLayout.LayoutParams(dm.widthPixels, dm.heightPixels))
+        miniBody.addView(v, FrameLayout.LayoutParams(bw, bh))
         miniTitle.text = t.title.ifBlank { "Video" }
         miniTab = t
         if (!miniPlaced) {
@@ -2987,7 +2998,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                 "Convert" to pick("Encode / Decode", "Crypto", "Data"),
                 "Design" to pick("Color Studio", "CSS units", "Lorem ipsum", "Case converter", "Pixel editor")))))
 
-        val messaging = MenuCategory("\uf0e0", "Messaging", emptyList(), children = listOfNotNull(cat("Email"), cat("Qeholia"), cat("Send / Receive Files")))
+        val messaging = MenuCategory("\uf0e0", "Messaging", emptyList(), children = listOfNotNull(cat("Email"), cat("Qeholia"), cat("Send / Receive Files")),
+            count = { MailWatch.total(this) + QeholiaWatch.unread(this) })
         val ai = cat("AI Assistant")?.let { c -> placed += c.entries; c.withEntries(groupEntries(c)) }
         val ext = cat("Extensions")?.let { c -> placed += c.entries; c.withEntries(groupEntries(c)) }
         val settings = MenuCategory("\uf013", "Settings & Help", heads(
@@ -3165,6 +3177,9 @@ class MainActivity : AppCompatActivity(), TabHost {
                 }),
             )),
             MenuCategory("\uf084", "Passwords", listOf(
+                MenuEntry("Fill logins automatically", icon = "\uf007", hint = "when a page has one saved login", toggle = { autoFillOn() }) {
+                    getSharedPreferences("prefs", MODE_PRIVATE).edit().putBoolean("autoFillLogin", !autoFillOn()).apply()
+                },
                 MenuEntry("Fill login on this page", icon = "\uf084", hint = if (savedFor(t).isEmpty()) "none saved here" else null) {
                     if (savedFor(tab()).isEmpty()) notice(if (tab()?.engine == Engine.GECKO) "Passwords work in Blink tabs" else "No saved login for this page's form") else fillLoginMenu()
                 },
@@ -3179,7 +3194,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             )),
             MenuCategory("\uf0e0", "Email", emptyList(), action = { start(MailActivity::class.java) }, count = { MailWatch.total(this) }),
             MenuCategory("\uf362", "Send / Receive Files", emptyList(), action = { start(ShareActivity::class.java) }),
-            MenuCategory("\uf086", "Qeholia", emptyList(), action = { start(QeholiaActivity::class.java) }),
+            MenuCategory("\uf086", "Qeholia", emptyList(), action = { start(QeholiaActivity::class.java) }, count = { QeholiaWatch.unread(this) }),
             MenuCategory("\uf390", "Display", listOf(
                 MenuEntry("Rendering engine", icon = "\uf085", value = { if (t?.engine == Engine.GECKO) "Gecko" else "Blink" }, choices = {
                     listOf(

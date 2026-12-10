@@ -57,8 +57,14 @@ object QeholiaWatch {
             .putLong("dm", j.optLong("dm")).putLong("msg", j.optLong("msg")).apply()
         if (!seeded) return
         val items = j.optJSONArray("items") ?: return
+        if (items.length() > 0) prefs.edit().putInt("unread", unread(c) + items.length()).apply()
         notify(c, (0 until items.length()).map { items.getJSONObject(it) })
     }
+
+    /** Messages that arrived since Qeholia was last opened: shown after the Qeholia entry in the menu. */
+    fun unread(c: Context): Int = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("unread", 0)
+
+    fun clearUnread(c: Context) { c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("unread", 0).apply() }
 
     private fun channel(c: Context, nm: NotificationManager) {
         if (nm.getNotificationChannel(CHANNEL) == null)

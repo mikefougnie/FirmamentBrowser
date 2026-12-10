@@ -167,7 +167,7 @@ function remember() { labelName = null; try { localStorage.setItem('mailPlace', 
 function go(v, keep) { if (picked.size) clearPicks(); if (!keep) stack.push(view); view = v; $('#compose').style.display = v === 'list' ? '' : 'none'; $('#main').scrollTop = 0; }
 const VIEWS = { notify: () => showNotify(true), list: () => showList(true), folders: () => showFolders(true), server: () => showServer(true), read: () => showRead(cur) };
 function back() { if (!stack.length) { Fm.close(); return; } const v = stack.pop(); view = v; (VIEWS[v] || VIEWS.list)(); }
-window.onAppBack = () => { if (closeSheet() || closeDrawer()) return 'stay'; if (picked.size) { clearPicks(); return 'stay'; } if (labelName) { labelName = null; showList(true); return 'stay'; } back(); return 'stay'; };
+window.onAppBack = () => { if (closeSheet() || closeDrawer()) return 'stay'; if (picked.size) { clearPicks(); return 'stay'; } if (labelName) { labelName = null; showList(true); return 'stay'; } if (view === 'read') { stack = []; showList(true); return 'stay'; } back(); return 'stay'; };
 
 // ---------------- Message list ----------------
 async function showList(again) {
@@ -684,9 +684,14 @@ function emptyAsk() {
 }
 
 // ---------------- Reading ----------------
+// Messages already opened this session come from memory, so reopening (and going back) is instant.
+const readCache = new Map();
 async function open(x) {
-  const A = x.acc || acc, F = x.folder || folder;
-  try { const r = await call('read', A, F, x.uid); r.acc = A; r.folder = F; x.seen = true; cur = r; go('read'); showRead(r); }
+  const A = x.acc || acc, F = x.folder || folder, key = A + '|' + F + '|' + x.uid;
+  try {
+    let r = readCache.get(key);
+    if (!r) { r = await call('read', A, F, x.uid); r.acc = A; r.folder = F; readCache.set(key, r); if (readCache.size > 60) readCache.delete(readCache.keys().next().value); }
+    x.seen = true; cur = r; go('read'); showRead(r); }
   catch (e) { toast(e); }
 }
 let allowImages = false;
