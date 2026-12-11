@@ -2366,31 +2366,83 @@ class MainActivity : AppCompatActivity(), TabHost {
     private var dragDx = 0f
     private var dragDy = 0f
     private val miniScale = 0.4f
-    private val miniBody: FrameLayout by lazy { FrameLayout(this).apply { clipChildren = true } }
+    private var miniW = 0
+    private var miniH = 0
+    private var resizeX = 0f
+    private var resizeY = 0f
+    private var resizeW = 0
+    private var resizeH = 0
+    private val miniBody: FrameLayout by lazy {
+        val r = dp(6).toFloat()
+        FrameLayout(this).apply {
+            clipChildren = true; clipToOutline = true; outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            background = GradientDrawable().apply { setColor(pal.window); cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) }
+        }
+    }
     private val miniTitle: TextView by lazy {
-        TextView(this).apply { setTextColor(pal.text); textSize = 12f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        TextView(this).apply { setTextColor(pal.text); textSize = 12f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(6), 0, dp(6), 0) }
+    }
+    private val miniIcon: android.widget.ImageView by lazy {
+        android.widget.ImageView(this).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER; layoutParams = LinearLayout.LayoutParams(dp(14), dp(14)) }
+    }
+    /** The bottom-right corner: drag it to make the window bigger or smaller, the way a tab's shape follows its content. */
+    private val miniGrip: TextView by lazy {
+        TextView(this).apply {
+            text = "\u25E2"; textSize = 13f; setTextColor(pal.muted); gravity = Gravity.CENTER
+            contentDescription = "Resize video window"
+            setOnTouchListener { _, e -> resizeMini(e); true }
+        }
     }
     private val miniHost: LinearLayout by lazy {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(2), 0)
-            setBackgroundColor(pal.view)
+            minimumHeight = dp(30)
+            background = tabBase(true)   // the same shape as an open tab: rounded top, flowing into the video
+            addView(miniIcon)
             addView(miniTitle, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(TextView(this@MainActivity).apply {
-                text = "↗"; setTextColor(pal.text); textSize = 16f; setPadding(dp(8), dp(4), dp(8), dp(4))
+                text = "\u2197"; setTextColor(pal.muted); textSize = 13f; setPadding(dp(10), dp(4), dp(10), dp(4))
                 contentDescription = "Back to the tab"; setOnClickListener { expandMini() }
             })
             addView(TextView(this@MainActivity).apply {
-                text = "✕"; setTextColor(pal.text); textSize = 16f; setPadding(dp(8), dp(4), dp(8), dp(4))
+                // As the tab's ✕: no ripple, it turns red while pressed.
+                text = "✕"; textSize = 13f; gravity = Gravity.CENTER; setPadding(dp(12), 0, dp(7), 0); minWidth = dp(40)
+                setTextColor(android.content.res.ColorStateList(
+                    arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf()),
+                    intArrayOf(0xFFDA4453.toInt(), pal.muted)))
                 contentDescription = "Stop floating the video"; setOnClickListener { stopMini() }
             })
             setOnTouchListener { _, e -> dragMini(e); true }
         }
         val dm = resources.displayMetrics
+        miniW = (dm.widthPixels * miniScale).toInt(); miniH = (dm.heightPixels * miniScale).toInt()
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; elevation = dp(10).toFloat(); visibility = View.GONE
             addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, WRAP_CONTENT))
-            addView(miniBody, LinearLayout.LayoutParams((dm.widthPixels * miniScale).toInt(), (dm.heightPixels * miniScale).toInt()))
+            addView(miniBody, LinearLayout.LayoutParams(miniW, miniH))
         }
+    }
+
+    /** Resize from the corner: the page lays out at the new size, so its video fills the window again. */
+    private fun resizeMini(e: android.view.MotionEvent) {
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> { resizeX = e.rawX; resizeY = e.rawY; resizeW = miniW; resizeH = miniH }
+            android.view.MotionEvent.ACTION_MOVE -> sizeMini(resizeW + (e.rawX - resizeX).toInt(), resizeH + (e.rawY - resizeY).toInt())
+        }
+    }
+
+    private fun sizeMini(w: Int, h: Int) {
+        val dm = resources.displayMetrics
+        miniW = w.coerceIn(dp(180), dm.widthPixels); miniH = h.coerceIn(dp(140), dm.heightPixels)
+        miniBody.layoutParams = LinearLayout.LayoutParams(miniW, miniH)
+        miniBody.getChildAt(0)?.layoutParams = FrameLayout.LayoutParams(miniW, miniH)
+        val host = miniHost
+        host.layoutParams = FrameLayout.LayoutParams(miniW, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START)
+        (host.parent as? View)?.let { p ->
+            host.translationX = host.translationX.coerceIn(0f, (p.width - miniW).coerceAtLeast(0).toFloat())
+            host.translationY = host.translationY.coerceIn(0f, (p.height - host.height).coerceAtLeast(0).toFloat())
+        }
+        host.requestLayout()
     }
 
     /** Float the playing video in a small window that stays over tabs, tools and pages. Other engines use the system window. */
@@ -2417,10 +2469,11 @@ class MainActivity : AppCompatActivity(), TabHost {
         val v = t.view
         (v.parent as? android.view.ViewGroup)?.removeView(v)
         // Laid out at the window's real size (no scaling): the page's video fills the window, and scaled video showed black.
-        val bw = (dm.widthPixels * miniScale).toInt(); val bh = (dm.heightPixels * miniScale).toInt()
         v.scaleX = 1f; v.scaleY = 1f; v.visibility = View.VISIBLE
         miniBody.removeAllViews()
-        miniBody.addView(v, FrameLayout.LayoutParams(bw, bh))
+        miniBody.addView(v, FrameLayout.LayoutParams(miniW, miniH))
+        miniBody.addView(miniGrip, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.BOTTOM or Gravity.END))
+        miniIcon.setImageBitmap(t.icon)
         miniTitle.text = t.title.ifBlank { "Video" }
         miniTab = t
         if (!miniPlaced) {
