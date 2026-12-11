@@ -91,11 +91,23 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
                     if (playing || Playback.isPlaying(id)) runCatching { Playback.update(activity, id, playing, title, runCatching { android.net.Uri.parse(url).host }.getOrNull() ?: "") }
                 }
             }
-            // The tab in front, or one with sound, checks every 1.5 s; a hidden silent tab checks every 5 s.
-            val front = (activity as? MainActivity)?.tab()?.id == id
-            web.postDelayed(this, if (front || Playback.isPlaying(id)) 1500L else 5000L)
+            // In use: the tab in front, or one with sound, checks every 1.5 s; a hidden silent tab every 5 s.
+            // Away from the app: a tab with sound checks every 3 s (its notification stays right), a silent one every 30 s
+            // (fewer wake-ups for the battery). Coming back runs a check at once (pollNow).
+            val main = activity as? MainActivity
+            val shown = main?.isResumedNow != false
+            val front = main?.tab()?.id == id
+            val delay = when {
+                Playback.isPlaying(id) -> if (shown) 1500L else 3000L
+                front -> 1500L
+                shown -> 5000L
+                else -> 30_000L
+            }
+            web.postDelayed(this, delay)
         }
     }
+    /** Check this tab's media state now (when the app comes back to the front). */
+    fun pollNow() { web.removeCallbacks(mediaPoll); web.post(mediaPoll) }
     init { web.postDelayed(mediaPoll, 1500) }
     /** Shows the reason in a notice, but only when this tab is the one in front. */
     private fun reportLoadFailure(reason: String) {

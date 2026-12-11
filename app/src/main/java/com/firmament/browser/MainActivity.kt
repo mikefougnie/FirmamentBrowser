@@ -168,7 +168,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     override fun onPause() { isResumedNow = false; flushCookies(); frameHandler.removeCallbacks(mailTick); tab()?.let { tools[it.id] }?.onHidden(); super.onPause(); saveTabs(); History.save() }
-    override fun onResume() { super.onResume(); isResumedNow = true; tab()?.let { tools[it.id] }?.onShown(); frameHandler.removeCallbacks(mailTick); frameHandler.post(mailTick); tab()?.let { if (Notifier.unseen.remove(it.id) != null) renderTabs() }; Extensions.top = this; (tab() as? GeckoTab)?.resumed(); (splitOther as? GeckoTab)?.resumed(); Playback.stop(this); fillOtp() }
+    override fun onResume() { super.onResume(); isResumedNow = true; tab()?.let { tools[it.id] }?.onShown(); frameHandler.removeCallbacks(mailTick); frameHandler.post(mailTick); tab()?.let { if (Notifier.unseen.remove(it.id) != null) renderTabs() }; Extensions.top = this; (tab() as? GeckoTab)?.resumed(); (splitOther as? GeckoTab)?.resumed(); Playback.stop(this); fillOtp(); tabs.forEach { (it as? BlinkTab)?.pollNow() } }
 
     /** System light/dark changed (or the Theme setting): redraw in the right Breeze palette, keeping tabs. */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -1007,9 +1007,12 @@ class MainActivity : AppCompatActivity(), TabHost {
         val tab = LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = tabBackground(false)
             addView(newTabPart(false, "New tab, same logins") { newTab(home, newSession = false) })
-            addView(View(this@MainActivity).apply { setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(onStrip(false), 0x55)) },
-                LinearLayout.LayoutParams(dp(1), dp(18)))
-            addView(newTabPart(true, "New tab, logged out (separate session)") { newTab(home, newSession = true) })
+            // The logged-out half is optional (Look & Feel): off by default, so the new-tab button is just "+".
+            if (loggedOutTabOn()) {
+                addView(View(this@MainActivity).apply { setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(onStrip(false), 0x55)) },
+                    LinearLayout.LayoutParams(dp(1), dp(18)))
+                addView(newTabPart(true, "New tab, logged out (separate session)") { newTab(home, newSession = true) })
+            }
         }
         addView(tab, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
         // Keep the last tab reachable: the row scrolls far enough to clear this group.
@@ -2578,6 +2581,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     // ---------------- Tab bar colour (like Vivaldi) ----------------
     private fun tabBarMode(): String = getSharedPreferences("prefs", MODE_PRIVATE).getString("tabBar", "theme") ?: "theme"
+    private fun loggedOutTabOn() = getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("loggedOutTab", false)
     private fun setTabBarMode(m: String) { getSharedPreferences("prefs", MODE_PRIVATE).edit().putString("tabBar", m).apply(); rebuildStrip() }
     private val TAB_COLORS = linkedMapOf("Blue" to "#1d6fa5", "Purple" to "#6c3483", "Green" to "#1e7a4a", "Red" to "#a93226",
         "Orange" to "#c0611a", "Teal" to "#117a7a", "Graphite" to "#3b4045", "Paper" to "#e8e6e1")
@@ -3434,6 +3438,10 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Tab accents", icon = "", hint = "a soft colour at the top of each tab", toggle = { tabAccentsOn() }) {
                     val p = getSharedPreferences("prefs", MODE_PRIVATE); val on = !p.getBoolean("tabAccents", true)
                     p.edit().putBoolean("tabAccents", on).apply(); renderTabs()
+                },
+                MenuEntry("Logged-out new tab button", icon = "\uf502", hint = "a + beside it opens a tab with no logins", toggle = { loggedOutTabOn() }) {
+                    getSharedPreferences("prefs", MODE_PRIVATE).edit().putBoolean("loggedOutTab", !loggedOutTabOn()).apply()
+                    stripShown = ""; renderTabs()
                 },
                 MenuEntry("Tab bar colour", icon = "\uf1fc", value = {
                     when (val m = tabBarMode()) { "theme" -> "Theme"; "accent" -> "Accent"; "page" -> "Page"; else -> TAB_COLORS.entries.firstOrNull { it.value == m }?.key ?: "Custom" }
