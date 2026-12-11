@@ -96,7 +96,7 @@ object VolumePopup {
         cell("", "Forward 10 s") { media(a, tab, "skip", 10) }
         cell("", "Next") { media(a, tab, "next"); later { refreshPlay() } }
         cell("", "Download") { a.startActivity(Intent(a, MediaGrabberActivity::class.java).putExtra("url", tab.url)) }
-        cell("", "Pop out") { pop?.dismiss(); if (m != null) { if (m.tab() !== tab) m.switchTo(m.tabs.indexOf(tab)); m.popOutVideo() } }
+        cell("", "Pop out") { pop?.dismiss(); if (m != null) { if (m.tab() !== tab) m.switchTo(m.tabs.indexOf(tab)); m.floatVideo() } }
         box.addView(row)
 
         // ---- volume row ----

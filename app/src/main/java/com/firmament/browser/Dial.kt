@@ -63,8 +63,15 @@ object Dial {
             } }
             p.edit().putBoolean("addedNotesPasswords", true).apply()
         }
+        // Email, Notes and Passwords lead the Firmament section; the rest keep their order. Done once for everyone.
+        val front = listOf("email", "notes", "passwords")
+        if (!p.getBoolean("frontThree", false)) {
+            val saved = p.getString("features", null)?.let { runCatching { JSONArray(it) }.getOrNull() }
+            val ids = if (saved != null) (0 until saved.length()).map { saved.getString(it) } else listOf("sandbox", "server", "design", "colors", "nettools", "extensions", "notes", "passwords")
+            p.edit().putString("features", JSONArray(front + ids.filter { it !in front }).toString()).putBoolean("frontThree", true).apply()
+        }
         val shown = p.getString("features", null)?.let { runCatching { JSONArray(it) }.getOrNull() }
-            ?: JSONArray(listOf("sandbox", "server", "design", "colors", "nettools", "extensions", "notes", "passwords"))
+            ?: JSONArray(front + listOf("sandbox", "server", "design", "colors", "nettools", "extensions"))
         val feats = JSONArray(FEATURES.map { (id, f) -> JSONObject().put("id", id).put("title", f.first).put("glyph", f.second)
             .apply { if (id == "email") put("badge", runCatching { MailWatch.total(c) }.getOrDefault(0)) } })
         return JSONObject().put("tiles", tiles).put("features", feats).put("shown", shown)
