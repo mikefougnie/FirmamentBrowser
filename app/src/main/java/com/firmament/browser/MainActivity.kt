@@ -2376,7 +2376,9 @@ class MainActivity : AppCompatActivity(), TabHost {
         val r = dp(6).toFloat()
         FrameLayout(this).apply {
             clipChildren = true; clipToOutline = true; outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-            background = GradientDrawable().apply { setColor(pal.window); cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) }
+            // The same 1dp border as the tab, down both sides and the bottom; the header carries the top edge.
+            background = GradientDrawable().apply { setColor(pal.window); setStroke(dp(1), pal.border); cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) }
+            setPadding(dp(1), 0, dp(1), dp(1))
         }
     }
     private val miniTitle: TextView by lazy {
@@ -2435,7 +2437,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val dm = resources.displayMetrics
         miniW = w.coerceIn(dp(180), dm.widthPixels); miniH = h.coerceIn(dp(140), dm.heightPixels)
         miniBody.layoutParams = LinearLayout.LayoutParams(miniW, miniH)
-        miniBody.getChildAt(0)?.layoutParams = FrameLayout.LayoutParams(miniW, miniH)
+        miniBody.getChildAt(0)?.layoutParams = FrameLayout.LayoutParams(miniW - dp(2), miniH - dp(1))
         val host = miniHost
         host.layoutParams = FrameLayout.LayoutParams(miniW, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START)
         (host.parent as? View)?.let { p ->
@@ -2471,7 +2473,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         // Laid out at the window's real size (no scaling): the page's video fills the window, and scaled video showed black.
         v.scaleX = 1f; v.scaleY = 1f; v.visibility = View.VISIBLE
         miniBody.removeAllViews()
-        miniBody.addView(v, FrameLayout.LayoutParams(miniW, miniH))
+        miniBody.addView(v, FrameLayout.LayoutParams(miniW - dp(2), miniH - dp(1)))
         miniBody.addView(miniGrip, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.BOTTOM or Gravity.END))
         miniIcon.setImageBitmap(t.icon)
         miniTitle.text = t.title.ifBlank { "Video" }
