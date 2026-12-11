@@ -164,7 +164,7 @@ object Mail {
     }
     private fun plainOf(p: Part): String? = when {
         p.isMimeType("text/plain") -> p.content.toString()
-        p.isMimeType("text/html") -> p.content.toString().replace(Regex("<[^>]+>"), " ")
+        p.isMimeType("text/html") -> p.content.toString().replace(Regex("(?s)<style.*?</style>|<script.*?</script>|<[^>]+>"), " ").replace("&nbsp;", " ").replace("&amp;", "&")
         p.isMimeType("multipart/*") -> (p.content as Multipart).let { mp -> (0 until mp.count).firstNotNullOfOrNull { plainOf(mp.getBodyPart(it)) } }
         else -> null
     }

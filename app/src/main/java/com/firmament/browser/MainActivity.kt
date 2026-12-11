@@ -655,7 +655,13 @@ class MainActivity : AppCompatActivity(), TabHost {
     // ---------------- Customisable toolbar ----------------
     private class ToolItem(val glyph: String, val label: String, val action: () -> Unit)
     private val TOOLBAR: LinkedHashMap<String, ToolItem> by lazy { linkedMapOf(
-        "back" to ToolItem("\uf053", "Back") { if (tab()?.goBack() != true) notice("No earlier page in this tab") },
+        "back" to ToolItem("\uf053", "Back") {
+            // A tool page does its own Back first (Email goes from a message to the inbox), then the tab's history.
+            val t = tab()
+            val tool = t?.let { tools[it.id] }
+            if (tool != null) tool.back { handled -> if (!handled && t?.goBack() != true) notice("No earlier page in this tab") }
+            else if (t?.goBack() != true) notice("No earlier page in this tab")
+        },
         "forward" to ToolItem("\uf054", "Forward") { val t = tab(); if (t?.canGoForward() == true) t.goForward() else notice("Nothing to go forward to") },
         "home" to ToolItem("\uf015", "Home") { go(home) },
         "newtab" to ToolItem("\uf067", "New tab") { newTab(home, newSession = false) },

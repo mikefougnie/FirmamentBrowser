@@ -48,6 +48,10 @@ class MailTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
         @JavascriptInterface fun folders(acc: String, cb: String) = async(cb) { Mail.folders(acc).toString() }
         @JavascriptInterface fun list(acc: String, folder: String, page: Int, cb: String) = async(cb) { Mail.list(acc, folder, page).toString() }
         @JavascriptInterface fun read(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.read(acc, folder, uid).toString().also { MailWatch.recount(this@MailTool) } }
+        /** The first words of a message, for the third line of its row in the list. Reads without marking it. */
+        @JavascriptInterface fun snippet(acc: String, folder: String, uid: String, cb: String) = async(cb) {
+            JSONObject().put("text", (Mail.peekText(acc, folder, uid) ?: "").replace(Regex("\\s+"), " ").trim().take(160)).toString()
+        }
         /** Read a message ahead of time (the page prefetches the ones at the top of the list): it stays unread. */
         @JavascriptInterface fun prefetch(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.read(acc, folder, uid, markSeen = false).toString() }
         @JavascriptInterface fun unsubscribe(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.unsubscribe(acc, folder, uid).toString() }
