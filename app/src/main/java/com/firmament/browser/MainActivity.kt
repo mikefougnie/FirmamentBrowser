@@ -2377,7 +2377,11 @@ class MainActivity : AppCompatActivity(), TabHost {
         FrameLayout(this).apply {
             clipChildren = true; clipToOutline = true; outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
             // The same 1dp border as the tab, down both sides and the bottom; the header carries the top edge.
-            background = GradientDrawable().apply { setColor(pal.window); setStroke(dp(1), pal.border); cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) }
+            val corners = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+            // The border's top edge is pushed up out of the window, so the title bar meets the video with no gap.
+            background = android.graphics.drawable.LayerDrawable(arrayOf(
+                GradientDrawable().apply { setColor(pal.window); cornerRadii = corners },
+                GradientDrawable().apply { setStroke(dp(1), pal.border); cornerRadii = corners })).apply { setLayerInset(1, 0, -dp(2), 0, 0) }
             setPadding(dp(1), 0, dp(1), dp(1))
         }
     }
