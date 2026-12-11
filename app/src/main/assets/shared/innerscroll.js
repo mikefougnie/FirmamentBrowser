@@ -11,5 +11,21 @@
     }
     return false;
   }
-  addEventListener('touchstart', function (e) { try { FmScroll.t(scrolledUp(e.target)); } catch (x) {} }, { capture: true, passive: true });
+  // Things you drag (draggable items, touch-action:none boards, canvases) are not pulled or scrolled:
+  // a touch that starts on one is never a refresh, and once it starts a drag the page keeps the moves.
+  function dragLike(el) {
+    for (; el && el.nodeType === 1; el = el.parentElement) {
+      if (el.draggable || el.getAttribute('draggable') === 'true' || el.tagName === 'CANVAS') return true;
+      if (getComputedStyle(el).touchAction === 'none') return true;
+      if (el === document.documentElement || el === document.body) break;
+    }
+    return false;
+  }
+  var dragging = false;
+  addEventListener('touchstart', function (e) {
+    try { dragging = dragLike(e.target); FmScroll.t(dragging || scrolledUp(e.target)); } catch (x) {}
+  }, { capture: true, passive: true });
+  addEventListener('touchmove', function (e) { if (dragging && e.cancelable) e.preventDefault(); }, { passive: false });
+  addEventListener('touchend', function () { dragging = false; }, { capture: true, passive: true });
+  addEventListener('touchcancel', function () { dragging = false; }, { capture: true, passive: true });
 })();

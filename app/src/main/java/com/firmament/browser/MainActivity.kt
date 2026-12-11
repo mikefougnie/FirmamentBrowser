@@ -2373,15 +2373,12 @@ class MainActivity : AppCompatActivity(), TabHost {
     private var resizeW = 0
     private var resizeH = 0
     private val miniBody: FrameLayout by lazy {
-        val r = dp(6).toFloat()
         FrameLayout(this).apply {
-            clipChildren = true; clipToOutline = true; outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-            // The same 1dp border as the tab, down both sides and the bottom; the header carries the top edge.
-            val corners = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
-            // The border's top edge is pushed up out of the window, so the title bar meets the video with no gap.
-            background = android.graphics.drawable.LayerDrawable(arrayOf(
-                GradientDrawable().apply { setColor(pal.window); cornerRadii = corners },
-                GradientDrawable().apply { setStroke(dp(1), pal.border); cornerRadii = corners })).apply { setLayerInset(1, 0, -dp(2), 0, 0) }
+            // The video is clipped to the frame's inner rounded corners, so the frame's border always shows; the top is open under the title bar.
+            clipChildren = true; clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, o: android.graphics.Outline) { o.setRoundRect(0, -dp(12), view.width, view.height, dp(5).toFloat()) }
+            }
             setPadding(dp(1), 0, dp(1), dp(1))
         }
     }
@@ -2403,7 +2400,6 @@ class MainActivity : AppCompatActivity(), TabHost {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(2), 0)
             minimumHeight = dp(30)
-            background = tabBase(true)   // the same shape as an open tab: rounded top, flowing into the video
             addView(miniIcon)
             addView(miniTitle, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(TextView(this@MainActivity).apply {
@@ -2424,6 +2420,11 @@ class MainActivity : AppCompatActivity(), TabHost {
         miniW = (dm.widthPixels * miniScale).toInt(); miniH = (dm.heightPixels * miniScale).toInt()
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; elevation = dp(10).toFloat(); visibility = View.GONE
+            // One frame for the whole window: the tab's fill and 1dp border, rounded like a tab, with no seam between title bar and video.
+            val rr = dp(6).toFloat(); val half = dp(1) / 2
+            background = android.graphics.drawable.LayerDrawable(arrayOf(
+                GradientDrawable().apply { setColor(glassColor()); cornerRadius = rr },
+                GradientDrawable().apply { setStroke(dp(1), pal.border); cornerRadius = rr })).apply { setLayerInset(1, half, half, half, half) }
             addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, WRAP_CONTENT))
             addView(miniBody, LinearLayout.LayoutParams(miniW, miniH))
         }
@@ -2434,6 +2435,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         when (e.actionMasked) {
             android.view.MotionEvent.ACTION_DOWN -> { resizeX = e.rawX; resizeY = e.rawY; resizeW = miniW; resizeH = miniH }
             android.view.MotionEvent.ACTION_MOVE -> sizeMini(resizeW + (e.rawX - resizeX).toInt(), resizeH + (e.rawY - resizeY).toInt())
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> miniTab?.view?.let { it.requestLayout(); it.invalidate() }
         }
     }
 
