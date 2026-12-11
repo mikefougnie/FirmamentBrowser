@@ -59,7 +59,7 @@
   .tree.hidden { display: none; }
   .tn { display: flex; align-items: center; gap: 4px; padding: 7px 8px 7px calc(6px + var(--d) * 14px); white-space: nowrap; cursor: pointer; }
   .tn.cur { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); }
-  .tn .tw { width: 16px; text-align: center; color: var(--muted); font: 900 10px FA; flex: none; }
+  .tn .tw { width: 24px; text-align: center; color: var(--muted); font: 900 10px FA; flex: none; }
   .tn .ti { color: var(--accent); font: 900 13px FA; flex: none; }
   .tn span { overflow: hidden; text-overflow: ellipsis; }
   .pane { flex: 1; overflow: auto; padding: 8px; min-width: 0; -webkit-user-select: none; user-select: none; }
@@ -610,8 +610,12 @@
       if (has && open) kids[path].forEach(function (k) { folder(k, depth + 1); });
     }
     fv.sites.forEach(function (p) {
-      place(p.name, 'f0ac', '', '/www/' + p.name, 0, p.name === cur.name && kids[''] ? G('f0d7') : '');
-      if (p.name === cur.name) (kids[''] || []).forEach(function (k) { folder(k, 1); });
+      // A site opens to its folders (when it's the one being browsed) and its arrow closes them again.
+      var key = 'site:' + p.name, isCur = p.name === cur.name, has = isCur && !!kids[''];
+      var open = fv.open[key] !== undefined ? fv.open[key] : isCur;
+      var tw = place(p.name, 'f0ac', '', '/www/' + p.name, 0, has ? G(open ? 'f0d7' : 'f0da') : '');
+      if (has) tw.onclick = function (e) { e.stopPropagation(); fv.open[key] = !open; renderTree(); };
+      if (has && open) kids[''].forEach(function (k) { folder(k, 1); });
     });
     var c = t.querySelector('.cur'); if (c) c.scrollIntoView({ block: 'nearest' });
   }

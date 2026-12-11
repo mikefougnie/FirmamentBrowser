@@ -106,6 +106,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             web.postDelayed(this, delay)
         }
     }
+    private fun pageHost(url: String?): String = runCatching { android.net.Uri.parse(url).host }.getOrNull() ?: "This page"
     /** Check this tab's media state now (when the app comes back to the front). */
     fun pollNow() { web.removeCallbacks(mediaPoll); web.post(mediaPoll) }
     init { web.postDelayed(mediaPoll, 1500) }
@@ -285,6 +286,28 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
                     while (consoleLog.size > 300) consoleLog.removeFirst()
                 }
                 return false
+            }
+            // A page's own alert, confirm and prompt dialogs (Delete, Rename, "Run it?"): shown natively, so they get an answer.
+            // Without this, Android answers every confirm with "no" and every prompt with nothing.
+            override fun onJsAlert(v: WebView, url: String?, msg: String?, r: android.webkit.JsResult): Boolean {
+                android.app.AlertDialog.Builder(activity).setTitle(pageHost(url)).setMessage(msg)
+                    .setPositiveButton("OK") { _, _ -> r.confirm() }.setOnCancelListener { r.confirm() }.show()
+                return true
+            }
+            override fun onJsConfirm(v: WebView, url: String?, msg: String?, r: android.webkit.JsResult): Boolean {
+                android.app.AlertDialog.Builder(activity).setTitle(pageHost(url)).setMessage(msg)
+                    .setPositiveButton("OK") { _, _ -> r.confirm() }.setNegativeButton("Cancel") { _, _ -> r.cancel() }
+                    .setOnCancelListener { r.cancel() }.show()
+                return true
+            }
+            override fun onJsPrompt(v: WebView, url: String?, msg: String?, def: String?, r: android.webkit.JsPromptResult): Boolean {
+                val input = android.widget.EditText(activity).apply { setText(def ?: ""); setSelection(text.length) }
+                val pad = (activity.resources.displayMetrics.density * 16).toInt()
+                input.setPadding(pad, pad / 2, pad, pad / 2)
+                android.app.AlertDialog.Builder(activity).setTitle(pageHost(url)).setMessage(msg).setView(input)
+                    .setPositiveButton("OK") { _, _ -> r.confirm(input.text.toString()) }
+                    .setNegativeButton("Cancel") { _, _ -> r.cancel() }.setOnCancelListener { r.cancel() }.show()
+                return true
             }
             // Camera and microphone (getUserMedia): ask, remember per site.
             override fun onPermissionRequest(req: android.webkit.PermissionRequest) {
