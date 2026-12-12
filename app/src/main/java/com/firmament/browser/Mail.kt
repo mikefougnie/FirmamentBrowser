@@ -373,6 +373,16 @@ object Mail {
             m.setFlag(Flags.Flag.DELETED, true)
         } finally { f?.let { runCatching { it.close(true) } } }
     }
+    /** Not spam: a message in Spam (or Junk) goes back to the Inbox. */
+    fun notSpam(id: String, folder: String, uid: String) {
+        require(id != LOCAL) { "Spam reports are for email accounts" }
+        val inbox = store(id).getFolder("INBOX")
+        val (m, f) = open(id, folder, uid, true)
+        try {
+            f!!.copyMessages(arrayOf(m), inbox)
+            m.setFlag(Flags.Flag.DELETED, true)
+        } finally { f?.let { runCatching { it.close(true) } } }
+    }
     fun setSeen(id: String, folder: String, uid: String, seen: Boolean) {
         if (id == LOCAL) { setLocalSeen(folder, uid, seen); return }
         val (m, f) = open(id, folder, uid, true)

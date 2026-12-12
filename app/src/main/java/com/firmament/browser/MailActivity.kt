@@ -58,6 +58,7 @@ class MailTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
         @JavascriptInterface fun prefetch(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.read(acc, folder, uid, markSeen = false).toString() }
         @JavascriptInterface fun unsubscribe(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.unsubscribe(acc, folder, uid).toString() }
         @JavascriptInterface fun spam(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.spam(acc, folder, uid); MailWatch.recount(this@MailTool); "true" }
+        @JavascriptInterface fun notSpam(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.notSpam(acc, folder, uid); MailWatch.recount(this@MailTool); "true" }
         @JavascriptInterface fun send(json: String, cb: String) = async(cb) { JSONObject.quote(Mail.send(JSONObject(json))) }
         /** Gmail-style action on several messages: uids is a JSON array, or "all" for the whole folder. */
         @JavascriptInterface fun bulk(acc: String, folder: String, uids: String, op: String, arg: String, cb: String) = async(cb) {

@@ -385,7 +385,7 @@ function itemMenu(x, el) {
     ] },
     { h: 'Senders and spam', opts: [
       ...(x.unsub ? [['&#xf506;', 'Unsubscribe', () => unsubscribe([x])]] : []),
-      ...(A !== 'local' ? [['&#xf05e;', 'Report spam', () => spamMsgs([x]), true]] : []),
+      ...(A !== 'local' ? [['&#xf05e;', inSpam(x.folder || F) ? 'Not spam' : 'Report spam', () => spamMsgs([x]), true]] : []),
       ...(addr ? [['&#xf502;', 'Block sender', () => blockAsk([addr]), true]] : []),
     ] },
     { h: '', opts: [['&#xf1f8;', F === 'Trash' ? 'Delete forever' : 'Delete', () => removeMsgs([x]), true]] },
@@ -519,7 +519,7 @@ function selBar() {
     btn('sArc', '&#xf187;', 'Archive') +
     btn('sMv', '&#xf07b;', 'Move') +
     btn('sLb', '&#xf02b;', 'Label') +
-    btn('sSpam', '&#xf05e;', 'Spam') +
+    btn('sSpam', '&#xf05e;', inSpam(folder) ? 'Not spam' : 'Spam') +
     btn('sDel', '&#xf1f8;', 'Delete', 'color:var(--negative)') +
     btn('sMore', '&#xf141;', 'More') +
     btn('sX', '&#xf00d;', 'Cancel');
@@ -557,14 +557,18 @@ async function removeMsgs(xs) {
   total = Math.max(0, total - n); picked.clear(); selBar(); drawList();
   if (n) toast((n === 1 ? 'Message' : n + ' messages') + ((xs[0].folder || folder) === 'Trash' ? ' deleted' : ' moved to Trash'));
 }
+/** Spam and Junk folders, whatever the server calls them. */
+const inSpam = f => /spam|junk/i.test(f || '');
+/** Report spam moves a message to Spam; in Spam, Not spam moves it back to the Inbox. */
 async function spamMsgs(xs) {
   let n = 0;
+  const back = inSpam(xs[0] && (xs[0].folder || folder));
   for (const x of xs) {
-    try { await call('spam', x.acc || acc, x.folder || folder, x.uid); n++; msgs = msgs.filter(y => y !== x); }
+    try { await call(inSpam(x.folder || folder) ? 'notSpam' : 'spam', x.acc || acc, x.folder || folder, x.uid); n++; msgs = msgs.filter(y => y !== x); }
     catch (e) { toast(e); break; }
   }
   total = Math.max(0, total - n); picked.clear(); selBar(); drawList();
-  if (n) toast(n === 1 ? 'Reported as spam' : n + ' reported as spam');
+  if (n) toast(back ? (n === 1 ? 'Moved to Inbox' : n + ' moved to Inbox') : (n === 1 ? 'Reported as spam' : n + ' reported as spam'));
 }
 // Unsubscribe from each message: one-click where the sender allows it, otherwise its web page or a mailto to confirm.
 async function unsubscribe(xs) {
@@ -792,7 +796,7 @@ function showRead(r, again) {
   m.innerHTML = '<div class="head"><h2>' + esc(r.subject) + '</h2><div class="m"><b>' + esc(r.from) + '</b><br>To ' + esc(r.to) +
     (r.cc ? '<br>Cc ' + esc(r.cc) : '') + '<br>' + esc(r.date ? new Date(r.date).toLocaleString() : '') + '</div>' +
     '<div class="acts"><button id="rp"><span class="fa">&#xf3e5;</span>Reply</button><button id="ra"><span class="fa">&#xf122;</span>Reply all</button>' +
-    '<button id="fw"><span class="fa">&#xf064;</span>Forward</button><button id="cc"><span class="fa">&#xf0c5;</span>Copy code</button><button id="ur" aria-label="Mark unread" class="fa">&#xf2b6;</button>' + (r.unsub ? '<button id="un" aria-label="Unsubscribe" class="fa">&#xf506;</button>' : '') + (A !== 'local' ? '<button id="sp" aria-label="Report spam" class="fa">&#xf05e;</button>' : '') + '<button id="dl" aria-label="Delete" class="fa">&#xf1f8;</button>' +
+    '<button id="fw"><span class="fa">&#xf064;</span>Forward</button><button id="cc"><span class="fa">&#xf0c5;</span>Copy code</button><button id="ur" aria-label="Mark unread" class="fa">&#xf2b6;</button>' + (r.unsub ? '<button id="un" aria-label="Unsubscribe" class="fa">&#xf506;</button>' : '') + (A !== 'local' ? '<button id="sp" aria-label="' + (inSpam(F) ? 'Not spam' : 'Report spam') + '" class="fa">&#xf05e;</button>' : '') + '<button id="dl" aria-label="Delete" class="fa">&#xf1f8;</button>' +
     '<button id="ar" aria-label="Archive" class="fa">&#xf187;</button><button id="st" aria-label="Star" class="fa">&#xf005;</button><button id="im" aria-label="Mark important" class="fa">&#xf12a;</button>' +
     '<button id="mv" aria-label="Move to folder" class="fa">&#xf07b;</button><button id="lb" aria-label="Labels" class="fa">&#xf02b;</button><button id="bk" aria-label="Block sender" class="fa">&#xf502;</button></div></div>' +
     (remote && !allowImages ? '<div class="imgs"><span>Pictures from the internet are hidden, so senders can’t tell you opened this.</span><button id="showImg">Show</button></div>' : '') +
@@ -827,7 +831,7 @@ function showRead(r, again) {
   $('#ur').onclick = async () => { await call('unread', A, F, r.uid); const x = msgs.find(y => y.uid === r.uid); if (x) x.seen = false; back(); };
   const un = $('#un'); if (un) un.onclick = () => unsubscribe([r]);
   const sp = $('#sp'); if (sp) sp.onclick = async () => {
-    try { await call('spam', A, F, r.uid); msgs = msgs.filter(y => !(y.uid === r.uid && (y.acc || acc) === A)); toast('Reported as spam'); stack.pop(); view = 'list'; drawList(); $('#heading').textContent = folderLabel; $('#compose').style.display = ''; } catch (e) { toast(e); }
+    try { const back = inSpam(F); await call(back ? 'notSpam' : 'spam', A, F, r.uid); msgs = msgs.filter(y => !(y.uid === r.uid && (y.acc || acc) === A)); toast(back ? 'Moved to Inbox' : 'Reported as spam'); stack.pop(); view = 'list'; drawList(); $('#heading').textContent = folderLabel; $('#compose').style.display = ''; } catch (e) { toast(e); }
   };
   $('#dl').onclick = async () => { try { await call('del', A, F, r.uid); msgs = msgs.filter(y => !(y.uid === r.uid && (y.acc || acc) === A)); toast(F === 'Trash' ? 'Deleted' : 'Moved to Trash'); stack.pop(); view = 'list'; drawList(); $('#heading').textContent = folderLabel; $('#compose').style.display = ''; } catch (e) { toast(e); } };
   const here = () => ({ uid: r.uid, acc: A, folder: F });
