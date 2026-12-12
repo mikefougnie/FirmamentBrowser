@@ -112,6 +112,11 @@ open class ProjectsTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool
             n
         }
         @JavascriptInterface fun remove(name: String) { DevServer.projectDir(name).deleteRecursively() }
+        @JavascriptInterface fun removeSite(name: String, cb: String) = async(cb) {
+            val d = DevServer.projectDir(name)
+            check(!d.exists() || d.deleteRecursively()) { "Couldn't delete /www/$name (some files are in use)" }
+            name
+        }
 
         @JavascriptInterface fun start(name: String, cb: String) = async(cb) {
             DevServer.start(name); runOnUiThread { DevServerService.ensure(this@ProjectsTool) }; "Serving $name"

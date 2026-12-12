@@ -313,7 +313,7 @@
       b.appendChild(button('Deploy…', function () { openDeploy(p.name); }));
       b.appendChild(button('Export .zip', function () { call('exportZip', [p.name]); }));
       b.appendChild(button('Rename', function () { renameSite(p.name); }));
-      b.appendChild(button('Delete', function () { if (confirm('Delete /www/' + p.name + '/ and all its files? This can\'t be undone.')) { Fm.remove(p.name); refresh(); } }));
+      b.appendChild(button('Delete', function () { if (confirm('Delete /www/' + p.name + '/ and all its files? This can\'t be undone.')) deleteSite(p.name); }));
       c.appendChild(b); box.appendChild(c);
     });
     if (st.db && !refresh.dbLoaded) { refresh.dbLoaded = true; loadDbs(); }
@@ -800,7 +800,7 @@
       ['\uf0e7 Check database connection', function () { checkSiteDb(name); }],
       ['\uf093 Deploy…', function () { openDeploy(name); }],
       ['\uf304 Rename', function () { renameSite(name); }],
-      ['\uf1f8 Delete', function () { if (confirm('Delete /www/' + name + '/ and all its files? This can\'t be undone.')) { Fm.remove(name); reload(); } }, 'danger']
+      ['\uf1f8 Delete', function () { if (confirm('Delete /www/' + name + '/ and all its files? This can\'t be undone.')) deleteSite(name, reload); }, 'danger']
     ]);
   }
   function exportSite(name, withDb) { call('exportSite', [name, withDb], function (m) { Fm.toastMsg(m, true); }); }
@@ -843,7 +843,7 @@
       A.push(['f093', 'Deploy\u2026', function () { openDeploy(f.name); }]);
       A.push('-');
       A.push(['f304', 'Rename\u2026', function () { renameSite(f.name); }]);
-      A.push(['f1f8', 'Delete', function () { if (confirm('Delete /www/' + f.name + '/ and all its files? This can\'t be undone.')) { Fm.remove(f.name); reload(); } }, 'danger']);
+      A.push(['f1f8', 'Delete', function () { if (confirm('Delete /www/' + f.name + '/ and all its files? This can\'t be undone.')) deleteSite(f.name, reload); }, 'danger']);
       return dropdown(anchor, '/www/' + f.name + '/', A);
     }
     if (f.dir) A.push(['f07c', 'Open', function () { openFiles(cur.name, rel); }]);
@@ -967,6 +967,10 @@
     var n = prompt('New name for /www/' + name + '/ (it becomes the address, e.g. ' + name + '.localhost)', name);
     if (n === null || !n.trim() || n === name) return;
     call('renameSite', [name, n.trim()], function (r) { Fm.toastMsg('Renamed to /www/' + r + '/'); refresh(); });
+  }
+  // Deletes a whole site folder. Failures come back as an error dialog instead of nothing.
+  function deleteSite(name, done) {
+    call('removeSite', [name], function () { Fm.toastMsg('Deleted /www/' + name + '/'); if (done) done(); else refresh(); });
   }
   // A bottom sheet of actions. Labels may start with an icon glyph and a space.
   function sheet(title, acts, scroll, img) {
