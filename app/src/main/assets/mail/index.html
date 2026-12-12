@@ -27,6 +27,9 @@
   .item .who { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .item.seen .who { font-weight: 400; }
   .item .when { color: var(--muted); font-size: 12px; flex: none; }
+  /* A one-time code from the message, under the time. Tap to copy. */
+  .item .rc { margin-top: 4px; font-size: 12px; font-weight: 700; letter-spacing: .06em; color: var(--accent); border: 1px solid var(--accent); border-radius: 6px; padding: 0 6px; margin-left: auto; width: fit-content; }
+  .item .rc:empty { display: none; }
   .item .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
   .item.seen .sub { color: var(--muted); }
   .empty { text-align: center; color: var(--muted); padding: 50px 20px; line-height: 1.5; }
@@ -223,7 +226,7 @@ function drawList() {
   }
   const all = acc === 'all';
   m.innerHTML = rows.map((x, i) => groupHead(rows, i) + '<div class="item' + (x.seen ? ' seen' : '') + (all ? ' tag" style="--tag:' + accColor(x.acc) : '') + '" data-own-press data-i="' + i + '"><div class="ck">&#xf00c;</div><div class="dot"></div><div class="body"><div class="top"><div class="who">' +
-    esc(folder === 'Sent' ? 'To: ' + (x.to || '') : x.from || x.fromFull || '(unknown)') + '</div><div class="when">' + esc(ago(x.date)) + '</div></div><div class="sub">' + (x.starred ? '<span class="fa" style="color:#e0a800;font-size:12px">&#xf005;</span> ' : '') + (x.important ? '<span class="fa" style="color:#d93025;font-size:12px">&#xf12a;</span> ' : '') + esc(x.subject) + (labelsOf(x).length ? ' <span class="lbls">' + esc(labelsOf(x).join(' · ')) + '</span>' : '') + '</div><div class="snip" data-sk="' + esc(snipKey(x)) + '">' + esc(snipOf(x)) + '</div></div></div>').join('') +
+    esc(folder === 'Sent' ? 'To: ' + (x.to || '') : x.from || x.fromFull || '(unknown)') + '</div><div class="when">' + esc(ago(x.date)) + '<div class="rc" data-ck="' + esc(snipKey(x)) + '"></div></div></div><div class="sub">' + (x.starred ? '<span class="fa" style="color:#e0a800;font-size:12px">&#xf005;</span> ' : '') + (x.important ? '<span class="fa" style="color:#d93025;font-size:12px">&#xf12a;</span> ' : '') + esc(x.subject) + (labelsOf(x).length ? ' <span class="lbls">' + esc(labelsOf(x).join(' · ')) + '</span>' : '') + '</div><div class="snip" data-sk="' + esc(snipKey(x)) + '">' + esc(snipOf(x)) + '</div></div></div>').join('') +
     (msgs.length < total ? '<div class="btns" style="justify-content:center"><button id="more">Show older</button></div>' : '');
   m.querySelectorAll('.item').forEach(el => {
     const x = rows[+el.dataset.i];
@@ -706,8 +709,17 @@ const snipOf = x => (listCache('mailSnip|' + snipKey(x)) || {}).text || '';
 let snipQueue = [], snipBusy = false;
 function queueSnippets(rows) {
   if (acc === 'local') return;
-  rows.slice(0, 15).forEach(x => { if (!snipOf(x) && !snipQueue.some(q => snipKey(q) === snipKey(x))) snipQueue.push(x); });
+  rows.forEach(x => { const c = codeOf(x); if (c) paintCode(snipKey(x), c); });
+  rows.slice(0, 15).forEach(x => { if ((!snipOf(x) || !listCache('mailCode|' + snipKey(x))) && !snipQueue.some(q => snipKey(q) === snipKey(x))) snipQueue.push(x); });
   runSnippets();
+}
+const codeOf = x => (listCache('mailCode|' + snipKey(x)) || {}).code || '';
+/** Shows a message's code under its time; tapping the chip copies it (and does not open the message). */
+function paintCode(k, code) {
+  document.querySelectorAll('[data-ck="' + CSS.escape(k) + '"]').forEach(el => {
+    el.textContent = code;
+    el.onclick = code ? (e => { e.stopPropagation(); if (navigator.clipboard) navigator.clipboard.writeText(code).catch(() => {}); }) : null;
+  });
 }
 async function runSnippets() {
   if (snipBusy) return; snipBusy = true;
@@ -715,7 +727,8 @@ async function runSnippets() {
     const x = snipQueue.shift(), k = snipKey(x);
     try {
       const r = await call('snippet', x.acc || acc, x.folder || folder, x.uid);
-      try { localStorage.setItem('mailSnip|' + k, JSON.stringify({ text: r.text || '' })); } catch (e) {}
+      try { localStorage.setItem('mailSnip|' + k, JSON.stringify({ text: r.text || '' })); localStorage.setItem('mailCode|' + k, JSON.stringify({ code: r.code || '' })); } catch (e) {}
+      paintCode(k, r.code || '');
       const el = document.querySelector('[data-sk="' + CSS.escape(k) + '"]'); if (el) el.textContent = r.text || '';
     } catch (e) {}
   }

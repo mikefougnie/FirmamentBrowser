@@ -1228,12 +1228,14 @@ class MainActivity : AppCompatActivity(), TabHost {
     @Volatile var isResumedNow = false; private set
 
     // A security code that arrived by mail, waiting for a code field to type it into (for three minutes).
-    private var pendingOtp: Pair<String, Long>? = null
-    fun codeArrived(code: String) = runOnUiThread { pendingOtp = code to System.currentTimeMillis(); if (isResumedNow) fillOtp() }
-    /** Types the pending code into the page in front, if that page is asking for one. */
+    private var pendingOtp: Triple<String, Long, String?>? = null
+    /** A code arrived by mail, for [site] when the mail names one. */
+    fun codeArrived(code: String, site: String? = null) = runOnUiThread { pendingOtp = Triple(code, System.currentTimeMillis(), site); if (isResumedNow) fillOtp() }
+    /** Types the pending code into the page in front, if that page is asking for one and is the site the code is for. */
     fun fillOtp() {
-        val (code, t) = pendingOtp ?: return
+        val (code, t, site) = pendingOtp ?: return
         if (System.currentTimeMillis() - t > 180_000L) { pendingOtp = null; return }
+        if (site != null && !SecurityCodes.siteMatches(android.net.Uri.parse(tab()?.url ?: return).host ?: return, site)) return
         val web = (tab() as? BlinkTab)?.web ?: return
         web.evaluateJavascript(SecurityCodes.typeScript(code)) { r -> if (r == "true") pendingOtp = null }
     }

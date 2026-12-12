@@ -69,7 +69,11 @@ object MailWatch {
                 if (top != last) p.edit().putLong("last_$id", top).apply()
                 // Security codes in the new mail: shown on the notification, and typed into a page that asks for one.
                 val codes = if (fresh.isNotEmpty() && fresh.size <= 5) SecurityCodes.forNew(id, fresh.map { it.optString("uid") }) else emptyMap()
-                if (SecurityCodes.autoFill(c)) codes.values.firstOrNull { it.second }?.let { MainActivity.instance?.codeArrived(it.first) }
+                if (SecurityCodes.autoFill(c)) codes.entries.firstOrNull { it.value.second }?.let { (uid, p) ->
+                    val text = runCatching { Mail.peekText(id, "INBOX", uid) }.getOrNull() ?: ""
+                    val from = fresh.firstOrNull { it.optString("uid") == uid }?.optString("fromFull") ?: ""
+                    MainActivity.instance?.codeArrived(p.first, SecurityCodes.siteFor(text, from))
+                }
                 if (notify && fresh.isNotEmpty() && Mail.notifyMode() != "off" && !mailOpen) notifyNew(c, id, fresh, codes)
             }
         }

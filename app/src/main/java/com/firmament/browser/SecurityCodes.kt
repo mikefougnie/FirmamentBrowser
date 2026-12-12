@@ -51,6 +51,21 @@ object SecurityCodes {
 
     fun autoFill(c: Context): Boolean = c.getSharedPreferences("prefs", Context.MODE_PRIVATE).getBoolean("autoCode", true)
 
+    private val siteMention = Regex("""(?<![\w@/.-])((?:[a-z0-9-]+\.)+(?:com|net|org|io|co|us|app|dev|ai|edu|gov|info|bank|shop|store))(?![\w@-])""", RegexOption.IGNORE_CASE)
+
+    /** The website a code is for: a domain named in the mail ("security code for example.com"), else the sender's domain. */
+    fun siteFor(text: String, fromFull: String): String? {
+        val t = text.take(6000).replace(tags, " ")
+        siteMention.find(t)?.let { return it.groupValues[1].lowercase() }
+        return fromFull.substringAfter('@', "").trim().trim('>', ' ', '"').lowercase().takeIf { it.contains('.') }
+    }
+
+    /** Whether a page on [tabHost] is the site a code is for (a subdomain counts). */
+    fun siteMatches(tabHost: String, site: String): Boolean {
+        val h = tabHost.lowercase().removePrefix("www.")
+        return h == site || site.endsWith(".$h") || h.endsWith(".$site")
+    }
+
     /** Codes in the new messages [uids] of account [acc]. Read without marking them as read. */
     fun forNew(acc: String, uids: List<String>): Map<String, Pair<String, Boolean>> {
         val out = HashMap<String, Pair<String, Boolean>>()
