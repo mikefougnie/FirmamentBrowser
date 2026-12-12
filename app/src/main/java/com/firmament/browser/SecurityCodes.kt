@@ -11,22 +11,42 @@ import android.widget.Toast
 object SecurityCodes {
     /** Markup, links, colour codes and entities are removed first, so their digits are never a code. */
     private val tags = Regex("""<style[\s\S]*?</style>|<script[\s\S]*?</script>|<[^>]+>|https?://\S+|www\.\S+|#[0-9a-fA-F]{3,8}\b|&#?\w+;""")
-    /** A code word, then the number close behind it on the same line: "security code 468496", "code: 123 456". */
-    private val keyword = Regex("""(?<![\w#/=&.-])(?:security code|verification code|passcode|one[- ]time (?:code|passcode|password)|otp|pin|code)\b[^\w\n]{0,4}(?:is|:|-|=)?[^\w\n]{0,4}(\d{3}[- ]?\d{3}|\d{4,8})(?![\w%$/-]|[.,]\d)""", RegexOption.IGNORE_CASE)
-    /** A bare six-digit number counts only where the mail talks about signing in or verifying. */
-    private val bareContext = Regex("""verif|sign.?in|log.?in|authenticat|one.?time|expires? in|do not share""", RegexOption.IGNORE_CASE)
+    /** Only a number labelled as a sign-in or verification code: "security code 468496", "OTP: 554411". Promo, zip, error and order numbers never match these words. */
+    private val strong = Regex("""(?<![\w#/=&.-])(?:(?:security|verification|verify|confirmation|sign[- ]?in|log[- ]?in|login|authentication|access|one[- ]time|2fa|two[- ]factor|two[- ]step|mfa|passcode)\s+(?:code|passcode|number)|otp|passcode)\b[^\w\n]{0,4}(?:is|:|-|=)?[^\w\n]{0,4}(\d{3}[- ]\d{3}|\d{4,8})(?![\w%$/-]|[.,]\d)""", RegexOption.IGNORE_CASE)
+    /** A plain "code is 123456": counts only when the mail is about signing in or verifying, and the word before it is not promo, order or the like. */
+    private val plain = Regex("""(?<![\w#/=&.-])code\b[^\w\n]{0,4}(?:is|:|-|=)?[^\w\n]{0,4}(\d{3}[- ]\d{3}|\d{4,8})(?![\w%$/-]|[.,]\d)""", RegexOption.IGNORE_CASE)
+    /** The mail is about signing in or verifying. */
+    private val verifyContext = Regex("""verif|sign.?in|log.?in|authenticat|one.?time|passcode|two.?(?:factor|step)|2fa|do not share|don'?t share""", RegexOption.IGNORE_CASE)
+    /** Words just before a number that mean it is not a code: promo codes, order or tracking numbers, prices, colours. */
+    private val notCode = Regex("""promo|coupon|discount|gift|reward|referral|zip|postal|error|order|tracking|invoice|item|sku|product|store|colou?r|price|account|\bref\b|#|\$""", RegexOption.IGNORE_CASE)
+    /** A bare six-digit number is a code only right after a code word, in a sign-in or verification mail. */
+    private val introduced = Regex("""(?:code|enter|use|is|passcode|:)\s*$""", RegexOption.IGNORE_CASE)
     private val bare = Regex("""(?<![\d#/=&.,$%-])(\d{6})(?![\d%/-]|[.,]\d)""")
 
-    /** The code in [text], and whether the text says what it is ("code 123456"). A bare six-digit number is not typed. */
+    private fun isYear(g: String) = g.length == 4 && g.toInt() in 1900..2099
+
+    /** The code in [text], and whether the text labels it as a code ("security code 123456"). A bare six-digit number is not typed. */
     fun find(text: String): Pair<String, Boolean>? {
         val t = text.take(6000).replace(tags, " ")
-        for (m in keyword.findAll(t)) {
+        for (m in strong.findAll(t)) {
             val g = m.groupValues[1]
-            if (g.length == 4 && g.toInt() in 1900..2099) continue   // a year, not a code
-            return g.filter(Char::isDigit) to true
+            if (!isYear(g)) return g.filter(Char::isDigit) to true
         }
-        if (!bareContext.containsMatchIn(t)) return null
-        return bare.find(t)?.let { it.groupValues[1] to false }
+        if (verifyContext.containsMatchIn(t)) {
+            for (m in plain.findAll(t)) {
+                val g = m.groupValues[1]
+                if (isYear(g) || notCode.containsMatchIn(t.substring(maxOf(0, m.range.first - 25), m.range.first))) continue
+                return g.filter(Char::isDigit) to true
+            }
+        }
+        for (m in bare.findAll(t)) {
+            val g = m.groupValues[1]
+            if (!introduced.containsMatchIn(t.substring(maxOf(0, m.range.first - 20), m.range.first))) continue
+            if (!verifyContext.containsMatchIn(t.substring(maxOf(0, m.range.first - 60), minOf(t.length, m.range.last + 61)))) continue
+            if (notCode.containsMatchIn(t.substring(maxOf(0, m.range.first - 25), m.range.first))) continue
+            return g to false
+        }
+        return null
     }
 
     fun autoFill(c: Context): Boolean = c.getSharedPreferences("prefs", Context.MODE_PRIVATE).getBoolean("autoCode", true)
