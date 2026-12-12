@@ -11,8 +11,8 @@
     }
     return false;
   }
-  // Things you drag (draggable items, touch-action:none boards, canvases) are not pulled or scrolled:
-  // a touch that starts on one is never a refresh, and once it starts a drag the page keeps the moves.
+  // Things you drag (draggable items, touch-action:none boards, canvases) never start a pull-to-refresh.
+  // The page's own scrolling is left alone: blocking moves on these elements stalled scrolling on video and results pages.
   function dragLike(el) {
     for (; el && el.nodeType === 1; el = el.parentElement) {
       if (el.draggable || el.getAttribute('draggable') === 'true' || el.tagName === 'CANVAS') return true;
@@ -21,11 +21,7 @@
     }
     return false;
   }
-  var dragging = false;
   addEventListener('touchstart', function (e) {
-    try { dragging = dragLike(e.target); FmScroll.t(dragging || scrolledUp(e.target)); } catch (x) {}
+    try { FmScroll.t(dragLike(e.target) || scrolledUp(e.target)); } catch (x) {}
   }, { capture: true, passive: true });
-  addEventListener('touchmove', function (e) { if (dragging && e.cancelable) e.preventDefault(); }, { passive: false });
-  addEventListener('touchend', function () { dragging = false; }, { capture: true, passive: true });
-  addEventListener('touchcancel', function () { dragging = false; }, { capture: true, passive: true });
 })();
