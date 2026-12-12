@@ -414,6 +414,31 @@ open class ToolActivity(private val toolId: String) : AppCompatActivity() {
             override fun shouldOverrideUrlLoading(v: android.webkit.WebView, r: android.webkit.WebResourceRequest) =
                 r.isForMainFrame && r.url.host != "appassets.androidplatform.net"
         }
+        // The tools' own confirm, prompt and alert (Delete, Rename, "Run it?"): shown natively so they get an answer.
+        // Without this, Android answers every confirm with "no" and every prompt with nothing, and the action silently does nothing.
+        val dialogTitle: (String?) -> String = { url -> runCatching { android.net.Uri.parse(url).host }.getOrNull() ?: "This page" }
+        w.webChromeClient = object : android.webkit.WebChromeClient() {
+            override fun onJsAlert(v: android.webkit.WebView, url: String?, msg: String?, r: android.webkit.JsResult): Boolean {
+                android.app.AlertDialog.Builder(this@ToolActivity).setTitle(dialogTitle(url)).setMessage(msg)
+                    .setPositiveButton("OK") { _, _ -> r.confirm() }.setOnCancelListener { r.confirm() }.show()
+                return true
+            }
+            override fun onJsConfirm(v: android.webkit.WebView, url: String?, msg: String?, r: android.webkit.JsResult): Boolean {
+                android.app.AlertDialog.Builder(this@ToolActivity).setTitle(dialogTitle(url)).setMessage(msg)
+                    .setPositiveButton("OK") { _, _ -> r.confirm() }.setNegativeButton("Cancel") { _, _ -> r.cancel() }
+                    .setOnCancelListener { r.cancel() }.show()
+                return true
+            }
+            override fun onJsPrompt(v: android.webkit.WebView, url: String?, msg: String?, def: String?, r: android.webkit.JsPromptResult): Boolean {
+                val input = android.widget.EditText(this@ToolActivity).apply { setText(def ?: ""); setSelection(text.length) }
+                val pad = (resources.displayMetrics.density * 16).toInt()
+                input.setPadding(pad, pad / 2, pad, pad / 2)
+                android.app.AlertDialog.Builder(this@ToolActivity).setTitle(dialogTitle(url)).setMessage(msg).setView(input)
+                    .setPositiveButton("OK") { _, _ -> r.confirm(input.text.toString()) }
+                    .setNegativeButton("Cancel") { _, _ -> r.cancel() }.setOnCancelListener { r.cancel() }.show()
+                return true
+            }
+        }
         t.attach(w)
         val root = android.widget.FrameLayout(this).apply { setBackgroundColor(Breeze.pal(this@ToolActivity).window) }
         w.setBackgroundColor(Breeze.pal(this).window)
