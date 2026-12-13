@@ -1764,28 +1764,38 @@ class MainActivity : AppCompatActivity(), TabHost {
             val len = (if (land) height else width).toFloat()
             val thick = (if (land) width else height).toFloat()
             if (len <= 0f || thick <= 0f) return
-            val r = dp(10).toFloat()
             val mid = len / 2
-            val half = dp(50).toFloat()   // the neutral band in the middle is 100dp wide: the grip drags there
+            val half = dp(50).toFloat()   // the neutral 100dp band in the middle is not part of either tab: the grip drags there
+            val rad = dp(16).toFloat()    // how far each tab curls down or up at its inner end
+            val over = dp(10).toFloat()   // the parts of the tabs that run off the bar
             c.drawColor(pal.alt)
-            // Both tabs stop at the band's edges. The S-curve runs through the band, from the first tab's bottom to the second tab's top.
-            fun place(x: android.graphics.RectF) = if (land) android.graphics.RectF(x.top, x.left, x.bottom, x.right) else x
-            drawTab(c, place(android.graphics.RectF(mid + half, -r, len + r, thick)), r, focusA)
-            drawTab(c, place(android.graphics.RectF(-r, 0f, mid - half, thick + r)), r, !focusA)
-            fun pt(along: Float, across: Float) = if (land) floatArrayOf(across, along) else floatArrayOf(along, across)
-            val p0 = pt(mid + half, thick); val c1 = pt(mid, thick); val c2 = pt(mid, 0f); val p3 = pt(mid - half, 0f)
-            val s = android.graphics.Path()
-            s.moveTo(p0[0], p0[1]); s.cubicTo(c1[0], c1[1], c2[0], c2[1], p3[0], p3[1])
-            edge.color = pal.border; edge.strokeWidth = dp(2).toFloat()
-            c.drawPath(s, edge)
+            // First pane: hangs from the top edge on the far side of the band, curling down at its inner end.
+            val left = mid + half
+            val a = android.graphics.Path()
+            a.moveTo(left, -over); a.lineTo(left, thick - rad)
+            a.arcTo(android.graphics.RectF(left, thick - 2 * rad, left + 2 * rad, thick), 180f, -90f, false)
+            a.lineTo(len + over, thick); a.lineTo(len + over, -over); a.close()
+            // Second pane: rises from the bottom edge on the near side of the band, curling up at its inner end.
+            val right = mid - half
+            val b = android.graphics.Path()
+            b.moveTo(-over, 0f); b.lineTo(right - rad, 0f)
+            b.arcTo(android.graphics.RectF(right - 2 * rad, 0f, right, 2 * rad), 270f, 90f, false)
+            b.lineTo(right, thick + over); b.lineTo(-over, thick + over); b.close()
+            if (land) {
+                // Landscape: the same shapes turned on their side (first pane at the bottom, second at the top).
+                val m = android.graphics.Matrix().apply { setValues(floatArrayOf(0f, 1f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)) }
+                a.transform(m); b.transform(m)
+            }
+            drawTab(c, a, focusA)
+            drawTab(c, b, !focusA)
         }
 
-        private fun drawTab(c: android.graphics.Canvas, rect: android.graphics.RectF, r: Float, focused: Boolean) {
+        private fun drawTab(c: android.graphics.Canvas, path: android.graphics.Path, focused: Boolean) {
             fill.color = pal.view
-            c.drawRoundRect(rect, r, r, fill)
+            c.drawPath(path, fill)
             edge.color = if (focused) pal.accent else pal.border
             edge.strokeWidth = dp(if (focused) 2 else 1).toFloat()
-            c.drawRoundRect(rect, r, r, edge)
+            c.drawPath(path, edge)
         }
     }
 
