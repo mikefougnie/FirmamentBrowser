@@ -6,6 +6,7 @@
 <title>Email</title>
 <link rel="stylesheet" href="../shared/tool.css">
 <script src="../shared/theme.js"></script>
+<script src="../shared/nmenu.js"></script>
 <style>
   @font-face { font-family: FA; src: url('../fonts/fa-solid-900.ttf'); }
   .fa { font-family: FA; font-style: normal; font-weight: 900; }
@@ -330,6 +331,7 @@ function holdItem(el, fn) {
   el.addEventListener('contextmenu', e => e.preventDefault());
 }
 function sheet(title, sub, opts) {
+  if (fmNativeMenu(title, sub, [{ opts: opts }], null)) return;
   const bg = document.createElement('div'); bg.className = 'shBg';
   bg.innerHTML = '<div class="sheet"><div class="sh"><b>' + esc(title) + '</b><small>' + esc(sub || '') + '</small></div>' +
     opts.map((o, i) => '<div class="so' + (o[3] ? ' danger' : '') + '" data-o="' + i + '"><span class="fa">' + o[0] + '</span>' + esc(o[1]) + '</div>').join('') + '</div>';
@@ -399,6 +401,7 @@ function itemMenu(x, el) {
 }
 // A sheet with headed groups of options, and an optional icon bar above its title.
 function panel(title, subHtml, groups, icons) {
+  if (fmNativeMenu(title, subHtml, groups, icons)) return;
   const bg = document.createElement('div'); bg.className = 'shBg';
   const acts = [], act = fn => acts.push(fn) - 1;
   // The icon row holds the actions, then minimize and close at its right, as in Firmament's other menus.

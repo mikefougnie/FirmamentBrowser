@@ -6,6 +6,7 @@
 <title>Server</title>
 <link rel="stylesheet" href="../shared/tool.css">
 <script src="../shared/theme.js"></script>
+<script src="../shared/nmenu.js"></script>
 <style>
   body { display: block; overflow-y: auto; }
   body > .bar { position: sticky; top: 0; z-index: 6; }
@@ -882,6 +883,7 @@
   /** A Breeze-style dropdown under (or above) the button that opened it. Items: [glyph hex, label, fn, cls] or '-'. */
   function dropdown(anchor, title, items) {
     closeMenus();
+    if (fmNativeMenu(title, '', [{ opts: items.filter(function (x) { return x !== '-'; }).map(function (x) { return [x[0] ? String.fromCharCode(parseInt(x[0], 16)) : '', x[1], x[2], x[3] === 'danger']; }) }], null)) return;
     if (!anchor || !anchor.getBoundingClientRect) return sheet(title, items.filter(function (x) { return x !== '-'; }).map(function (x) { return [String.fromCharCode(parseInt(x[0], 16)) + ' ' + x[1], x[2], x[3]]; }));
     var bg = el('div', { className: 'ddBg' }), m = el('div', { className: 'dd' });
     if (title) m.appendChild(el('div', { className: 'ddT' }, title));
@@ -974,6 +976,7 @@
   }
   // A bottom sheet of actions. Labels may start with an icon glyph and a space.
   function sheet(title, acts, scroll, img) {
+    if (!img && fmNativeMenu(title, '', [{ opts: acts.map(function (a) { var m = /^([\s\u2003]*)([\uf000-\uf8ff]) (.*)$/.exec(a[0]); return m ? [m[2], m[3], a[1], a[2] === 'danger'] : ['', a[0].replace(/^[\s\u2003]+/, ''), a[1], a[2] === 'danger']; }) }], null)) return;
     var bg = el('div', { className: 'sheetBg' }), box = el('div', { className: 'sheet' });
     if (img) box.appendChild(el('img', { className: 'sheetImg', src: img }));
     box.appendChild(el('div', { className: 'sheetT' }, title));

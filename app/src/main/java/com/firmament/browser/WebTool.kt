@@ -68,6 +68,26 @@ abstract class WebTool(val act: AppCompatActivity) : ContextWrapper(act) {
                   catch (e: Throwable) { JSONObject().put("ok", false).put("error", e.message ?: e.toString()) }
         runOnUiThread { if (hasWeb) web.evaluateJavascript("fmDone(${JSONObject.quote(cb)}, $res)", null) }
     }
+    /**
+     * A page's action menu, shown as the browser's context menu (CtxMenu): the same top bar and rows everywhere.
+     * A pick calls fmMenuPick(id, index) in the page (see shared/nmenu.js).
+     */
+    fun showActionMenu(json: String) {
+        val o = runCatching { JSONObject(json) }.getOrNull() ?: return
+        val id = o.optString("id")
+        fun pick(i: Int) { if (hasWeb) web.evaluateJavascript("fmMenuPick(${JSONObject.quote(id)}, $i)", null) }
+        val bar = o.optJSONArray("bar")?.let { arr -> (0 until arr.length()).map { k ->
+            val b = arr.getJSONObject(k)
+            CtxMenu.Act(b.optString("g"), b.optString("l")) { pick(b.optInt("i")) }
+        } } ?: emptyList()
+        val rows = o.optJSONArray("rows")?.let { arr -> (0 until arr.length()).map { k ->
+            val r = arr.getJSONObject(k)
+            if (r.optBoolean("h")) CtxMenu.header(r.optString("l"))
+            else CtxMenu.Row(r.optString("l"), glyph = r.optString("g").ifEmpty { null }, danger = r.optBoolean("d")) { pick(r.optInt("i")) }
+        } } ?: emptyList()
+        CtxMenu.show(act, web, 0, 0, bar, rows)
+    }
+
     fun cancelled(cb: String) = web.evaluateJavascript("fmDone(${JSONObject.quote(cb)}, {ok:false,error:'Cancelled'})", null)
 
     // ---- Pickers: registered on the activity's result registry (works for a tab or a window) ----
@@ -172,6 +192,8 @@ abstract class WebTool(val act: AppCompatActivity) : ContextWrapper(act) {
         @JavascriptInterface fun scratchSet(text: String) { TextStore.scratchpad = text; toast("Copied to scratchpad (${text.length / 1024} KB)") }
         @JavascriptInterface fun incoming(): String = incoming.also { incoming = "" }
         @JavascriptInterface fun toastMsg(s: String) = toast(s)
+        /** A page's action menu, drawn as the browser's context menu. */
+        @JavascriptInterface fun actionMenu(json: String) = runOnUiThread { showActionMenu(json) }
         @JavascriptInterface fun toastMsg(s: String, long: Boolean) = runOnUiThread { notice(s, long) }
         @JavascriptInterface fun close() = finish()
         @JavascriptInterface fun theme(): String = if (Breeze.isDark(act)) "dark" else "light"
