@@ -4025,13 +4025,17 @@ class MainActivity : AppCompatActivity(), TabHost {
     private class Fetched(val name: String, val mime: String, val bytes: ByteArray)
 
     private fun fetchImage(tab: BrowserTab, img: String, then: (Fetched) -> Unit) {
+        // WebView calls must happen on the main thread, so the user agent and cookies are read here, not in the background.
+        val ua = (tab as? BlinkTab)?.web?.settings?.userAgentString
+        val cookie = tab.cookieHeader(img)
+        val referer = tab.url
         kotlin.concurrent.thread {
             runCatching {
                 val conn = java.net.URL(img).openConnection() as java.net.HttpURLConnection
                 conn.instanceFollowRedirects = true; conn.connectTimeout = 15_000; conn.readTimeout = 30_000
-                (tab as? BlinkTab)?.web?.settings?.userAgentString?.let { conn.setRequestProperty("User-Agent", it) }
-                tab.cookieHeader(img)?.let { conn.setRequestProperty("Cookie", it) }
-                if (tab.url.isNotBlank()) conn.setRequestProperty("Referer", tab.url)
+                ua?.let { conn.setRequestProperty("User-Agent", it) }
+                cookie?.let { conn.setRequestProperty("Cookie", it) }
+                if (referer.isNotBlank()) conn.setRequestProperty("Referer", referer)
                 val bytes = conn.inputStream.use { it.readBytes() }
                 if (bytes.size > 25_000_000) error("that image is too big")
                 val mime = (conn.contentType ?: "image/png").substringBefore(';').trim()
