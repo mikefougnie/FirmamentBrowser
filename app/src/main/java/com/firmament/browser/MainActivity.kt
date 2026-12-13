@@ -1526,6 +1526,11 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
         groups.forEach { (id, grp) -> if (t.group != id) items += ListPopup.Item("Add to “${grp.name}”", "\uf0fe", glyphColor = grp.color) { t.group = id; renderTabs(); saveTabs() } }
         if (t.group != null) items += ListPopup.Item("Remove from group", "\uf248") { val g = t.group; t.group = null; if (tabs.none { it.group == g }) groups.remove(g); renderTabs(); saveTabs() }
+        // Split screen with a group: this tab goes beside one of the group's tabs.
+        groups.forEach { (id, grp) ->
+            if (t.group == id || tabs.none { it.group == id }) return@forEach
+            items += ListPopup.Item("Split screen with \u201c${grp.name}\u201d", "\uf0db", glyphColor = grp.color) { splitWithGroup(t, id) }
+        }
         items += ListPopup.header("Tab")
         items += ListPopup.Item("Duplicate", "\uf24d") { val n = newTab(t.url, false, t.engine, t.session); n.group = t.group; renderTabs() }
         items += ListPopup.Item("Close other tabs", "\uf00d") { tabs.filter { it !== t }.forEach { closeTab(it) } }
@@ -1876,6 +1881,14 @@ class MainActivity : AppCompatActivity(), TabHost {
         (o as? GeckoTab)?.setActive(true)
         if (!urlBar.hasFocus()) urlBar.setText(shownUrl(o.url))
         applyStripColor(); layoutSplit(); onTabChanged(o)
+    }
+
+    /** Split screen between [t] and a tab of group [g]: the group's first tab goes beside [t]. Any split already open ends first. */
+    private fun splitWithGroup(t: BrowserTab, g: String) {
+        val pick = tabs.firstOrNull { it.group == g && it !== t } ?: return
+        if (splitOther != null) exitSplit()
+        switchTo(tabs.indexOf(t))
+        startSplit(pick)
     }
 
     private fun splitChoices(): List<MenuChoice> {
