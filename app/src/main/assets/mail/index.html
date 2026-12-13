@@ -728,19 +728,19 @@ let snipQueue = [], snipBusy = false;
 function queueSnippets(rows) {
   if (acc === 'local') return;
   rows.forEach(x => paintCode(snipKey(x)));
-  rows.slice(0, 15).forEach(x => { if ((!snipOf(x) || !listCache('mailCode|' + snipKey(x)) || !listCache('mailBill|' + snipKey(x)) || !listCache('mailTrack|' + snipKey(x))) && !snipQueue.some(q => snipKey(q) === snipKey(x))) snipQueue.push(x); });
+  rows.slice(0, 15).forEach(x => { if ((!snipOf(x) || !listCache('mailCode|' + snipKey(x)) || !listCache('mailBill2|' + snipKey(x)) || !listCache('mailTrack|' + snipKey(x))) && !snipQueue.some(q => snipKey(q) === snipKey(x))) snipQueue.push(x); });
   runSnippets();
 }
 const codeOf = x => (listCache('mailCode|' + snipKey(x)) || {}).code || '';
 // Bills: the amount and due date a message asks for, read with the snippet and kept like the code.
 let lastRows = [];
-const billOf = x => { const b = listCache('mailBill|' + snipKey(x)); return b && b.amount ? b : null; };
+const billOf = x => { const b = listCache('mailBill2|' + snipKey(x)); return b && b.amount ? b : null; };
 function localToday() { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
 function billState(b) { return { over: !!b.pastDue || (!!b.dueIso && b.dueIso < localToday()), coll: !!b.collections }; }
 function billText(b) { const s = billState(b); return (s.coll ? 'COLLECTIONS · ' : s.over ? 'PAST DUE · ' : '') + b.amount + (b.dueLabel ? ' due ' + b.dueLabel : ''); }
 /** A bill's row tint (collections); the chip itself is painted in the code slot. */
 function paintBill(k) {
-  const b = listCache('mailBill|' + k), s = b && b.amount ? billState(b) : null;
+  const b = listCache('mailBill2|' + k), s = b && b.amount ? billState(b) : null;
   document.querySelectorAll('[data-ck="' + CSS.escape(k) + '"]').forEach(el => { const it = el.closest('.item'); if (it) it.classList.toggle('coll', !!s && s.coll); });
   paintCode(k);
 }
@@ -767,7 +767,7 @@ function wireBillBar() {
 /** The chip in the message's overlay slot: the code; else the bill (red, same spot); else the package's carrier and last digits. Tapping copies. */
 function paintCode(k) {
   const code = (listCache('mailCode|' + k) || {}).code || '';
-  const b = listCache('mailBill|' + k), st = b && b.amount ? billState(b) : null;
+  const b = listCache('mailBill2|' + k), st = b && b.amount ? billState(b) : null;
   const t = listCache('mailTrack|' + k);
   let text = '', cls = 'rc', copy = '';
   if (code) { text = code; copy = code; }
@@ -786,7 +786,7 @@ async function runSnippets() {
     try {
       const r = await call('snippet', x.acc || acc, x.folder || folder, x.uid);
       try { localStorage.setItem('mailSnip|' + k, JSON.stringify({ text: r.text || '' })); localStorage.setItem('mailCode|' + k, JSON.stringify({ code: r.code || '' })); } catch (e) {}
-      try { localStorage.setItem('mailBill|' + k, JSON.stringify(r.bill || {})); } catch (e) {}
+      try { localStorage.setItem('mailBill2|' + k, JSON.stringify(r.bill || {})); } catch (e) {}
       try { localStorage.setItem('mailTrack|' + k, JSON.stringify(r.track || {})); } catch (e) {}
       paintBill(k); updateBillBar();
       const el = document.querySelector('[data-sk="' + CSS.escape(k) + '"]'); if (el) el.textContent = r.text || '';

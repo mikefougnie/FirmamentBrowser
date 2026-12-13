@@ -17,8 +17,9 @@ object Bills {
             .put("dueLabel", dueLabel ?: "").put("pastDue", pastDue).put("collections", collections)
     }
 
-    private val dueWord = Regex("""amount\s+due|balance\s+due|total\s+due|payment\s+due|past\s+due|due\s+(?:on|by)|pay\s+by|amount\s+owed|minimum\s+payment""", RegexOption.IGNORE_CASE)
-    private val amount = Regex("""(?:US\$|\$|USD\s?)\s?\d{1,3}(?:,\d{3})+(?:\.\d{2})?|(?:US\$|\$|USD\s?)\s?\d+(?:\.\d{2})?""", RegexOption.IGNORE_CASE)
+    private val dueWord = Regex("""amount\s+owed|balance\s+owed|you\s+owe|total\s+owed|(?:current|outstanding|statement|account|total|unpaid)\s+balance|balance\s+due|amount\s+due|total\s+due|payment\s+due|past\s+due|due\s+(?:on|by)|pay\s+by|minimum\s+payment""", RegexOption.IGNORE_CASE)
+    // With a $ or USD, or a comma-grouped amount with cents (statements often leave the $ off).
+    private val amount = Regex("""(?:US\$|\$|USD\s?)\s?\d{1,3}(?:,\d{3})+(?:\.\d{2})?|(?:US\$|\$|USD\s?)\s?\d+(?:\.\d{2})?|\b\d{1,3}(?:,\d{3})+\.\d{2}\b""", RegexOption.IGNORE_CASE)
     private val notBill = Regex("""payment\s+(?:received|confirmed|processed|was\s+successful)|thank\s+you\s+for\s+your\s+payment|paid\s+in\s+full|you\s+paid|\breceipt\b|was\s+charged|\brefund""", RegexOption.IGNORE_CASE)
     private val pastDue = Regex("""past\s+due|overdue|late\s+fee|final\s+notice|second\s+notice|final\s+demand""", RegexOption.IGNORE_CASE)
     private val collections = Regex("""in\s+collections?|collection\s+agency|referred\s+to\s+(?:a\s+)?collections?|credit\s+bureau|charge-?off""", RegexOption.IGNORE_CASE)
