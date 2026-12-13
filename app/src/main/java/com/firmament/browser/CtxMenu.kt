@@ -76,7 +76,7 @@ object CtxMenu {
         fun resizeTo(h: Int, fixed: Boolean) {
             fixedH = fixed
             wrapped.layoutParams = LinearLayout.LayoutParams(-1, if (fixed) 0 else WRAP_CONTENT, if (fixed) 1f else 0f)
-            maxBtn.text = if (maximized) "" else ""
+            maxBtn.text = if (maximized) "\uf066" else "\uf065"
             maxBtn.contentDescription = if (maximized) "Restore menu size" else "Maximize menu"
             popup.update(0, placeAt(h), popup.width, h)
         }
@@ -93,7 +93,7 @@ object CtxMenu {
             cells.forEach { c -> (c.layoutParams as? LinearLayout.LayoutParams)?.let { it.height = dp(if (m) 40 else 54); c.layoutParams = it } }
             barStrip?.setPadding(dp(6), dp(if (m) 2 else 6), dp(6), dp(if (m) 2 else 6))
             divider.visibility = if (m || rows.isEmpty()) View.GONE else View.VISIBLE
-            minBtn.text = if (m) "\uf2d0" else "\uf2d1"
+            minBtn.text = if (m) "\uf2d2" else "\uf2d1"
             minBtn.contentDescription = if (m) "Show the whole menu" else "Minimize to the icon bar"
             if (m) {
                 box.measure(View.MeasureSpec.makeMeasureSpec(popup.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
@@ -132,7 +132,7 @@ object CtxMenu {
         topBar.addView(gripView, LinearLayout.LayoutParams(0, dp(26), 1f))
         // Maximize fills the page; pressed again, it goes back to the size the menu had.
         maxBtn = TextView(a).apply {
-            text = "\uf2d0"; typeface = fa; textSize = 13f; setTextColor(pal.muted); gravity = Gravity.CENTER
+            text = "\uf065"; typeface = fa; textSize = 13f; setTextColor(pal.muted); gravity = Gravity.CENTER
             setPadding(dp(9), dp(6), dp(9), dp(6)); contentDescription = "Maximize menu"
             setOnClickListener {
                 if (maximized) {
