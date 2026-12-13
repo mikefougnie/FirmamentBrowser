@@ -7,6 +7,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -56,7 +57,29 @@ object CtxMenu {
         // dropped from a bar at that bar's bottom edge.
         lateinit var placeAt: (Int) -> Int
         lateinit var minBtn: TextView
+        lateinit var maxBtn: TextView
+        lateinit var gripView: TextView
+        lateinit var wrapped: View
         var minimized = false
+        // Size: a height the grip or maximize chose (null = the menu's own height), and whether it is maximized.
+        var userH: Int? = null
+        var restoreH: Int? = null
+        var maximized = false
+        var fixedH = false
+        val navInset = ViewCompat.getRootWindowInsets(parent)?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+        // The tallest the menu can go: to near the top of the page, or to the menu's own top edge when dropped.
+        fun maxAvail(): Int {
+            val rootH = parent.rootView.height
+            return if (below != null) rootH - navInset - below - dp(8) else rootH - navInset - dp(40)
+        }
+        // Sets the menu's height. Fixed heights let the list scroll inside the menu; otherwise it fits its content.
+        fun resizeTo(h: Int, fixed: Boolean) {
+            fixedH = fixed
+            wrapped.layoutParams = LinearLayout.LayoutParams(-1, if (fixed) 0 else WRAP_CONTENT, if (fixed) 1f else 0f)
+            maxBtn.text = if (maximized) "" else ""
+            maxBtn.contentDescription = if (maximized) "Restore menu size" else "Maximize menu"
+            popup.update(0, placeAt(h), popup.width, h)
+        }
         val cells = mutableListOf<View>()
         var barStrip: LinearLayout? = null
         var fullHeight = 0
@@ -72,8 +95,10 @@ object CtxMenu {
             divider.visibility = if (m || rows.isEmpty()) View.GONE else View.VISIBLE
             minBtn.text = if (m) "\uf2d0" else "\uf2d1"
             minBtn.contentDescription = if (m) "Show the whole menu" else "Minimize to the icon bar"
-            val h = if (m) { box.measure(View.MeasureSpec.makeMeasureSpec(popup.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED); box.measuredHeight } else fullHeight
-            popup.update(0, placeAt(h), popup.width, h)
+            if (m) {
+                box.measure(View.MeasureSpec.makeMeasureSpec(popup.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+                resizeTo(box.measuredHeight, false)
+            } else resizeTo(userH ?: fullHeight, userH != null)
         }
         minBtn = TextView(a).apply {
             text = "\uf2d1"; typeface = fa; textSize = 13f; setTextColor(pal.muted); gravity = Gravity.CENTER
@@ -82,10 +107,47 @@ object CtxMenu {
         }
         val topBar = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         topBar.addView(minBtn)
-        topBar.addView(TextView(a).apply {
+        // The grip: drag up (or down, for a menu dropped from a bar) to make the menu taller or shorter.
+        gripView = TextView(a).apply {
             text = "\uf7a4"; typeface = fa; textSize = 13f; setTextColor(pal.muted); gravity = Gravity.CENTER
-            contentDescription = "Menu grip"
-        }, LinearLayout.LayoutParams(0, dp(26), 1f))
+            contentDescription = "Drag to resize menu"
+            var startY = 0f
+            var startH = 0
+            setOnTouchListener { _, e ->
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        if (minimized) setMinimized(false)
+                        startY = e.rawY; startH = popup.height
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dy = (e.rawY - startY).roundToInt()
+                        val h = (if (below != null) startH + dy else startH - dy).coerceIn(dp(120), maxOf(dp(120), maxAvail()))
+                        userH = h; maximized = false
+                        resizeTo(h, true)
+                    }
+                }
+                true
+            }
+        }
+        topBar.addView(gripView, LinearLayout.LayoutParams(0, dp(26), 1f))
+        // Maximize fills the page; pressed again, it goes back to the size the menu had.
+        maxBtn = TextView(a).apply {
+            text = "\uf2d0"; typeface = fa; textSize = 13f; setTextColor(pal.muted); gravity = Gravity.CENTER
+            setPadding(dp(9), dp(6), dp(9), dp(6)); contentDescription = "Maximize menu"
+            setOnClickListener {
+                if (maximized) {
+                    maximized = false; userH = restoreH
+                    resizeTo(userH ?: fullHeight, userH != null)
+                } else {
+                    restoreH = userH
+                    if (minimized) setMinimized(false)
+                    maximized = true
+                    val mh = maxAvail(); userH = mh
+                    resizeTo(mh, true)
+                }
+            }
+        }
+        topBar.addView(maxBtn)
         topBar.addView(TextView(a).apply {
             text = "\uf00d"; typeface = fa; textSize = 13f; setTextColor(pal.muted); gravity = Gravity.CENTER
             setPadding(dp(9), dp(6), dp(9), dp(6)); contentDescription = "Close menu"
@@ -157,13 +219,13 @@ object CtxMenu {
             })
         }
         scroll = ScrollView(a).apply { addView(list); isVerticalScrollBarEnabled = false }
-        box.addView(ScrollCue.wrap(a, scroll, pal.muted))
+        wrapped = ScrollCue.wrap(a, scroll, pal.muted)
+        box.addView(wrapped)
 
         // A sheet: the full width of the page, stuck to the bottom edge (above the navigation bar),
         // with rounded top corners, like the app's other menus.
         val r = dp(14).toFloat()
         val sheetW = if (parent.width > 0) parent.width else dm.widthPixels
-        val navInset = ViewCompat.getRootWindowInsets(parent)?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
         // Dropped down from something above (below = its bottom edge): a little space above the buttons, rounded at the bottom.
         // The sheet is already placed above the navigation bar, so it adds no bottom inset of its own (that was the dead space).
         box.setPadding(0, 0, 0, if (below != null) dp(4) else 0)
