@@ -1732,17 +1732,18 @@ class MainActivity : AppCompatActivity(), TabHost {
                 when (e.actionMasked) {
                     android.view.MotionEvent.ACTION_DOWN -> {
                         v.parent?.requestDisallowInterceptTouchEvent(true)
+                        refresher.isEnabled = false   // holding the grip must not pull the page to refresh
                         val now = System.currentTimeMillis()
                         if (now - lastDown < 300) { splitRatio = 0.5f; splitMin = 0; layoutSplit() }
                         lastDown = now
                     }
                     android.view.MotionEvent.ACTION_MOVE -> dragSplit(e)
-                    else -> v.parent?.requestDisallowInterceptTouchEvent(false)
+                    else -> { v.parent?.requestDisallowInterceptTouchEvent(false); refresher.isEnabled = true }
                 }
                 true
             }
         }
-        addView(splitGrip, FrameLayout.LayoutParams(dp(64), MATCH_PARENT, Gravity.CENTER))
+        addView(splitGrip, FrameLayout.LayoutParams(dp(100), MATCH_PARENT, Gravity.CENTER))
     }
 
     /** A pane's control in the handle: an icon button with a touch area that is easy to hit. */
@@ -1764,13 +1765,19 @@ class MainActivity : AppCompatActivity(), TabHost {
             val thick = (if (land) width else height).toFloat()
             if (len <= 0f || thick <= 0f) return
             val r = dp(10).toFloat()
+            val mid = len / 2
+            val half = dp(50).toFloat()   // the neutral band in the middle is 100dp wide: the grip drags there
             c.drawColor(pal.alt)
-            // First pane: its tab hangs from the top edge on the right (the left edge, lower half, when landscape).
-            // Second pane: its tab rises from the bottom edge on the left (the right edge, upper half, when landscape).
-            // The corners that show are the rounded ones; the rest sit off the bar.
+            // Both tabs stop at the band's edges. The S-curve runs through the band, from the first tab's bottom to the second tab's top.
             fun place(x: android.graphics.RectF) = if (land) android.graphics.RectF(x.top, x.left, x.bottom, x.right) else x
-            drawTab(c, place(android.graphics.RectF(len / 2, -r, len + r, thick)), r, focusA)
-            drawTab(c, place(android.graphics.RectF(-r, 0f, len / 2, thick + r)), r, !focusA)
+            drawTab(c, place(android.graphics.RectF(mid + half, -r, len + r, thick)), r, focusA)
+            drawTab(c, place(android.graphics.RectF(-r, 0f, mid - half, thick + r)), r, !focusA)
+            fun pt(along: Float, across: Float) = if (land) floatArrayOf(across, along) else floatArrayOf(along, across)
+            val p0 = pt(mid + half, thick); val c1 = pt(mid, thick); val c2 = pt(mid, 0f); val p3 = pt(mid - half, 0f)
+            val s = android.graphics.Path()
+            s.moveTo(p0[0], p0[1]); s.cubicTo(c1[0], c1[1], c2[0], c2[1], p3[0], p3[1])
+            edge.color = pal.border; edge.strokeWidth = dp(2).toFloat()
+            c.drawPath(s, edge)
         }
 
         private fun drawTab(c: android.graphics.Canvas, rect: android.graphics.RectF, r: Float, focused: Boolean) {
@@ -1794,8 +1801,8 @@ class MainActivity : AppCompatActivity(), TabHost {
             if (land) Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL else Gravity.END or Gravity.CENTER_VERTICAL)
         splitGroupB.layoutParams = FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT,
             if (land) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.START or Gravity.CENTER_VERTICAL)
-        splitGrip.layoutParams = if (land) FrameLayout.LayoutParams(MATCH_PARENT, dp(64), Gravity.CENTER)
-                                 else FrameLayout.LayoutParams(dp(64), MATCH_PARENT, Gravity.CENTER)
+        splitGrip.layoutParams = if (land) FrameLayout.LayoutParams(MATCH_PARENT, dp(100), Gravity.CENTER)
+                                 else FrameLayout.LayoutParams(dp(100), MATCH_PARENT, Gravity.CENTER)
         // Window glyphs: minimize / maximize, and restore once that pane is the one minimized or maximized.
         splitMinA.text = if (splitMin == 1) "" else ""
         splitMaxA.text = if (splitMin == 2) "" else ""
