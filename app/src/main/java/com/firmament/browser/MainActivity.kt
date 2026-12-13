@@ -194,6 +194,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val keepSplit = splitOther; splitOther = null
         if (::paneA.isInitialized) { parkPlaying(null, paneA); parkPlaying(null, paneB); paneA.removeAllViews(); paneB.removeAllViews() }
         setContentView(buildUi())
+        Fa.fixIcons(this, window.decorView)   // a rebuilt screen can lose the icon face: give every icon label it again
         Breeze.systemBars(this); shownStripColor = 0; applyStripColor()
         current = -1
         if (tabs.isNotEmpty()) switchTo(cur.coerceIn(0, tabs.lastIndex))

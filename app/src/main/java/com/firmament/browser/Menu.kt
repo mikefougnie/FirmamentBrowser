@@ -21,6 +21,15 @@ object Fa {
     const val CHECK = ""; const val BACK = ""; const val MORE = ""
     private var tf: Typeface? = null
     fun font(a: Activity): Typeface = tf ?: Typeface.createFromAsset(a.assets, "fonts/fa-solid-900.ttf").also { tf = it }
+    /** Gives every label that shows an icon in [root] the icon face (views rebuilt on rotation can come back without it). */
+    fun fixIcons(a: Activity, root: View) {
+        val face = font(a)
+        fun walk(v: View) {
+            if (v is TextView && v.text.any { it.code in 0xE000..0xF8FF } && v.typeface !== face) v.typeface = face
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(root)
+    }
 }
 
 /** One option inside an option list. */
