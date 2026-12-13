@@ -62,7 +62,6 @@ object CtxMenu {
         var fullHeight = 0
 
         val divider = View(a).apply { setBackgroundColor(pal.border) }
-        val controls = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         // Every menu: minimize (down to just its icon bar, or back up), and close.
         fun setMinimized(m: Boolean) {
             minimized = m
@@ -81,13 +80,19 @@ object CtxMenu {
             setPadding(dp(9), dp(6), dp(9), dp(6)); contentDescription = "Minimize to the icon bar"
             setOnClickListener { setMinimized(!minimized) }
         }
-        controls.addView(minBtn)
-        controls.addView(TextView(a).apply {
+        val topBar = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        topBar.addView(minBtn)
+        topBar.addView(TextView(a).apply {
+            text = "\uf7a4"; typeface = fa; textSize = 13f; setTextColor(pal.muted); gravity = Gravity.CENTER
+            contentDescription = "Menu grip"
+        }, LinearLayout.LayoutParams(0, dp(26), 1f))
+        topBar.addView(TextView(a).apply {
             text = "\uf00d"; typeface = fa; textSize = 13f; setTextColor(pal.muted); gravity = Gravity.CENTER
             setPadding(dp(9), dp(6), dp(9), dp(6)); contentDescription = "Close menu"
             setOnClickListener { popup.dismiss() }
         })
-        if (bar.isEmpty()) box.addView(controls, LinearLayout.LayoutParams(-1, dp(32)).apply { gravity = Gravity.END })
+        box.addView(topBar, LinearLayout.LayoutParams(-1, dp(26)))
+        box.addView(View(a).apply { setBackgroundColor(pal.accent) }, LinearLayout.LayoutParams(-1, dp(2)))
 
         // ---- the icon bar ----
         // Dropped from the address bar, the icon row keeps more room around its icons.
@@ -113,7 +118,6 @@ object CtxMenu {
                 cells += cell
                 strip.addView(cell, LinearLayout.LayoutParams(0, dp(54), 1f))
             }
-            strip.addView(controls, LinearLayout.LayoutParams(WRAP_CONTENT, dp(54)))
             box.addView(strip)
             if (rows.isNotEmpty()) box.addView(divider, LinearLayout.LayoutParams(-1, dp(1)))
         }
