@@ -67,7 +67,13 @@ class MainActivity : AppCompatActivity(), TabHost {
     private lateinit var paneA: MonitorFrame
     private lateinit var paneB: MonitorFrame
     private lateinit var splitBox: LinearLayout
-    private lateinit var splitDivider: View
+    private lateinit var splitDivider: LinearLayout
+    private lateinit var splitBtnA: TextView
+    private lateinit var splitBtnB: TextView
+    /** Where the divider sits: the first pane's share of the room, 0.12–0.88. */
+    private var splitRatio = 0.5f
+    /** 0: both panes; 1: the first (top/left) pane is minimized; 2: the second. */
+    private var splitMin = 0
     /** With split screen on: the tab in the other pane. */
     private var splitOther: BrowserTab? = null
     private val otherPane get() = if (frame === paneA) paneB else paneA
@@ -422,11 +428,11 @@ class MainActivity : AppCompatActivity(), TabHost {
         paneA = MonitorFrame(this).apply { setBackgroundColor(p.view) }
         paneB = MonitorFrame(this).apply { setBackgroundColor(p.view); visibility = View.GONE }
         frame = paneA
-        splitDivider = View(this).apply { setBackgroundColor(p.border); visibility = View.GONE }
+        splitDivider = buildSplitHandle()
         splitBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(paneA, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            addView(splitDivider, LinearLayout.LayoutParams(MATCH_PARENT, dp(3)))
+            addView(splitDivider, LinearLayout.LayoutParams(MATCH_PARENT, dp(22)))
             addView(paneB, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (splitOther != null && (r - l != or - ol || b - t != ob - ot)) post { layoutSplit() } }
         }
@@ -1360,6 +1366,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         val boxTab = VolumePopup.openTabId
         val mediaElsewhere = boxTab != null && boxTab != curId
         tabs.forEachIndexed { i, t ->
+            // With split screen, the two tabs are one chip: the current tab's chip reads "Split Screen", and the other has none.
+            if (t === splitOther) return@forEachIndexed
             val g = t.group?.takeIf { groups.containsKey(it) }
             if (g != null && !shown.add(g)) return@forEachIndexed
             val members = if (g == null) listOf(t) else tabs.filter { it.group == g }
@@ -1390,12 +1398,13 @@ class MainActivity : AppCompatActivity(), TabHost {
                     contentDescription = pr.name
                 }, LinearLayout.LayoutParams(dp(9), dp(9)).apply { marginEnd = dp(6) })
             }
-            val ic = face.icon
+            val splitChip = g == null && splitOther != null && t === tab()
+            val ic = if (splitChip) null else face.icon
             if (ic != null) chip.addView(android.widget.ImageView(this).apply {
                 setImageBitmap(ic); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             }, LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(6) })
             else chip.addView(TextView(this).apply {
-                text = "\uf0ac"; typeface = Fa.font(this@MainActivity); textSize = 12f; setTextColor(pal.muted)
+                text = if (splitChip) "\uf0db" else "\uf0ac"; typeface = Fa.font(this@MainActivity); textSize = 12f; setTextColor(pal.muted)
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(6) })
             if (g == null) {
                 // Sound: a speaker that drops down a volume slider with mute.
@@ -1413,7 +1422,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginEnd = dp(6) })
             }
             chip.addView(TextView(this).apply {
-                text = if (g != null) groups[g]!!.name + (if (active) " · " + face.title else "") else chipText(t)
+                text = if (g != null) groups[g]!!.name + (if (active) " · " + face.title else "") else if (splitChip) "Split Screen" else chipText(t)
                 setTextColor(if (active) pal.text else onStrip(true)); textSize = 12f
                 maxWidth = dp(if (g != null) 170 else 150); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
             })
@@ -1440,7 +1449,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                         intArrayOf(0xFFDA4453.toInt(), normal)))
                     gravity = Gravity.CENTER; setPadding(dp(12), 0, dp(7), 0); minWidth = dp(40)
                     contentDescription = "Close tab"
-                    setOnClickListener { closeTab(t) }
+                    // On the split chip, ✕ ends the split screen and keeps both tabs.
+                    setOnClickListener { if (splitChip) exitSplit() else closeTab(t) }
                 }, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
             var item: View = chip
             if (g != null && members.size > 1) {
@@ -1668,15 +1678,96 @@ class MainActivity : AppCompatActivity(), TabHost {
         val land = if (splitBox.width > 0 && splitBox.height > 0) splitBox.width > splitBox.height
                    else resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         splitBox.orientation = if (land) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-        val lp = { if (land) LinearLayout.LayoutParams(0, MATCH_PARENT, 1f) else LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f) }
-        paneA.layoutParams = lp(); paneB.layoutParams = lp()
-        splitDivider.layoutParams = if (land) LinearLayout.LayoutParams(dp(3), MATCH_PARENT) else LinearLayout.LayoutParams(MATCH_PARENT, dp(3))
+        // A minimized pane gets no room but stays attached, so its page (and any playing media) keeps running.
+        val wA = when (splitMin) { 1 -> 0f; 2 -> 1f; else -> splitRatio }
+        val wB = when (splitMin) { 1 -> 1f; 2 -> 0f; else -> 1f - splitRatio }
+        fun lp(w: Float) = if (land) LinearLayout.LayoutParams(0, MATCH_PARENT, w) else LinearLayout.LayoutParams(MATCH_PARENT, 0, w)
+        paneA.layoutParams = lp(wA); paneB.layoutParams = lp(wB)
+        splitDivider.layoutParams = if (land) LinearLayout.LayoutParams(dp(22), MATCH_PARENT) else LinearLayout.LayoutParams(MATCH_PARENT, dp(22))
         paneB.visibility = if (on) View.VISIBLE else View.GONE
         splitDivider.visibility = paneB.visibility
         fun ring(p: MonitorFrame) = if (on && p === frame) GradientDrawable().apply { setStroke(dp(2), pal.accent); setColor(0) } else null
         paneA.foreground = ring(paneA); paneB.foreground = ring(paneB)
+        updateSplitHandle(land)
         splitBox.requestLayout()
         updateFrameWidth()
+    }
+
+    /** The bar between the panes, as the Sandbox divider: an accent line on its leading edge, a grip in the middle, the controls either side. */
+    private fun buildSplitHandle(): LinearLayout = LinearLayout(this).apply {
+        gravity = Gravity.CENTER
+        visibility = View.GONE
+        fun ctl(desc: String, act: () -> Unit) = TextView(this@MainActivity).apply {
+            typeface = Fa.font(this@MainActivity); textSize = 13f; gravity = Gravity.CENTER
+            setTextColor(pal.muted); setPadding(dp(9), 0, dp(9), 0); contentDescription = desc
+            setOnClickListener { act() }
+        }
+        val grip = TextView(this@MainActivity).apply {
+            text = ""; typeface = Fa.font(this@MainActivity); textSize = 14f; gravity = Gravity.CENTER
+            setTextColor(pal.muted); setPadding(dp(12), 0, dp(12), 0); contentDescription = "Drag to resize, double-tap to reset"
+            var lastDown = 0L
+            setOnTouchListener { v, e ->
+                when (e.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        v.parent?.requestDisallowInterceptTouchEvent(true)
+                        val now = System.currentTimeMillis()
+                        if (now - lastDown < 300) { splitRatio = 0.5f; splitMin = 0; layoutSplit() }
+                        lastDown = now
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> dragSplit(e)
+                    else -> v.parent?.requestDisallowInterceptTouchEvent(false)
+                }
+                true
+            }
+        }
+        splitBtnA = ctl("Minimize first pane") { minimizePane(1) }
+        splitBtnB = ctl("Minimize second pane") { minimizePane(2) }
+        val close = ctl("Close split screen") { exitSplit() }.apply { text = "" }
+        fun spacer() = View(this@MainActivity)
+        addView(spacer(), LinearLayout.LayoutParams(0, 0, 1f))
+        addView(splitBtnA); addView(grip); addView(splitBtnB); addView(close)
+        addView(spacer(), LinearLayout.LayoutParams(0, 0, 1f))
+    }
+
+    private fun splitHandleBackground(land: Boolean): android.graphics.drawable.Drawable {
+        val layers = android.graphics.drawable.LayerDrawable(arrayOf(
+            android.graphics.drawable.ColorDrawable(pal.alt),
+            android.graphics.drawable.ColorDrawable(pal.accent),
+            android.graphics.drawable.ColorDrawable(pal.border)))
+        if (land) { layers.setLayerInset(1, 0, 0, dp(20), 0); layers.setLayerInset(2, dp(21), 0, 0, 0) }
+        else { layers.setLayerInset(1, 0, 0, 0, dp(20)); layers.setLayerInset(2, 0, dp(21), 0, 0) }
+        return layers
+    }
+
+    private fun updateSplitHandle(land: Boolean) {
+        if (!::splitDivider.isInitialized) return
+        splitDivider.orientation = if (land) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        splitDivider.background = splitHandleBackground(land)
+        // The arrow points at the pane a press would minimize; a minimized pane's arrow points back to bring it back.
+        splitBtnA.text = if (splitMin == 1) (if (land) "" else "") else (if (land) "" else "")
+        splitBtnB.text = if (splitMin == 2) (if (land) "" else "") else (if (land) "" else "")
+    }
+
+    /** Minimize pane 1 (top/left) or 2 (bottom/right); pressing the same one again brings it back. */
+    private fun minimizePane(which: Int) {
+        if (splitOther == null) return
+        splitMin = if (splitMin == which) 0 else which
+        if (splitMin == 1 && frame === paneA) activatePane(paneB)
+        else if (splitMin == 2 && frame === paneB) activatePane(paneA)
+        layoutSplit()
+    }
+
+    /** Drag the divider: the first pane takes the share of room up to the finger. */
+    private fun dragSplit(e: android.view.MotionEvent) {
+        if (splitOther == null || !::splitBox.isInitialized) return
+        val land = splitBox.orientation == LinearLayout.HORIZONTAL
+        val loc = IntArray(2); splitBox.getLocationOnScreen(loc)
+        val room = (if (land) splitBox.width else splitBox.height) - dp(22)
+        if (room <= 0) return
+        val pos = (if (land) e.rawX - loc[0] else e.rawY - loc[1]) - dp(11)
+        splitRatio = (pos / room).coerceIn(0.12f, 0.88f)
+        splitMin = 0
+        layoutSplit()
     }
 
     /** Show [other] beside the current tab. */
@@ -1685,6 +1776,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (other === cur) return
         splitOther?.let { parkPlaying(null, otherPane); otherPane.removeAllViews() }
         splitOther = other
+        splitRatio = 0.5f; splitMin = 0
         val p = otherPane
         parkPlaying(null, p)
         p.removeAllViews()
@@ -1696,7 +1788,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private fun exitSplit() {
         val o = splitOther ?: return
-        splitOther = null
+        splitOther = null; splitMin = 0
         parkPlaying(null, otherPane)
         otherPane.removeView(o.view)
         if (frame === paneB) {
