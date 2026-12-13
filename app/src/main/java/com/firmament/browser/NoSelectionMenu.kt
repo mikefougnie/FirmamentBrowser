@@ -60,7 +60,11 @@ object NoSelectionMenu {
     /** Text boxes in [root]: with the setting on they get an empty selection callback; off, the default one. */
     fun applyToText(root: View, on: Boolean) {
         if (root is TextView) {
-            if (on) { root.customSelectionActionModeCallback = nothing; root.customInsertionActionModeCallback = nothing }
+            // A text box with its own callback (the address bar's menu) keeps it; only plain ones get the empty callback.
+            if (on) {
+                if (root.customSelectionActionModeCallback == null) root.customSelectionActionModeCallback = nothing
+                if (root.customInsertionActionModeCallback == null) root.customInsertionActionModeCallback = nothing
+            }
             else {
                 if (root.customSelectionActionModeCallback === nothing) root.customSelectionActionModeCallback = null
                 if (root.customInsertionActionModeCallback === nothing) root.customInsertionActionModeCallback = null
