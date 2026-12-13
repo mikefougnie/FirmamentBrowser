@@ -153,8 +153,13 @@ object CtxMenu {
             setPadding(dp(9), dp(6), dp(9), dp(6)); contentDescription = "Close menu"
             setOnClickListener { popup.dismiss() }
         })
-        box.addView(topBar, LinearLayout.LayoutParams(-1, dp(26)))
-        box.addView(View(a).apply { setBackgroundColor(pal.accent) }, LinearLayout.LayoutParams(-1, dp(2)))
+        // The control bar goes on top; for a menu dropped from something above it goes at the bottom (the icons stay on top).
+        val accentLine = View(a).apply { setBackgroundColor(pal.accent) }
+        val addBar = {
+            if (below == null) { box.addView(topBar, LinearLayout.LayoutParams(-1, dp(26))); box.addView(accentLine, LinearLayout.LayoutParams(-1, dp(2))) }
+            else { box.addView(accentLine, LinearLayout.LayoutParams(-1, dp(2))); box.addView(topBar, LinearLayout.LayoutParams(-1, dp(26))) }
+        }
+        if (below == null) addBar()
 
         // ---- the icon bar ----
         // Dropped from the address bar, the icon row keeps more room around its icons.
@@ -221,6 +226,7 @@ object CtxMenu {
         scroll = ScrollView(a).apply { addView(list); isVerticalScrollBarEnabled = false }
         wrapped = ScrollCue.wrap(a, scroll, pal.muted)
         box.addView(wrapped)
+        if (below != null) addBar()
 
         // A sheet: the full width of the page, stuck to the bottom edge (above the navigation bar),
         // with rounded top corners, like the app's other menus.
