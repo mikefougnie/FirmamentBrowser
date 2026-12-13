@@ -8,6 +8,7 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.view.textclassifier.TextClassifier
 import android.widget.TextView
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.InvocationTargetException
@@ -64,10 +65,13 @@ object NoSelectionMenu {
             if (on) {
                 if (root.customSelectionActionModeCallback == null) root.customSelectionActionModeCallback = nothing
                 if (root.customInsertionActionModeCallback == null) root.customInsertionActionModeCallback = nothing
+                // No smart-selection suggestions (the "Open" app shortcut) in the toolbar.
+                root.textClassifier = TextClassifier.NO_OP
             }
             else {
                 if (root.customSelectionActionModeCallback === nothing) root.customSelectionActionModeCallback = null
                 if (root.customInsertionActionModeCallback === nothing) root.customInsertionActionModeCallback = null
+                if (root.textClassifier === TextClassifier.NO_OP) root.textClassifier = null
             }
         }
         if (root is ViewGroup) for (i in 0 until root.childCount) applyToText(root.getChildAt(i), on)
