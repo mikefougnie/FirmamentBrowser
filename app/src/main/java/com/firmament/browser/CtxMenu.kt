@@ -251,6 +251,7 @@ object CtxMenu {
         popup.height = min(box.measuredHeight, maxH)
         fullHeight = popup.height
         placeAt = { h -> below ?: (parent.rootView.height - navInset - h) }
+        Fa.fixIcons(a, box)
         popup.showAtLocation(parent, Gravity.TOP or Gravity.START, 0, placeAt(popup.height))
         return popup
     }

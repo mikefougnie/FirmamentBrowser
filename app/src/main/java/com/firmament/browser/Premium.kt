@@ -35,7 +35,7 @@ object Premium {
         app = a
         PlayBilling.start(a)
         a.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityResumed(x: Activity) { top = x; NoSelectionMenu.install(x); if (x is MainActivity) PlayBilling.refresh() }
+            override fun onActivityResumed(x: Activity) { top = x; NoSelectionMenu.install(x); Fa.fixIcons(x, x.window.decorView); if (x is MainActivity) PlayBilling.refresh() }
             override fun onActivityPaused(x: Activity) { if (top === x) top = null }
             override fun onActivityCreated(x: Activity, b: Bundle?) {}
             override fun onActivityStarted(x: Activity) {}

@@ -402,6 +402,10 @@ object Tools {
  */
 @android.annotation.SuppressLint("SetJavaScriptEnabled")
 open class ToolActivity(private val toolId: String) : AppCompatActivity() {
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        Fa.fixIcons(this, window.decorView)
+    }
     companion object {
         /** Open (or switch to) tool [id] as a browser tab. */
         fun open(from: android.content.Context, id: String, topic: String? = null, extras: android.os.Bundle? = null) {
