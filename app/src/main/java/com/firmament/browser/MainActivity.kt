@@ -194,6 +194,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val keepSplit = splitOther; splitOther = null
         if (::paneA.isInitialized) { parkPlaying(null, paneA); parkPlaying(null, paneB); paneA.removeAllViews(); paneB.removeAllViews() }
         setContentView(buildUi())
+        NoSelectionMenu.applyToText(window.decorView, NoSelectionMenu.enabled(this))
         Fa.fixIcons(this, window.decorView)   // a rebuilt screen can lose the icon face: give every icon label it again
         Breeze.systemBars(this); shownStripColor = 0; applyStripColor()
         current = -1
@@ -3481,6 +3482,11 @@ class MainActivity : AppCompatActivity(), TabHost {
             MenuCategory("\uf362", "Send / Receive Files", emptyList(), action = { start(ShareActivity::class.java) }),
             MenuCategory("\uf086", "Qeholia", emptyList(), action = { start(QeholiaActivity::class.java) }, count = { QeholiaWatch.unread(this) }),
             MenuCategory("\uf390", "Display", listOf(
+                MenuEntry("Firmament context menus", icon = "\uf0c5", hint = "off brings back Android's Cut / Copy menu", toggle = { NoSelectionMenu.enabled(this) }) {
+                    val on = !NoSelectionMenu.enabled(this)
+                    NoSelectionMenu.setEnabled(this, on)
+                    NoSelectionMenu.applyToText(window.decorView, on)
+                },
                 MenuEntry("Rendering engine", icon = "\uf085", value = { if (t?.engine == Engine.GECKO) "Gecko" else "Blink" }, choices = {
                     listOf(
                         MenuChoice("Blink (Chromium)", t?.engine == Engine.BLINK, "\uf1b2") {
