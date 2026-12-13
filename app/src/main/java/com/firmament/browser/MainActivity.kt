@@ -279,7 +279,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         glassBar = bar
         urlBar = EditText(this).apply {
             setSingleLine(); inputType = InputType.TYPE_TEXT_VARIATION_URI
-            customSelectionActionModeCallback = urlSelectionCallback()
+            // Firmament's address menu, or (with Firmament's menus off) Android's own toolbar.
+            customSelectionActionModeCallback = if (NoSelectionMenu.enabled(this@MainActivity)) urlSelectionCallback() else null
             imeOptions = EditorInfo.IME_ACTION_GO; setTextColor(p.text); setHintTextColor(p.muted); textSize = 14f
             // Narrow and light, so a long address fits the phone's width. Built into Android, nothing bundled.
             typeface = android.graphics.Typeface.create("sans-serif-condensed-light", android.graphics.Typeface.NORMAL)
@@ -3486,6 +3487,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                     val on = !NoSelectionMenu.enabled(this)
                     NoSelectionMenu.setEnabled(this, on)
                     NoSelectionMenu.applyToText(window.decorView, on)
+                    urlBar.customSelectionActionModeCallback = if (on) urlSelectionCallback() else null
                 },
                 MenuEntry("Rendering engine", icon = "\uf085", value = { if (t?.engine == Engine.GECKO) "Gecko" else "Blink" }, choices = {
                     listOf(

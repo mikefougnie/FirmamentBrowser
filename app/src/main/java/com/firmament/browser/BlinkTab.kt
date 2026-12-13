@@ -48,7 +48,8 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         // Text selection shows Firmament's own menu (CtxMenu) instead of the system's floating toolbar. The
         // WebView drops a selection whose toolbar came back null, so it gets a silent stand-in instead.
         override fun startActionMode(callback: android.view.ActionMode.Callback?, type: Int): android.view.ActionMode? {
-            if (type == android.view.ActionMode.TYPE_FLOATING) { this@BlinkTab.selectionStarted(); return QuietActionMode(context) }
+            // With Firmament's menus on, a selection shows Firmament's menu; off, the system's own toolbar comes back.
+            if (type == android.view.ActionMode.TYPE_FLOATING && NoSelectionMenu.enabled(context)) { this@BlinkTab.selectionStarted(); return QuietActionMode(context) }
             return super.startActionMode(callback, type)
         }
     }
