@@ -29,10 +29,12 @@
   .item.seen .who { font-weight: 400; }
   .item .when { color: var(--muted); font-size: 12px; flex: none; }
   /* A one-time code from the message, laid over the subject and body lines at the timestamp's right edge. Tap to copy. */
-  .item .rcw { position: absolute; right: 4px; top: 28px; bottom: 10px; display: flex; align-items: center; pointer-events: none; }
+  .item .rcw { position: absolute; right: 4px; top: 28px; bottom: 10px; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 4px; pointer-events: none; }
   .item .rc { pointer-events: auto; font-size: 18px; font-weight: 700; line-height: 1.25; letter-spacing: .06em; color: var(--accent); background: var(--bg); border: 1px solid var(--accent); border-radius: 8px; padding: 0 8px; }
   .item .rc:empty { display: none; }
-  .item:has(.rc:not(:empty)) .sub, .item:has(.rc:not(:empty)) .snip { padding-right: 100px; }
+  .item:has(.rc:not(:empty)) .sub, .item:has(.rc:not(:empty)) .snip, .item:has(.rt:not(:empty)) .sub, .item:has(.rt:not(:empty)) .snip { padding-right: 100px; }
+  .rt { pointer-events: auto; font-size: 12px; font-weight: 700; line-height: 1.4; color: #00695c; background: var(--bg); border: 1px solid #00897b; border-radius: 8px; padding: 0 6px; white-space: nowrap; }
+  .rt:empty { display: none; }
   .bl { display: inline-block; font-size: 12px; font-weight: 700; line-height: 1.5; color: #fff; background: #b3261e; border-radius: 6px; padding: 0 6px; margin-right: 6px; vertical-align: 1px; }
   .bl.over { background: #d93025; }
   .bl.coll { background: #5c0a06; box-shadow: inset 0 0 0 1px #ff6b5e; }
@@ -237,7 +239,7 @@ function drawList() {
   const all = acc === 'all';
   lastRows = rows;
   m.innerHTML = billBarHtml() + rows.map((x, i) => groupHead(rows, i) + '<div class="item' + (x.seen ? ' seen' : '') + (billOf(x) && billState(billOf(x)).coll ? ' coll' : '') + (all ? ' tag" style="--tag:' + accColor(x.acc) : '') + '" data-own-press data-i="' + i + '"><div class="ck">&#xf00c;</div><div class="dot"></div><div class="body"><div class="top"><div class="who">' +
-    esc(folder === 'Sent' ? 'To: ' + (x.to || '') : x.from || x.fromFull || '(unknown)') + '</div><div class="when">' + esc(ago(x.date)) + '</div><div class="rcw"><div class="rc" data-ck="' + esc(snipKey(x)) + '"></div></div></div><div class="sub"><span class="bl" data-bl="' + esc(snipKey(x)) + '"></span>' + (x.starred ? '<span class="fa" style="color:#e0a800;font-size:12px">&#xf005;</span> ' : '') + (x.important ? '<span class="fa" style="color:#d93025;font-size:12px">&#xf12a;</span> ' : '') + esc(x.subject) + (labelsOf(x).length ? ' <span class="lbls">' + esc(labelsOf(x).join(' · ')) + '</span>' : '') + '</div><div class="snip" data-sk="' + esc(snipKey(x)) + '">' + esc(snipOf(x)) + '</div></div></div>').join('') +
+    esc(folder === 'Sent' ? 'To: ' + (x.to || '') : x.from || x.fromFull || '(unknown)') + '</div><div class="when">' + esc(ago(x.date)) + '</div><div class="rcw"><div class="rc" data-ck="' + esc(snipKey(x)) + '"></div><div class="rt" data-tk="' + esc(snipKey(x)) + '"></div></div></div><div class="sub"><span class="bl" data-bl="' + esc(snipKey(x)) + '"></span>' + (x.starred ? '<span class="fa" style="color:#e0a800;font-size:12px">&#xf005;</span> ' : '') + (x.important ? '<span class="fa" style="color:#d93025;font-size:12px">&#xf12a;</span> ' : '') + esc(x.subject) + (labelsOf(x).length ? ' <span class="lbls">' + esc(labelsOf(x).join(' · ')) + '</span>' : '') + '</div><div class="snip" data-sk="' + esc(snipKey(x)) + '">' + esc(snipOf(x)) + '</div></div></div>').join('') +
     (msgs.length < total ? '<div class="btns" style="justify-content:center"><button id="more">Show older</button></div>' : '');
   m.querySelectorAll('.item').forEach(el => {
     const x = rows[+el.dataset.i];
@@ -246,7 +248,7 @@ function drawList() {
     el.onclick = () => { if (el.dataset.held) { delete el.dataset.held; return; } if (picked.size) togglePick(x, el); else open(x); };
   });
   queueSnippets(rows);
-  rows.forEach(x => paintBill(snipKey(x)));
+  rows.forEach(x => { paintBill(snipKey(x)); paintTrack(snipKey(x)); });
   wireBillBar();
   const more = $('#more'); if (more) more.onclick = async () => { if (acc === 'all') { await loadAll(false); drawList(); return; } const r = await call('list', acc, folder, ++page); msgs = msgs.concat(r.items); drawList(); };
 }
@@ -729,7 +731,7 @@ let snipQueue = [], snipBusy = false;
 function queueSnippets(rows) {
   if (acc === 'local') return;
   rows.forEach(x => { const c = codeOf(x); if (c) paintCode(snipKey(x), c); });
-  rows.slice(0, 15).forEach(x => { if ((!snipOf(x) || !listCache('mailCode|' + snipKey(x))) && !snipQueue.some(q => snipKey(q) === snipKey(x))) snipQueue.push(x); });
+  rows.slice(0, 15).forEach(x => { if ((!snipOf(x) || !listCache('mailCode|' + snipKey(x)) || !listCache('mailBill|' + snipKey(x)) || !listCache('mailTrack|' + snipKey(x))) && !snipQueue.some(q => snipKey(q) === snipKey(x))) snipQueue.push(x); });
   runSnippets();
 }
 const codeOf = x => (listCache('mailCode|' + snipKey(x)) || {}).code || '';
@@ -768,6 +770,14 @@ function wireBillBar() {
   const bar = document.getElementById('billBar');
   if (bar) bar.onclick = () => { setView({ filter: viewPrefs().filter === 'bills' ? 'all' : 'bills' }); drawList(); };
 }
+// Package tracking: the carrier and number, shown as a chip under the code. Tapping copies the number.
+function paintTrack(k) {
+  const t = listCache('mailTrack|' + k), n = t && t.number ? String(t.number) : '';
+  document.querySelectorAll('[data-tk="' + CSS.escape(k) + '"]').forEach(el => {
+    el.textContent = n ? t.carrier + ' ' + (n.length > 14 ? n.slice(0, 6) + '…' + n.slice(-4) : n) : '';
+    el.onclick = n ? (e => { e.stopPropagation(); if (navigator.clipboard) navigator.clipboard.writeText(n).catch(() => {}); }) : null;
+  });
+}
 /** Shows a message's code under its time; tapping the chip copies it (and does not open the message). */
 function paintCode(k, code) {
   document.querySelectorAll('[data-ck="' + CSS.escape(k) + '"]').forEach(el => {
@@ -784,7 +794,8 @@ async function runSnippets() {
       try { localStorage.setItem('mailSnip|' + k, JSON.stringify({ text: r.text || '' })); localStorage.setItem('mailCode|' + k, JSON.stringify({ code: r.code || '' })); } catch (e) {}
       try { localStorage.setItem('mailBill|' + k, JSON.stringify(r.bill || {})); } catch (e) {}
       paintCode(k, r.code || '');
-      paintBill(k); updateBillBar();
+      try { localStorage.setItem('mailTrack|' + k, JSON.stringify(r.track || {})); } catch (e) {}
+      paintBill(k); paintTrack(k); updateBillBar();
       const el = document.querySelector('[data-sk="' + CSS.escape(k) + '"]'); if (el) el.textContent = r.text || '';
     } catch (e) {}
   }
