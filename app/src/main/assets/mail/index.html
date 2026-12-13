@@ -33,6 +33,13 @@
   .item .rc { pointer-events: auto; font-size: 18px; font-weight: 700; line-height: 1.25; letter-spacing: .06em; color: var(--accent); background: var(--bg); border: 1px solid var(--accent); border-radius: 8px; padding: 0 8px; }
   .item .rc:empty { display: none; }
   .item:has(.rc:not(:empty)) .sub, .item:has(.rc:not(:empty)) .snip { padding-right: 100px; }
+  .bl { display: inline-block; font-size: 12px; font-weight: 700; line-height: 1.5; color: #fff; background: #b3261e; border-radius: 6px; padding: 0 6px; margin-right: 6px; vertical-align: 1px; }
+  .bl.over { background: #d93025; }
+  .bl.coll { background: #5c0a06; box-shadow: inset 0 0 0 1px #ff6b5e; }
+  .bl:empty { display: none; }
+  .item.coll { box-shadow: inset 3px 0 0 #b3261e; }
+  #billBar { margin: 6px 10px; padding: 8px 12px; border-radius: 10px; background: #b3261e; color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; }
+  #billBar.coll { background: #5c0a06; box-shadow: inset 0 0 0 1px #ff6b5e; }
   .item .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
   .item.seen .sub { color: var(--muted); }
   .empty { text-align: center; color: var(--muted); padding: 50px 20px; line-height: 1.5; }
@@ -228,8 +235,9 @@ function drawList() {
     return;
   }
   const all = acc === 'all';
-  m.innerHTML = rows.map((x, i) => groupHead(rows, i) + '<div class="item' + (x.seen ? ' seen' : '') + (all ? ' tag" style="--tag:' + accColor(x.acc) : '') + '" data-own-press data-i="' + i + '"><div class="ck">&#xf00c;</div><div class="dot"></div><div class="body"><div class="top"><div class="who">' +
-    esc(folder === 'Sent' ? 'To: ' + (x.to || '') : x.from || x.fromFull || '(unknown)') + '</div><div class="when">' + esc(ago(x.date)) + '</div><div class="rcw"><div class="rc" data-ck="' + esc(snipKey(x)) + '"></div></div></div><div class="sub">' + (x.starred ? '<span class="fa" style="color:#e0a800;font-size:12px">&#xf005;</span> ' : '') + (x.important ? '<span class="fa" style="color:#d93025;font-size:12px">&#xf12a;</span> ' : '') + esc(x.subject) + (labelsOf(x).length ? ' <span class="lbls">' + esc(labelsOf(x).join(' · ')) + '</span>' : '') + '</div><div class="snip" data-sk="' + esc(snipKey(x)) + '">' + esc(snipOf(x)) + '</div></div></div>').join('') +
+  lastRows = rows;
+  m.innerHTML = billBarHtml() + rows.map((x, i) => groupHead(rows, i) + '<div class="item' + (x.seen ? ' seen' : '') + (billOf(x) && billState(billOf(x)).coll ? ' coll' : '') + (all ? ' tag" style="--tag:' + accColor(x.acc) : '') + '" data-own-press data-i="' + i + '"><div class="ck">&#xf00c;</div><div class="dot"></div><div class="body"><div class="top"><div class="who">' +
+    esc(folder === 'Sent' ? 'To: ' + (x.to || '') : x.from || x.fromFull || '(unknown)') + '</div><div class="when">' + esc(ago(x.date)) + '</div><div class="rcw"><div class="rc" data-ck="' + esc(snipKey(x)) + '"></div></div></div><div class="sub"><span class="bl" data-bl="' + esc(snipKey(x)) + '"></span>' + (x.starred ? '<span class="fa" style="color:#e0a800;font-size:12px">&#xf005;</span> ' : '') + (x.important ? '<span class="fa" style="color:#d93025;font-size:12px">&#xf12a;</span> ' : '') + esc(x.subject) + (labelsOf(x).length ? ' <span class="lbls">' + esc(labelsOf(x).join(' · ')) + '</span>' : '') + '</div><div class="snip" data-sk="' + esc(snipKey(x)) + '">' + esc(snipOf(x)) + '</div></div></div>').join('') +
     (msgs.length < total ? '<div class="btns" style="justify-content:center"><button id="more">Show older</button></div>' : '');
   m.querySelectorAll('.item').forEach(el => {
     const x = rows[+el.dataset.i];
@@ -238,19 +246,21 @@ function drawList() {
     el.onclick = () => { if (el.dataset.held) { delete el.dataset.held; return; } if (picked.size) togglePick(x, el); else open(x); };
   });
   queueSnippets(rows);
+  rows.forEach(x => paintBill(snipKey(x)));
+  wireBillBar();
   const more = $('#more'); if (more) more.onclick = async () => { if (acc === 'all') { await loadAll(false); drawList(); return; } const r = await call('list', acc, folder, ++page); msgs = msgs.concat(r.items); drawList(); };
 }
 
 // ---------------- Sorting, filtering, labels across folders ----------------
 const VIEW_KEY = 'mailView';
 const SORTS = { newest: 'Newest first', oldest: 'Oldest first', unread: 'Unread first', sender: 'Sender A–Z', subject: 'Subject A–Z', starred: 'Starred first', label: 'By label' };
-const FILTERS = { all: 'Everything', unread: 'Unread only', starred: 'Starred only' };
+const FILTERS = { all: 'Everything', unread: 'Unread only', starred: 'Starred only', bills: 'Bills only' };
 const viewPrefs = () => { try { return Object.assign({ sort: 'newest', filter: 'all' }, JSON.parse(localStorage.getItem(VIEW_KEY) || '{}')); } catch (e) { return { sort: 'newest', filter: 'all' }; } };
 function setView(p) { try { localStorage.setItem(VIEW_KEY, JSON.stringify(Object.assign(viewPrefs(), p))); } catch (e) {} }
 // The messages as the list shows them: filtered, then sorted.
 function shownRows() {
   const v = viewPrefs();
-  const xs = msgs.filter(x => v.filter === 'unread' ? !x.seen : v.filter === 'starred' ? !!x.starred : true);
+  const xs = msgs.filter(x => v.filter === 'unread' ? !x.seen : v.filter === 'starred' ? !!x.starred : v.filter === 'bills' ? !!billOf(x) : true);
   const t = x => x.date || 0, from = x => String(x.from || x.fromFull || '').toLowerCase(), subj = x => String(x.subject || '').toLowerCase();
   const byDate = (a, b) => t(b) - t(a);
   const cmp = {
@@ -723,6 +733,41 @@ function queueSnippets(rows) {
   runSnippets();
 }
 const codeOf = x => (listCache('mailCode|' + snipKey(x)) || {}).code || '';
+// Bills: the amount and due date a message asks for, read with the snippet and kept like the code.
+let lastRows = [];
+const billOf = x => { const b = listCache('mailBill|' + snipKey(x)); return b && b.amount ? b : null; };
+function localToday() { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
+function billState(b) { return { over: !!b.pastDue || (!!b.dueIso && b.dueIso < localToday()), coll: !!b.collections }; }
+function billText(b) { const s = billState(b); return (s.coll ? 'COLLECTIONS · ' : s.over ? 'PAST DUE · ' : '') + b.amount + (b.dueLabel ? ' due ' + b.dueLabel : ''); }
+/** Shows a message's bill as a red chip at the start of its subject line. */
+function paintBill(k) {
+  const b = listCache('mailBill|' + k), s = b && b.amount ? billState(b) : null;
+  document.querySelectorAll('[data-bl="' + CSS.escape(k) + '"]').forEach(el => {
+    el.className = 'bl' + (s && s.coll ? ' coll' : s && s.over ? ' over' : '');
+    el.textContent = s ? billText(b) : '';
+    const it = el.closest('.item'); if (it) it.classList.toggle('coll', !!s && s.coll);
+  });
+}
+/** The bills line above the list: how many are in view, their total, and any past due or with collections. Tap to show only bills. */
+function billBarHtml() {
+  const bills = lastRows.map(billOf).filter(Boolean);
+  if (!bills.length) return '';
+  const total = bills.reduce((t, b) => t + (parseFloat(String(b.amount).replace(/[$,]/g, '')) || 0), 0);
+  const coll = bills.filter(b => billState(b).coll).length, over = bills.filter(b => billState(b).over && !billState(b).coll).length;
+  const on = viewPrefs().filter === 'bills';
+  return '<div id="billBar" class="' + (coll ? 'coll' : '') + '">' + (on ? 'Showing bills only · tap to show all' : bills.length + ' bill' + (bills.length === 1 ? '' : 's') + ' · $' + total.toFixed(2) + (over ? ' · ' + over + ' past due' : '') + (coll ? ' · ' + coll + ' in collections' : '') + ' · tap to see them') + '</div>';
+}
+/** Refreshes the bills line as snippets arrive, and makes it a filter switch. */
+function updateBillBar() {
+  const html = billBarHtml(), old = document.getElementById('billBar');
+  if (old) { if (html) old.outerHTML = html; else old.remove(); }
+  else if (html) $('#main').insertAdjacentHTML('afterbegin', html);
+  wireBillBar();
+}
+function wireBillBar() {
+  const bar = document.getElementById('billBar');
+  if (bar) bar.onclick = () => { setView({ filter: viewPrefs().filter === 'bills' ? 'all' : 'bills' }); drawList(); };
+}
 /** Shows a message's code under its time; tapping the chip copies it (and does not open the message). */
 function paintCode(k, code) {
   document.querySelectorAll('[data-ck="' + CSS.escape(k) + '"]').forEach(el => {
@@ -737,7 +782,9 @@ async function runSnippets() {
     try {
       const r = await call('snippet', x.acc || acc, x.folder || folder, x.uid);
       try { localStorage.setItem('mailSnip|' + k, JSON.stringify({ text: r.text || '' })); localStorage.setItem('mailCode|' + k, JSON.stringify({ code: r.code || '' })); } catch (e) {}
+      try { localStorage.setItem('mailBill|' + k, JSON.stringify(r.bill || {})); } catch (e) {}
       paintCode(k, r.code || '');
+      paintBill(k); updateBillBar();
       const el = document.querySelector('[data-sk="' + CSS.escape(k) + '"]'); if (el) el.textContent = r.text || '';
     } catch (e) {}
   }

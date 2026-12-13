@@ -52,7 +52,8 @@ class MailTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
         @JavascriptInterface fun snippet(acc: String, folder: String, uid: String, cb: String) = async(cb) {
             val full = Mail.peekText(acc, folder, uid) ?: ""
             JSONObject().put("text", full.replace(Regex("\\s+"), " ").trim().take(160))
-                .put("code", SecurityCodes.find(full)?.first ?: "").toString()
+                .put("code", SecurityCodes.find(full)?.first ?: "")
+                .put("bill", Bills.find(full)?.toJson() ?: JSONObject.NULL).toString()
         }
         /** Read a message ahead of time (the page prefetches the ones at the top of the list): it stays unread. */
         @JavascriptInterface fun prefetch(acc: String, folder: String, uid: String, cb: String) = async(cb) { Mail.read(acc, folder, uid, markSeen = false).toString() }
