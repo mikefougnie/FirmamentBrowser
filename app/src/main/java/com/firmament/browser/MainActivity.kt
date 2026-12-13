@@ -1526,11 +1526,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
         groups.forEach { (id, grp) -> if (t.group != id) items += ListPopup.Item("Add to “${grp.name}”", "\uf0fe", glyphColor = grp.color) { t.group = id; renderTabs(); saveTabs() } }
         if (t.group != null) items += ListPopup.Item("Remove from group", "\uf248") { val g = t.group; t.group = null; if (tabs.none { it.group == g }) groups.remove(g); renderTabs(); saveTabs() }
-        // Split screen with a group: this tab goes beside one of the group's tabs.
-        groups.forEach { (id, grp) ->
-            if (t.group == id || tabs.none { it.group == id }) return@forEach
-            items += ListPopup.Item("Split screen with \u201c${grp.name}\u201d", "\uf0db", glyphColor = grp.color) { splitWithGroup(t, id) }
-        }
+        // Split screen: this tab beside another tab, or beside a group's tab.
+        items += ListPopup.Item("Split screen…", "\uf0db") { showSplitPicker(t, anchor) }
         items += ListPopup.header("Tab")
         items += ListPopup.Item("Duplicate", "\uf24d") { val n = newTab(t.url, false, t.engine, t.session); n.group = t.group; renderTabs() }
         items += ListPopup.Item("Close other tabs", "\uf00d") { tabs.filter { it !== t }.forEach { closeTab(it) } }
@@ -1786,16 +1783,22 @@ class MainActivity : AppCompatActivity(), TabHost {
                 val m = android.graphics.Matrix().apply { setValues(floatArrayOf(0f, 1f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)) }
                 a.transform(m); b.transform(m)
             }
-            drawTab(c, a, focusA)
-            drawTab(c, b, !focusA)
+            val w = dp(1).toFloat() + dp(1).toFloat()   // half the 3dp bar, so it sits on the bar's outer edge
+            val fa = android.graphics.Path().apply { moveTo(left + 2 * rad, thick - w / 2); lineTo(len + over, thick - w / 2) }
+            val fb = android.graphics.Path().apply { moveTo(-over, w / 2); lineTo(right - 2 * rad, w / 2) }
+            if (land) {
+                val m = android.graphics.Matrix().apply { setValues(floatArrayOf(0f, 1f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)) }
+                fa.transform(m); fb.transform(m)
+            }
+            drawTab(c, a, if (focusA) fa else null)
+            drawTab(c, b, if (focusA) null else fb)
         }
 
-        private fun drawTab(c: android.graphics.Canvas, path: android.graphics.Path, focused: Boolean) {
+        private fun drawTab(c: android.graphics.Canvas, path: android.graphics.Path, focus: android.graphics.Path?) {
             fill.color = pal.view
             c.drawPath(path, fill)
-            edge.color = if (focused) pal.accent else pal.border
-            edge.strokeWidth = dp(if (focused) 2 else 1).toFloat()
-            c.drawPath(path, edge)
+            // The focused pane: a bar along its outer edge, away from the band, so no line runs through the middle.
+            focus?.let { edge.color = pal.accent; edge.strokeWidth = dp(3).toFloat(); c.drawPath(it, edge) }
         }
     }
 
@@ -1898,6 +1901,28 @@ class MainActivity : AppCompatActivity(), TabHost {
         (o as? GeckoTab)?.setActive(true)
         if (!urlBar.hasFocus()) urlBar.setText(shownUrl(o.url))
         applyStripColor(); layoutSplit(); onTabChanged(o)
+    }
+
+    /** Pick what this tab splits with: a group (its first tab goes beside this one) or another ungrouped tab. */
+    private fun showSplitPicker(t: BrowserTab, anchor: View) {
+        val items = mutableListOf(ListPopup.header("Split screen with"))
+        groups.forEach { (id, grp) ->
+            if (t.group == id || tabs.none { it.group == id }) return@forEach
+            val n = tabs.count { it.group == id }
+            items += ListPopup.Item(grp.name + "  ·  " + n + " tab" + (if (n == 1) "" else "s"), "\uf247", glyphColor = grp.color) { splitWithGroup(t, id) }
+        }
+        tabs.filter { it !== t && it.group == null }.forEach { o ->
+            items += ListPopup.Item(o.title.ifBlank { o.url }, "\uf0ac", icon = o.icon, sub = o.url.removePrefix("https://").removePrefix("http://").take(60)) { splitWithTab(t, o) }
+        }
+        if (items.size == 1) { notice("No other tabs to split with"); return }
+        ListPopup.show(this, anchor, items)
+    }
+
+    /** Split screen between [t] and [o]. Any split already open ends first. */
+    private fun splitWithTab(t: BrowserTab, o: BrowserTab) {
+        if (splitOther != null) exitSplit()
+        switchTo(tabs.indexOf(t))
+        startSplit(o)
     }
 
     /** Split screen between [t] and a tab of group [g]: the group's first tab goes beside [t]. Any split already open ends first. */
