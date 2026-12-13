@@ -66,12 +66,12 @@ object NoSelectionMenu {
                 if (root.customSelectionActionModeCallback == null) root.customSelectionActionModeCallback = nothing
                 if (root.customInsertionActionModeCallback == null) root.customInsertionActionModeCallback = nothing
                 // No smart-selection suggestions (the "Open" app shortcut) in the toolbar.
-                root.textClassifier = TextClassifier.NO_OP
+                root.setTextClassifier(TextClassifier.NO_OP)
             }
             else {
                 if (root.customSelectionActionModeCallback === nothing) root.customSelectionActionModeCallback = null
                 if (root.customInsertionActionModeCallback === nothing) root.customInsertionActionModeCallback = null
-                if (root.textClassifier === TextClassifier.NO_OP) root.textClassifier = null
+                if (root.textClassifier === TextClassifier.NO_OP) root.setTextClassifier(null)
             }
         }
         if (root is ViewGroup) for (i in 0 until root.childCount) applyToText(root.getChildAt(i), on)
