@@ -157,7 +157,7 @@ object Dial {
         @JavascriptInterface fun saveFeatures(json: String) = safe(Unit) { if (ok()) prefs(a).edit().putString("features", JSONArray(json).toString()).apply() }
         @JavascriptInterface fun setShowRecent(on: Boolean) = safe(Unit) { if (ok()) prefs(a).edit().putBoolean("showRecent", on).apply() }
         @JavascriptInterface fun recent(): String = safe("[]") { if (!ok()) "[]" else
-            JSONArray(History.recent(40).filter { it.url.startsWith("http") }.distinctBy { android.net.Uri.parse(it.url).host }.take(8)
+            JSONArray(History.recent(400).filter { it.url.startsWith("http") }.distinctBy { android.net.Uri.parse(it.url).host }.take(30)
                 .map { JSONObject().put("title", it.title).put("url", it.url) }).toString() }
         @JavascriptInterface fun feature(id: String) {
             if (!ok()) return
