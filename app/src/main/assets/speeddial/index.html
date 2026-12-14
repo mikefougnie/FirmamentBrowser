@@ -201,6 +201,8 @@
   .pl .pane { margin-top: 0; }
   .dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.35); transition: width .2s, background .2s; }
   .dots i.on { width: 22px; height: 8px; border-radius: 5px; background: var(--accent); box-shadow: 0 0 8px rgba(61,174,233,.8); transform: none; }
+  .sheet h3.shead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .sheet h3.shead button { padding: 6px 16px; }
 </style>
 </head>
 <body>
@@ -279,7 +281,14 @@
     m.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
     m.style.top = (r.bottom + h + 8 < innerHeight ? r.bottom + 4 : Math.max(8, r.top - h - 4)) + 'px';
   }
-  function sheet(build) { var bg = el('div', { className: 'sheetBg' }), s = el('div', { className: 'sheet' }); bg.appendChild(s); bg.onclick = function (e) { if (e.target === bg) bg.remove(); }; build(s, function () { bg.remove(); }); document.body.appendChild(bg); }
+  var openSheet = null;
+  function closeSheet() { if (openSheet) { openSheet.remove(); openSheet = null; } }
+  function sheet(build) {
+    closeSheet();
+    var bg = el('div', { className: 'sheetBg' }), s = el('div', { className: 'sheet' }); bg.appendChild(s);
+    bg.onclick = function (e) { if (e.target === bg) closeSheet(); };
+    openSheet = bg; build(s, closeSheet); document.body.appendChild(bg);
+  }
 
   function editTile(i) {
     var t = i == null ? { title: '', url: '' } : D.tiles[i];
@@ -298,7 +307,7 @@
   }
   function settings() {
     sheet(function (s, close) {
-      s.appendChild(el('h3', { textContent: 'Customise the Speed Dial' }));
+      s.appendChild(el('h3', { className: 'shead' }, [el('span', { textContent: 'Customise the Speed Dial' }), el('button', { className: 'go', textContent: 'Done', onclick: close })]));
       s.appendChild(el('label', { textContent: 'Firmament tiles' }));
       D.features.forEach(function (f) {
         var on = D.shown.indexOf(f.id) >= 0, c = el('input', { type: 'checkbox', checked: on });
@@ -320,7 +329,6 @@
       }
       s.appendChild(el('label', { textContent: 'More' }));
       s.appendChild(el('label', { className: 'chk' }, [el('span', { className: 'fa', textContent: '' }), el('span', { textContent: 'Recently visited sites' }), rc]));
-      s.appendChild(el('div', { className: 'btns' }, [el('button', { className: 'go', textContent: 'Done', onclick: close })]));
     });
   }
 
@@ -358,7 +366,7 @@
       r.appendChild(el('a', { href: v.url }, [im, el('div', { className: 'tx' }, [el('div', { className: 'tt', textContent: v.title || host(v.url) }), el('div', { className: 'u', textContent: host(v.url) })])]));
     });
   }
-  document.querySelectorAll('.gear').forEach(function (g) { g.onclick = settings; });
+  document.querySelectorAll('.gear').forEach(function (g) { g.onclick = function () { if (openSheet) closeSheet(); else settings(); }; });
   // Hold a tile: let go for its menu, or drag it somewhere else.
   FmSort($('tiles'), { items: '.tile:not(.add)',
     onHold: function (a) { var i = +a.dataset.i, t = D.tiles[i]; dropdown(a, t.title || host(t.url), [
