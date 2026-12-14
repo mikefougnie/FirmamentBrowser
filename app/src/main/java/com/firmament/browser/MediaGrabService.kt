@@ -27,6 +27,7 @@ class MediaGrabService : Service() {
     private val executor = Executors.newSingleThreadExecutor()
     private val processId = "firmament-media-grabber"
     @Volatile private var jobs = 0
+    @Volatile private var cancelled = false
     private var doneId = ID + 1
 
     companion object {
@@ -46,6 +47,7 @@ class MediaGrabService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
+            cancelled = true
             runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
             return START_NOT_STICKY
         }
@@ -59,37 +61,65 @@ class MediaGrabService : Service() {
         return START_NOT_STICKY
     }
 
+    private fun fetch(url: String, audioOnly: Boolean, folder: File, existing: Set<String>): File {
+        val request = YoutubeDLRequest(url).apply {
+            addOption("--no-mtime")
+            addOption("--no-playlist")
+            addOption("--no-overwrites")
+            if (audioOnly) {
+                addOption("-f", "bestaudio/best")
+                addOption("-x")
+                addOption("--audio-format", "mp3")
+            } else addOption("-f", "best[ext=mp4]/best")
+            addOption("-o", File(folder, "%(title).180B [%(id)s].%(ext)s").absolutePath)
+        }
+        YoutubeDL.getInstance().execute(request, processId) { pct, eta, line ->
+            val text = line.ifBlank { "${pct.toInt()}% · ETA ${eta}s" }
+            getSystemService(NotificationManager::class.java).notify(ID, progress(text, pct.toInt().coerceIn(0, 100)))
+        }
+        return folder.listFiles()
+            ?.filter { it.isFile && it.name !in existing && !it.name.endsWith(".part") }
+            ?.maxByOrNull { it.lastModified() }
+            ?: throw IllegalStateException("yt-dlp finished, but the downloaded file could not be located.")
+    }
+
+    private fun updateYtDlp(prefs: android.content.SharedPreferences) {
+        getSystemService(NotificationManager::class.java).notify(ID, progress("Updating yt-dlp…", 0))
+        runCatching { YoutubeDL.getInstance().updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel.STABLE) }
+        prefs.edit().putLong("ytUpdated", System.currentTimeMillis()).apply()
+    }
+
+    /** The error line that matters, not yt-dlp's warning header. */
+    private fun summary(m: String?): String {
+        val lines = m.orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }
+        return lines.lastOrNull { it.startsWith("ERROR", ignoreCase = true) }
+            ?: lines.lastOrNull { !it.startsWith("WARNING", ignoreCase = true) }
+            ?: "Unknown error"
+    }
+
     private fun run(url: String, audioOnly: Boolean) {
         try {
+            cancelled = false
             YoutubeDL.getInstance().init(applicationContext)
+            val prefs = getSharedPreferences("grabber", Context.MODE_PRIVATE)
+            // Sites change often; keep yt-dlp fresh (at most every 12 hours).
+            if (System.currentTimeMillis() - prefs.getLong("ytUpdated", 0L) > 12 * 3600_000L) updateYtDlp(prefs)
             val baseFolder = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir, "Media")
             val folder = File(baseFolder, System.currentTimeMillis().toString())
             if (!folder.exists() && !folder.mkdirs()) throw IllegalStateException("Could not create the temporary download folder.")
             val existing = folder.listFiles()?.map { it.name }?.toSet().orEmpty()
-
-            val request = YoutubeDLRequest(url).apply {
-                addOption("--no-mtime")
-                addOption("--no-playlist")
-                addOption("--no-overwrites")
-                if (audioOnly) {
-                    addOption("-f", "bestaudio/best")
-                    addOption("-x")
-                    addOption("--audio-format", "mp3")
-                } else addOption("-f", "best[ext=mp4]/best")
-                addOption("-o", File(folder, "%(title).180B [%(id)s].%(ext)s").absolutePath)
+            val downloaded = try {
+                fetch(url, audioOnly, folder, existing)
+            } catch (e: Exception) {
+                if (cancelled) throw e
+                // A failure is usually yt-dlp being behind the site: update it and try once more.
+                updateYtDlp(prefs)
+                fetch(url, audioOnly, folder, existing)
             }
-            YoutubeDL.getInstance().execute(request, processId) { pct, eta, line ->
-                val text = line.ifBlank { "${pct.toInt()}% · ETA ${eta}s" }
-                getSystemService(NotificationManager::class.java).notify(ID, progress(text, pct.toInt().coerceIn(0, 100)))
-            }
-            val downloaded = folder.listFiles()
-                ?.filter { it.isFile && it.name !in existing && !it.name.endsWith(".part") }
-                ?.maxByOrNull { it.lastModified() }
-                ?: throw IllegalStateException("yt-dlp finished, but the downloaded file could not be located.")
             val saved = publishDownload(downloaded)
             finished("Download complete", "Saved to $saved")
         } catch (e: Exception) {
-            finished("Download failed", e.message ?: e.javaClass.simpleName)
+            finished("Download failed", summary(e.message))
         } finally {
             jobs--
             if (jobs <= 0) {
