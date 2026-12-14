@@ -124,6 +124,15 @@ object Dial {
         /** Only the Speed Dial page may use this (checked on every call). */
         private fun ok() = isDial(tab.url)
         @JavascriptInterface fun data(): String = safe("{}") { if (!ok()) "{}" else Dial.data(a).toString() }
+        /** The subscriptions and their stored items, as the Feeds tool keeps them. */
+        @JavascriptInterface fun feedsJson(): String = safe("{\"feeds\":[]}") {
+            val f = java.io.File(a.filesDir, "feeds.json")
+            if (!ok() || !f.exists()) "{\"feeds\":[]}" else f.readText()
+        }
+        /** Opens a news link in a new tab (the start page stays where it is). */
+        @JavascriptInterface fun openNew(url: String) = safe(Unit) {
+            if (ok() && url.startsWith("http")) (a as? MainActivity)?.let { m -> m.runOnUiThread { m.newTab(url, false) } }
+        }
         @JavascriptInterface fun saveTiles(json: String) = safe(Unit) { if (ok()) prefs(a).edit().putString("tiles", JSONArray(json).toString()).apply() }
         @JavascriptInterface fun saveFeatures(json: String) = safe(Unit) { if (ok()) prefs(a).edit().putString("features", JSONArray(json).toString()).apply() }
         @JavascriptInterface fun setShowRecent(on: Boolean) = safe(Unit) { if (ok()) prefs(a).edit().putBoolean("showRecent", on).apply() }

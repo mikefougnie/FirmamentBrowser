@@ -75,9 +75,39 @@
   .chk { display: flex; align-items: center; gap: 12px; padding: 9px 2px; border-bottom: 1px solid var(--panel2); }
   .chk .fa { color: var(--accent); width: 20px; text-align: center; }
   .chk span:nth-child(2) { flex: 1; }
+  /* Two desktops side by side: swipe between them. */
+  .desk { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; align-items: flex-start; scrollbar-width: none; }
+  .desk::-webkit-scrollbar { display: none; }
+  .pg { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }
+  .pg > main { margin: 0 auto; }
+  .p2 { height: 100vh; height: 100dvh; }
+  .p2 .wrap { max-width: 760px; height: 100%; margin: 0 auto; padding: 22px 14px 16px; box-sizing: border-box; display: flex; flex-direction: column; }
+  .p2 h2 { margin-top: 12px; }
+  .wx { flex: 1 1 0; min-height: 0; overflow: hidden; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .wxNow { display: flex; align-items: center; gap: 14px; }
+  .wxNow > .fa { font-size: 40px; color: var(--accent); width: 46px; text-align: center; }
+  .wxT { font-size: 36px; font-weight: 700; line-height: 1; }
+  .wxSub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .wxName { font-size: 13px; font-weight: 600; }
+  .wxDays { display: flex; gap: 8px; }
+  .wxDays div { flex: 1; text-align: center; background: var(--panel2); border-radius: 10px; padding: 6px 2px; font-size: 12px; }
+  .wxDays .fa { display: block; margin: 4px 0; color: var(--accent); font-size: 15px; }
+  .wxForm { display: flex; gap: 8px; }
+  .wxForm input { flex: 1; min-width: 0; padding: 9px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+  .wxMsg { color: var(--muted); font-size: 13px; }
+  .news { flex: 2 1 0; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .nw { display: block; padding: 10px 4px; border-bottom: 1px solid var(--panel2); text-decoration: none; color: var(--text); }
+  .nw .tt { font-size: 14px; line-height: 1.3; }
+  .nw .u { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+  .empty { color: var(--muted); padding: 12px 4px; }
+  .empty .go { margin-top: 8px; }
+  .go { background: var(--accent); color: #fff; border: 1px solid var(--accent); border-radius: 6px; padding: 8px 14px; font: inherit; }
+  .swipe { text-align: center; margin-top: 18px; font-size: 12px; color: var(--muted); }
 </style>
 </head>
 <body>
+<div class="desk" id="desk">
+<section class="pg">
 <main>
   <div class="top">
     <div class="logo"><b>Firmament<span id="tier"></span></b><i>Your window to creation</i></div>
@@ -88,7 +118,17 @@
   <div class="grid" id="tiles"></div>
   <div id="featWrap"><h2>Firmament</h2><div class="grid" id="feats"></div></div>
   <div id="recWrap"><h2>Recently visited</h2><div class="recent" id="recent"></div></div>
+  <div class="swipe" id="swipe">Weather &amp; news &#x203a;</div>
 </main>
+</section>
+<section class="pg p2">
+  <div class="wrap">
+    <div class="wx" id="wx"></div>
+    <h2>News from your feeds</h2>
+    <div class="news" id="news"></div>
+  </div>
+</section>
+</div>
 <script src="../shared/sortable.js"></script>
 <script>
   var B = window.FmDial, D = {};
@@ -235,6 +275,100 @@
     location.href = url;
   };
   render();
+
+  // ---- Second desktop: weather (top third) and news from your subscribed feeds (the rest) ----
+  $('swipe').onclick = function () { $('desk').scrollTo({ left: innerWidth, behavior: 'smooth' }); };
+  // Refresh the news each time the second desktop comes into view (feeds may have been updated).
+  var newsShown = false;
+  $('desk').addEventListener('scroll', function () {
+    var on = this.scrollLeft > innerWidth / 2;
+    if (on && !newsShown) loadNews();
+    newsShown = on;
+  });
+  var WX_ICON = { sun: '', cloud: '', rain: '', snow: '', bolt: '' };
+  function wxInfo(c) {
+    if (c === 0) return ['Clear', WX_ICON.sun];
+    if (c <= 2) return ['Partly cloudy', WX_ICON.cloud];
+    if (c === 3) return ['Overcast', WX_ICON.cloud];
+    if (c === 45 || c === 48) return ['Fog', WX_ICON.cloud];
+    if (c >= 51 && c <= 67) return ['Rain', WX_ICON.rain];
+    if (c >= 71 && c <= 77) return ['Snow', WX_ICON.snow];
+    if (c >= 80 && c <= 82) return ['Showers', WX_ICON.rain];
+    if (c >= 85 && c <= 86) return ['Snow showers', WX_ICON.snow];
+    if (c >= 95) return ['Thunderstorm', WX_ICON.bolt];
+    return ['—', WX_ICON.cloud];
+  }
+  function wxForm(current) {
+    var inp = el('input', { type: 'text', placeholder: 'City, e.g. Boston', value: current || '' });
+    var f = el('form', { className: 'wxForm' }, [inp, el('button', { className: 'go', type: 'submit', textContent: 'Save' })]);
+    f.onsubmit = function (e) { e.preventDefault(); var c = inp.value.trim(); if (!c) return; try { localStorage.setItem('fmWxCity', c); } catch (x) {} loadWeather(c); };
+    return f;
+  }
+  async function loadWeather(city) {
+    var box = $('wx'); box.innerHTML = '';
+    var msg = function (t) { box.innerHTML = ''; box.appendChild(el('div', { className: 'wxMsg', textContent: t })); box.appendChild(wxForm(city)); };
+    if (!city) { msg('Set your city for the weather.'); return; }
+    box.appendChild(el('div', { className: 'wxMsg', textContent: 'Loading weather…' }));
+    try {
+      var g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name=' + encodeURIComponent(city))).json();
+      if (!g.results || !g.results.length) { msg('Couldn’t find “' + city + '”.'); return; }
+      var p = g.results[0];
+      var u = 'https://api.open-meteo.com/v1/forecast?latitude=' + p.latitude + '&longitude=' + p.longitude +
+        '&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m&daily=temperature_2m_max,temperature_2m_min,weather_code' +
+        '&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=4';
+      var w = await (await fetch(u)).json();
+      var now = w.current, info = wxInfo(now.weather_code), d = w.daily;
+      box.innerHTML = '';
+      box.appendChild(el('div', { className: 'wxName', textContent: p.name + (p.admin1 ? ', ' + p.admin1 : '') }));
+      box.appendChild(el('div', { className: 'wxNow' }, [
+        el('span', { className: 'fa', textContent: info[1] }),
+        el('div', {}, [el('div', { className: 'wxT', textContent: Math.round(now.temperature_2m) + '°F' }),
+          el('div', { className: 'wxSub', textContent: info[0] + ' · Wind ' + Math.round(now.wind_speed_10m) + ' mph · Humidity ' + now.relative_humidity_2m + '%' })])]));
+      var days = el('div', { className: 'wxDays' });
+      for (var i = 1; i < d.time.length && i < 4; i++) {
+        var di = wxInfo(d.weather_code[i]);
+        var label = new Date(d.time[i] + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' });
+        days.appendChild(el('div', {}, [el('span', { textContent: label }), el('span', { className: 'fa', textContent: di[1] }),
+          el('span', { textContent: Math.round(d.temperature_2m_max[i]) + '° / ' + Math.round(d.temperature_2m_min[i]) + '°' })]));
+      }
+      box.appendChild(days);
+      box.appendChild(el('button', { textContent: 'Change city', onclick: function () { box.innerHTML = ''; box.appendChild(wxForm(city)); } }));
+    } catch (e) { msg('Couldn’t reach the weather service.'); }
+  }
+  function ago(ms) {
+    var m = Math.round((Date.now() - ms) / 60000);
+    if (!ms || m < 1) return 'just now';
+    if (m < 60) return m + ' min ago';
+    var h = Math.round(m / 60); if (h < 24) return h + ' h ago';
+    var dd = Math.round(h / 24); return dd + ' d ago';
+  }
+  function loadNews() {
+    var box = $('news'); box.innerHTML = '';
+    var data = { feeds: [] }; try { data = JSON.parse(B ? B.feedsJson() : '{"feeds":[]}'); } catch (e) {}
+    var seen = {}, items = [];
+    (data.feeds || []).forEach(function (f) {
+      (f.items || []).forEach(function (it) {
+        if (!it.link || seen[it.link]) return; seen[it.link] = true;
+        items.push({ t: it.title || '(untitled)', l: it.link, d: it.date || 0, src: f.title || host(f.url || '') });
+      });
+    });
+    if (!items.length) {
+      box.appendChild(el('div', { className: 'empty' }, [
+        document.createTextNode('No news yet. Subscribe to blogs and news sites in Feeds, and their latest stories will appear here.'),
+        el('div', {}, [el('button', { className: 'go', textContent: 'Open Feeds', onclick: function () { if (B) B.feature('feeds'); } })])]));
+      return;
+    }
+    items.sort(function (a, b) { return b.d - a.d; });
+    items.slice(0, 150).forEach(function (x) {
+      var a = el('a', { className: 'nw', href: x.l }, [el('div', { className: 'tt', textContent: x.t }),
+        el('div', { className: 'u', textContent: x.src + ' · ' + ago(x.d) })]);
+      a.onclick = function (e) { e.preventDefault(); if (B) B.openNew(x.l); };
+      box.appendChild(a);
+    });
+  }
+  loadNews();
+  var savedCity = ''; try { savedCity = localStorage.getItem('fmWxCity') || ''; } catch (e) {}
+  loadWeather(savedCity);
 </script>
 </body>
 </html>
