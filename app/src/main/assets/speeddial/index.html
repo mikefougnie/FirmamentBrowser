@@ -80,27 +80,48 @@
   .desk::-webkit-scrollbar { display: none; }
   .pg { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }
   .pg > main { margin: 0 auto; }
+  .dots { display: flex; justify-content: center; gap: 8px; margin: 0 0 12px; }
+  .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--border); transition: background .2s, transform .2s; }
+  .dots i.on { background: var(--accent); transform: scale(1.3); }
   .p2 { height: 100vh; height: 100dvh; }
-  .p2 .wrap { max-width: 760px; height: 100%; margin: 0 auto; padding: 22px 14px 16px; box-sizing: border-box; display: flex; flex-direction: column; }
-  .p2 h2 { margin-top: 12px; }
-  .wx { flex: 1 1 0; min-height: 0; overflow: hidden; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-  .wxNow { display: flex; align-items: center; gap: 14px; }
-  .wxNow > .fa { font-size: 40px; color: var(--accent); width: 46px; text-align: center; }
-  .wxT { font-size: 36px; font-weight: 700; line-height: 1; }
-  .wxSub { font-size: 12px; color: var(--muted); margin-top: 4px; }
-  .wxName { font-size: 13px; font-weight: 600; }
-  .wxDays { display: flex; gap: 8px; }
-  .wxDays div { flex: 1; text-align: center; background: var(--panel2); border-radius: 10px; padding: 6px 2px; font-size: 12px; }
+  .p2 .wrap { max-width: 760px; height: 100%; margin: 0 auto; padding: 14px 14px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; }
+  .wx { flex: 1 1 0; min-height: 0; overflow: hidden; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .wxTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .wxName { font-size: 14px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .seg { display: flex; background: var(--panel2); border-radius: 8px; padding: 2px; flex: none; }
+  .seg button { background: none; border: 0; color: var(--muted); font: 12px system-ui, sans-serif; padding: 4px 10px; border-radius: 6px; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .wxBody { flex: 1; min-height: 0; display: flex; align-items: center; gap: 14px; }
+  .wxMain { flex: 1; min-width: 0; }
+  .wxT { font-size: 40px; font-weight: 700; line-height: 1; }
+  .wxCond { font-size: 14px; margin-top: 4px; }
+  .wxSub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .wxList { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; }
+  .wxList div { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .wxList .fa { width: 16px; text-align: center; color: var(--accent); }
+  .wxDays { display: flex; gap: 6px; }
+  .wxDays > div { flex: 1; text-align: center; background: var(--panel2); border-radius: 10px; padding: 6px 2px; font-size: 12px; }
   .wxDays .fa { display: block; margin: 4px 0; color: var(--accent); font-size: 15px; }
   .wxForm { display: flex; gap: 8px; }
   .wxForm input { flex: 1; min-width: 0; padding: 9px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; font: inherit; }
   .wxMsg { color: var(--muted); font-size: 13px; }
-  .news { flex: 2 1 0; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-  .nw { display: block; padding: 10px 4px; border-bottom: 1px solid var(--panel2); text-decoration: none; color: var(--text); }
-  .nw .tt { font-size: 14px; line-height: 1.3; }
-  .nw .u { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
-  .empty { color: var(--muted); padding: 12px 4px; }
+  .wxChg { background: none; border: 0; color: var(--accent); font-size: 12px; padding: 0; align-self: flex-start; }
+  .nc { flex: 2 1 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+  .nh { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 14px 6px; }
+  .nh b { font-size: 16px; }
+  .nh span { font-size: 11.5px; color: var(--muted); }
+  .news { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px; -webkit-overflow-scrolling: touch; }
+  .nw { display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid var(--panel2); text-decoration: none; color: var(--text); align-items: center; }
+  .nw .th { width: 84px; height: 64px; flex: none; border-radius: 8px; background: var(--panel2) center / cover no-repeat; }
+  .nw .tx { flex: 1; min-width: 0; }
+  .nw .src { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); min-width: 0; }
+  .nw .src img, .nw .fdot { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+  .nw .fdot { color: #fff; font: 700 9px/14px system-ui, sans-serif; text-align: center; }
+  .nw .tt { font-size: 14px; font-weight: 600; line-height: 1.25; margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .nw .sn { font-size: 12px; color: var(--muted); margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .empty { color: var(--muted); padding: 12px 2px; }
   .empty .go { margin-top: 8px; }
+  .more { margin: 8px 12px 12px; padding: 10px; background: none; border: 1px solid var(--accent); color: var(--accent); border-radius: 8px; font: 600 13px system-ui, sans-serif; }
   .go { background: var(--accent); color: #fff; border: 1px solid var(--accent); border-radius: 6px; padding: 8px 14px; font: inherit; }
   .swipe { text-align: center; margin-top: 18px; font-size: 12px; color: var(--muted); }
 </style>
@@ -109,6 +130,7 @@
 <div class="desk" id="desk">
 <section class="pg">
 <main>
+  <div class="dots"><i></i><i></i></div>
   <div class="top">
     <div class="logo"><b>Firmament<span id="tier"></span></b><i>Your window to creation</i></div>
     <button class="gear fa" id="gear" aria-label="Customise">&#xf013;</button>
@@ -123,9 +145,13 @@
 </section>
 <section class="pg p2">
   <div class="wrap">
+    <div class="dots"><i></i><i></i></div>
     <div class="wx" id="wx"></div>
-    <h2>News from your feeds</h2>
-    <div class="news" id="news"></div>
+    <div class="nc">
+      <div class="nh"><b>Top News</b><span id="nUp"></span></div>
+      <div class="news" id="news"></div>
+      <button class="more" id="more">More News&#x2026;</button>
+    </div>
   </div>
 </section>
 </div>
@@ -276,80 +302,117 @@
   };
   render();
 
-  // ---- Second desktop: weather (top third) and news from your subscribed feeds (the rest) ----
-  $('swipe').onclick = function () { $('desk').scrollTo({ left: innerWidth, behavior: 'smooth' }); };
-  // Refresh the news each time the second desktop comes into view (feeds may have been updated).
-  var newsShown = false;
-  $('desk').addEventListener('scroll', function () {
+  // ---- Second desktop: weather (top third) and news from your feeds (the rest) ----
+  var desk = $('desk'), onP2 = false, deskPushed = false, skipPop = false, wxData = null, wxView = 'now';
+  function setDots(p2) { document.querySelectorAll('.dots i').forEach(function (d, i) { d.classList.toggle('on', i === (p2 ? 1 : 0)); }); }
+  $('swipe').onclick = function () { desk.scrollTo({ left: innerWidth, behavior: 'smooth' }); };
+  $('more').onclick = function () { if (B) B.feature('feeds'); };
+  desk.addEventListener('scroll', function () {
     var on = this.scrollLeft > innerWidth / 2;
-    if (on && !newsShown) loadNews();
-    newsShown = on;
+    if (on === onP2) return;
+    onP2 = on; setDots(on);
+    if (on) {
+      // Reaching the second desktop adds one history step, so Back returns to Speed Dial.
+      if (!deskPushed) { history.pushState({ fmDesk: 2 }, ''); deskPushed = true; }
+      loadNews();
+    } else if (deskPushed) {
+      // Swiped back by hand: drop that history step without leaving the page.
+      deskPushed = false; skipPop = true; history.back();
+    }
   });
-  var WX_ICON = { sun: '', cloud: '', rain: '', snow: '', bolt: '' };
+  window.addEventListener('popstate', function () {
+    if (skipPop) { skipPop = false; return; }
+    if (deskPushed) { deskPushed = false; desk.scrollTo({ left: 0, behavior: 'smooth' }); }
+  });
+
+  var WX = { sun: '', cloud: '', rain: '', snow: '', bolt: '' };
   function wxInfo(c) {
-    if (c === 0) return ['Clear', WX_ICON.sun];
-    if (c <= 2) return ['Partly cloudy', WX_ICON.cloud];
-    if (c === 3) return ['Overcast', WX_ICON.cloud];
-    if (c === 45 || c === 48) return ['Fog', WX_ICON.cloud];
-    if (c >= 51 && c <= 67) return ['Rain', WX_ICON.rain];
-    if (c >= 71 && c <= 77) return ['Snow', WX_ICON.snow];
-    if (c >= 80 && c <= 82) return ['Showers', WX_ICON.rain];
-    if (c >= 85 && c <= 86) return ['Snow showers', WX_ICON.snow];
-    if (c >= 95) return ['Thunderstorm', WX_ICON.bolt];
-    return ['—', WX_ICON.cloud];
+    if (c === 0) return ['Clear', WX.sun];
+    if (c <= 2) return ['Partly cloudy', WX.cloud];
+    if (c === 3) return ['Overcast', WX.cloud];
+    if (c === 45 || c === 48) return ['Fog', WX.cloud];
+    if (c >= 51 && c <= 67) return ['Rain', WX.rain];
+    if (c >= 71 && c <= 77) return ['Snow', WX.snow];
+    if (c >= 80 && c <= 82) return ['Showers', WX.rain];
+    if (c >= 85 && c <= 86) return ['Snow showers', WX.snow];
+    if (c >= 95) return ['Thunderstorm', WX.bolt];
+    return ['Cloudy', WX.cloud];
   }
-  function wxForm(current) {
-    var inp = el('input', { type: 'text', placeholder: 'City, e.g. Boston', value: current || '' });
+  function wxForm(city) {
+    var inp = el('input', { type: 'text', placeholder: 'City, e.g. Boston', value: city || '' });
     var f = el('form', { className: 'wxForm' }, [inp, el('button', { className: 'go', type: 'submit', textContent: 'Save' })]);
     f.onsubmit = function (e) { e.preventDefault(); var c = inp.value.trim(); if (!c) return; try { localStorage.setItem('fmWxCity', c); } catch (x) {} loadWeather(c); };
     return f;
   }
-  async function loadWeather(city) {
-    var box = $('wx'); box.innerHTML = '';
-    var msg = function (t) { box.innerHTML = ''; box.appendChild(el('div', { className: 'wxMsg', textContent: t })); box.appendChild(wxForm(city)); };
-    if (!city) { msg('Set your city for the weather.'); return; }
-    box.appendChild(el('div', { className: 'wxMsg', textContent: 'Loading weather…' }));
-    try {
-      var g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name=' + encodeURIComponent(city))).json();
-      if (!g.results || !g.results.length) { msg('Couldn’t find “' + city + '”.'); return; }
-      var p = g.results[0];
-      var u = 'https://api.open-meteo.com/v1/forecast?latitude=' + p.latitude + '&longitude=' + p.longitude +
-        '&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m&daily=temperature_2m_max,temperature_2m_min,weather_code' +
-        '&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=4';
-      var w = await (await fetch(u)).json();
-      var now = w.current, info = wxInfo(now.weather_code), d = w.daily;
-      box.innerHTML = '';
-      box.appendChild(el('div', { className: 'wxName', textContent: p.name + (p.admin1 ? ', ' + p.admin1 : '') }));
-      box.appendChild(el('div', { className: 'wxNow' }, [
-        el('span', { className: 'fa', textContent: info[1] }),
-        el('div', {}, [el('div', { className: 'wxT', textContent: Math.round(now.temperature_2m) + '°F' }),
-          el('div', { className: 'wxSub', textContent: info[0] + ' · Wind ' + Math.round(now.wind_speed_10m) + ' mph · Humidity ' + now.relative_humidity_2m + '%' })])]));
+  function msgWx(text, city) { var box = $('wx'); box.innerHTML = ''; box.appendChild(el('div', { className: 'wxMsg', textContent: text })); box.appendChild(wxForm(city)); }
+  function row(g, t) { return el('div', {}, [el('span', { className: 'fa', textContent: g }), el('span', { textContent: t })]); }
+  function renderWx() {
+    var box = $('wx'), w = wxData; box.innerHTML = '';
+    if (!w) return;
+    var cur = w.current, info = wxInfo(cur.weather_code), d = w.daily;
+    var seg = el('div', { className: 'seg' }, ['now', 'daily'].map(function (v) {
+      var b = el('button', { textContent: v === 'now' ? 'Now' : 'Daily', className: wxView === v ? 'on' : '' });
+      b.onclick = function () { wxView = v; renderWx(); }; return b;
+    }));
+    box.appendChild(el('div', { className: 'wxTop' }, [el('div', { className: 'wxName', textContent: w.place }), seg]));
+    if (wxView === 'now') {
+      box.appendChild(el('div', { className: 'wxBody' }, [
+        el('div', { className: 'wxMain' }, [
+          el('div', { className: 'wxT', textContent: Math.round(cur.temperature_2m) + '°F' }),
+          el('div', { className: 'wxCond', textContent: info[0] }),
+          el('div', { className: 'wxSub', textContent: 'Feels like ' + Math.round(cur.apparent_temperature) + '°F' })]),
+        el('div', { className: 'wxList' }, [
+          row(WX.sun === '' ? '' : '', 'Wind ' + Math.round(cur.wind_speed_10m) + ' mph'),
+          row('', 'Gusts ' + Math.round(cur.wind_gusts_10m) + ' mph'),
+          row('', 'Humidity ' + cur.relative_humidity_2m + '%'),
+          row('', 'Precip ' + cur.precipitation + ' mm')])]));
+    } else {
       var days = el('div', { className: 'wxDays' });
-      for (var i = 1; i < d.time.length && i < 4; i++) {
+      for (var i = 0; i < d.time.length && i < 4; i++) {
         var di = wxInfo(d.weather_code[i]);
-        var label = new Date(d.time[i] + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' });
+        var label = i === 0 ? 'Today' : new Date(d.time[i] + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' });
         days.appendChild(el('div', {}, [el('span', { textContent: label }), el('span', { className: 'fa', textContent: di[1] }),
           el('span', { textContent: Math.round(d.temperature_2m_max[i]) + '° / ' + Math.round(d.temperature_2m_min[i]) + '°' })]));
       }
       box.appendChild(days);
-      box.appendChild(el('button', { textContent: 'Change city', onclick: function () { box.innerHTML = ''; box.appendChild(wxForm(city)); } }));
-    } catch (e) { msg('Couldn’t reach the weather service.'); }
+    }
+    var chg = el('button', { className: 'wxChg', textContent: 'Change city' });
+    chg.onclick = function () { box.innerHTML = ''; box.appendChild(wxForm(w.city)); };
+    box.appendChild(chg);
   }
+  async function loadWeather(city) {
+    if (!city) { msgWx('Set your city for the weather.', ''); return; }
+    $('wx').innerHTML = ''; $('wx').appendChild(el('div', { className: 'wxMsg', textContent: 'Loading weather…' }));
+    try {
+      var g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name=' + encodeURIComponent(city))).json();
+      if (!g.results || !g.results.length) { msgWx('Couldn’t find “' + city + '”.', city); return; }
+      var p = g.results[0];
+      var u = 'https://api.open-meteo.com/v1/forecast?latitude=' + p.latitude + '&longitude=' + p.longitude +
+        '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,precipitation' +
+        '&daily=temperature_2m_max,temperature_2m_min,weather_code&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=4';
+      var w = await (await fetch(u)).json();
+      wxData = { city: city, place: p.name + (p.admin1 ? ', ' + p.admin1 : ''), current: w.current, daily: w.daily };
+      renderWx();
+    } catch (e) { msgWx('Couldn’t reach the weather service.', city); }
+  }
+
   function ago(ms) {
+    if (!ms) return '';
     var m = Math.round((Date.now() - ms) / 60000);
-    if (!ms || m < 1) return 'just now';
+    if (m < 1) return 'just now';
     if (m < 60) return m + ' min ago';
     var h = Math.round(m / 60); if (h < 24) return h + ' h ago';
-    var dd = Math.round(h / 24); return dd + ' d ago';
+    return Math.round(h / 24) + ' d ago';
   }
   function loadNews() {
     var box = $('news'); box.innerHTML = '';
+    $('nUp').textContent = 'Updated ' + new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
     var data = { feeds: [] }; try { data = JSON.parse(B ? B.feedsJson() : '{"feeds":[]}'); } catch (e) {}
     var seen = {}, items = [];
     (data.feeds || []).forEach(function (f) {
       (f.items || []).forEach(function (it) {
         if (!it.link || seen[it.link]) return; seen[it.link] = true;
-        items.push({ t: it.title || '(untitled)', l: it.link, d: it.date || 0, src: f.title || host(f.url || '') });
+        items.push({ t: it.title || '(untitled)', l: it.link, d: it.date || 0, img: it.img || '', sn: it.snip || '', src: f.title || host(f.url || '') });
       });
     });
     if (!items.length) {
@@ -360,12 +423,19 @@
     }
     items.sort(function (a, b) { return b.d - a.d; });
     items.slice(0, 150).forEach(function (x) {
-      var a = el('a', { className: 'nw', href: x.l }, [el('div', { className: 'tt', textContent: x.t }),
-        el('div', { className: 'u', textContent: x.src + ' · ' + ago(x.d) })]);
+      var ic = ''; try { ic = B ? B.icon(new URL(x.l).origin + '/') : ''; } catch (e) {}
+      var fav = ic ? el('img', { src: ic, alt: '' }) : el('span', { className: 'fdot', textContent: (x.src[0] || '?').toUpperCase(), style: 'background:hsl(' + hue(x.src) + ',55%,45%)' });
+      var th = el('div', { className: 'th' });
+      if (x.img) th.setAttribute('style', 'background-image:url("' + x.img.replace(/"/g, '%22') + '")');
+      var a = el('a', { className: 'nw', href: x.l }, [th, el('div', { className: 'tx' }, [
+        el('div', { className: 'src' }, [fav, el('span', { textContent: x.src + ' · ' + ago(x.d) })]),
+        el('div', { className: 'tt', textContent: x.t }),
+        x.sn ? el('div', { className: 'sn', textContent: x.sn }) : null])]);
       a.onclick = function (e) { e.preventDefault(); if (B) B.openNew(x.l); };
       box.appendChild(a);
     });
   }
+  setDots(false);
   loadNews();
   var savedCity = ''; try { savedCity = localStorage.getItem('fmWxCity') || ''; } catch (e) {}
   loadWeather(savedCity);

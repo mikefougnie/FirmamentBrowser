@@ -78,6 +78,16 @@ const text = (el, sel) => { const n = el.querySelector(sel); return n ? n.textCo
 function strip(html) { const d = new DOMParser().parseFromString('<body>' + (html || ''), 'text/html'); return (d.body.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 280); }
 
 /** Parse RSS 2.0, RSS 1.0 (RDF) or Atom. Returns {title, site, items} or null. */
+function imgOf(it) {
+  const kids = [...it.children];
+  const ok = u => /^https?:/i.test(u || '') ? u : '';
+  const m = kids.find(c => (c.localName === 'content' || c.localName === 'thumbnail') && c.getAttribute('url'));
+  if (m && ok(m.getAttribute('url'))) return m.getAttribute('url');
+  const e = kids.find(c => c.localName === 'enclosure' && /^image\//.test(c.getAttribute('type') || ''));
+  if (e && ok(e.getAttribute('url'))) return e.getAttribute('url');
+  const r = /<img[^>]+src=["']([^"']+)/i.exec(kids.map(c => c.textContent).join(' '));
+  return r ? ok(r[1]) : '';
+}
 function parseFeed(xml, url) {
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
   if (doc.querySelector('parsererror')) return null;
@@ -89,7 +99,7 @@ function parseFeed(xml, url) {
       const link = text(it, 'link') || (it.querySelector('guid[isPermaLink="true"]') || {}).textContent || '';
       const date = Date.parse(text(it, 'pubDate') || [...it.children].filter(c => c.localName === 'date').map(c => c.textContent)[0] || '') || 0;
       const desc = [...it.children].find(c => c.localName === 'encoded') ? '' : text(it, 'description');
-      items.push({ id: text(it, 'guid') || link || text(it, 'title'), title: text(it, 'title') || '(untitled)', link: link.trim(), date,
+      items.push({ img: imgOf(it), id: text(it, 'guid') || link || text(it, 'title'), title: text(it, 'title') || '(untitled)', link: link.trim(), date,
                    snip: strip(desc || ([...it.children].find(c => c.localName === 'encoded') || {}).textContent) });
     }
     return { title: ch ? text(ch, 'title') : host(url), site: ch ? text(ch, 'link') : '', items };
@@ -99,7 +109,7 @@ function parseFeed(xml, url) {
       const ln = [...e.getElementsByTagName('link')];
       const l = (ln.find(x => (x.getAttribute('rel') || 'alternate') === 'alternate') || ln[0]);
       const link = l ? new URL(l.getAttribute('href'), url).href : '';
-      items.push({ id: text(e, 'id') || link, title: text(e, 'title') || '(untitled)', link,
+      items.push({ img: imgOf(e), id: text(e, 'id') || link, title: text(e, 'title') || '(untitled)', link,
                    date: Date.parse(text(e, 'updated') || text(e, 'published')) || 0, snip: strip(text(e, 'summary') || text(e, 'content')) });
     }
     const sl = [...root.children].find(c => c.localName === 'link' && (c.getAttribute('rel') || 'alternate') === 'alternate');
