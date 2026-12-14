@@ -165,6 +165,16 @@
   .hr .pp { font-size: 10.5px; color: #9fd8ff; min-height: 12px; }
   .hr .tp { font-weight: 600; }
   .wxIco { font-size: 54px; width: 68px; flex: none; text-align: center; color: #fff; filter: drop-shadow(0 2px 8px rgba(0,0,0,.3)); }
+  /* Mockup look: glowing blue card edges, source chips, arrows, refresh and external-link buttons. */
+  .wx, .nc { border-color: rgba(61,174,233,.5); box-shadow: 0 0 0 1px rgba(61,174,233,.35), 0 0 22px rgba(61,174,233,.28); }
+  .nh .fa { color: var(--accent); margin-right: 4px; }
+  .nr { display: flex; align-items: center; gap: 8px; }
+  .rf { background: none; border: 0; color: var(--accent); font-size: 14px; width: 28px; height: 28px; border-radius: 50%; }
+  .rf:active { background: rgba(61,174,233,.2); }
+  .wxCh { font-size: 11px; margin-left: 4px; color: rgba(255,255,255,.75); }
+  .nw .chip { flex: none; color: #fff; font: 700 9.5px/1 system-ui, sans-serif; letter-spacing: .03em; padding: 3px 5px; border-radius: 4px; }
+  .nw::after { content: '\f105'; font-family: FA; font-weight: 900; font-size: 18px; color: var(--muted); flex: none; }
+  .more .fa { margin-right: 6px; }
 </style>
 </head>
 <body>
@@ -189,9 +199,9 @@
     <div class="dots"><i></i><i></i></div>
     <div class="wx" id="wx"></div>
     <div class="nc">
-      <div class="nh"><b>Top News</b><span id="nUp"></span></div>
+      <div class="nh"><b><span class="fa">&#xf1ea;</span> Top News</b><span class="nr"><span id="nUp"></span><button class="rf fa" id="rf" aria-label="Refresh">&#xf021;</button></span></div>
       <div class="news" id="news"></div>
-      <button class="more" id="more">More News&#x2026;</button>
+      <button class="more" id="more"><span class="fa">&#xf35d;</span> More News&#x2026;</button>
     </div>
   </div>
 </section>
@@ -348,6 +358,7 @@
   function setDots(p2) { document.querySelectorAll('.dots i').forEach(function (d, i) { d.classList.toggle('on', i === (p2 ? 1 : 0)); }); }
   $('swipe').onclick = function () { desk.scrollTo({ left: innerWidth, behavior: 'smooth' }); };
   $('more').onclick = function () { if (B) B.feature('feeds'); };
+  $('rf').onclick = function () { refreshNews(true); };
   desk.addEventListener('scroll', function () {
     var on = this.scrollLeft > innerWidth / 2;
     if (on === onP2) return;
@@ -418,7 +429,7 @@
       var b = el('button', { textContent: v[1], className: wxView === v[0] ? 'on' : '' });
       b.onclick = function () { wxView = v[0]; renderWx(); }; return b;
     }));
-    box.appendChild(el('div', { className: 'wxTop' }, [el('div', { className: 'wxName', textContent: w.place }), seg]));
+    box.appendChild(el('div', { className: 'wxTop' }, [el('div', { className: 'wxName' }, [el('span', { className: 'fa', textContent: '\uf3c5' }), document.createTextNode(' ' + w.place + ' '), el('span', { className: 'fa wxCh', textContent: '\uf107' })]), seg]));
     if (wxView === 'now') {
       box.appendChild(el('div', { className: 'wxBody' }, [
         el('span', { className: 'wxIco fa', textContent: wxIcon }),
@@ -500,7 +511,7 @@
     items.sort(function (a, b) { return b.d - a.d; });
     items.slice(0, 150).forEach(function (x) {
       var ic = ''; try { ic = B ? B.icon(new URL(x.l).origin + '/') : ''; } catch (e) {}
-      var fav = ic ? el('img', { src: ic, alt: '' }) : el('span', { className: 'fdot', textContent: (x.src[0] || '?').toUpperCase(), style: 'background:hsl(' + hue(x.src) + ',55%,45%)' });
+      var fav = ic ? el('img', { src: ic, alt: '' }) : el('span', { className: 'chip', textContent: x.src.split(' ').map(function (w) { return w[0] || ''; }).join('').slice(0, 3).toUpperCase(), style: 'background:hsl(' + hue(x.src) + ',55%,42%)' });
       var th = el('div', { className: 'th' });
       if (x.img) th.setAttribute('style', 'background-image:url("' + x.img.replace(/"/g, '%22') + '")');
       var a = el('a', { className: 'nw', href: x.l }, [th, el('div', { className: 'tx' }, [
@@ -549,11 +560,11 @@
     return null;
   }
   /** Asks the app to fetch any subscribed feed not fetched in the last 30 minutes. */
-  function refreshNews() {
+  function refreshNews(force) {
     if (!B) return;
     var d = { feeds: [] }; try { d = JSON.parse(B.feedsJson()); } catch (e) {}
     var now = Date.now();
-    (d.feeds || []).forEach(function (f) { if (f.url && (!f.fetched || now - f.fetched > 30 * 60000)) B.fetchFeed(f.url); });
+    (d.feeds || []).forEach(function (f) { if (f.url && (force || !f.fetched || now - f.fetched > 30 * 60000)) B.fetchFeed(f.url); });
   }
   /** Called by the app with a fetched feed's text ('' if it could not be loaded). */
   window.fmFeedDone = function (url, body) {
