@@ -14,7 +14,7 @@ class FeedsTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     private val file get() = File(filesDir, "feeds.json")
 
     inner class FeedsBridge : BaseBridge() {
-        @JavascriptInterface fun load(): String = runCatching { file.readText() }.getOrDefault("{\"feeds\":[]}")
+        @JavascriptInterface fun load(): String = runCatching { DefaultFeeds.ensure(filesDir) }.getOrDefault("{\"feeds\":[]}")
         @JavascriptInterface fun store(json: String): Boolean = runCatching {
             val tmp = File(filesDir, "feeds.json.tmp"); tmp.writeText(json); tmp.renameTo(file)
         }.getOrDefault(false)

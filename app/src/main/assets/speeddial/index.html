@@ -164,6 +164,7 @@
   .hr .fa { font-size: 15px; color: #fff; }
   .hr .pp { font-size: 10.5px; color: #9fd8ff; min-height: 12px; }
   .hr .tp { font-weight: 600; }
+  .wxIco { font-size: 54px; width: 68px; flex: none; text-align: center; color: #fff; filter: drop-shadow(0 2px 8px rgba(0,0,0,.3)); }
 </style>
 </head>
 <body>
@@ -354,7 +355,7 @@
     if (on) {
       // Reaching the second desktop adds one history step, so Back returns to Speed Dial.
       if (!deskPushed) { history.pushState({ fmDesk: 2 }, ''); deskPushed = true; }
-      loadNews();
+      loadNews(); refreshNews();
     } else if (deskPushed) {
       // Swiped back by hand: drop that history step without leaving the page.
       deskPushed = false; skipPop = true; history.back();
@@ -412,6 +413,7 @@
     box.className = 'wx t-' + theme;
     box.appendChild(buildFx(theme));
     var info = wxInfo(cur.weather_code); if (!isDay && cur.weather_code <= 2) info[1] = '';
+    var wxIcon = info[1]; if (isDay && cur.weather_code >= 1 && cur.weather_code <= 2) wxIcon = '\uf6c4';
     var seg = el('div', { className: 'seg' }, [['now', 'Now'], ['hourly', 'Hourly'], ['daily', 'Daily']].map(function (v) {
       var b = el('button', { textContent: v[1], className: wxView === v[0] ? 'on' : '' });
       b.onclick = function () { wxView = v[0]; renderWx(); }; return b;
@@ -419,6 +421,7 @@
     box.appendChild(el('div', { className: 'wxTop' }, [el('div', { className: 'wxName', textContent: w.place }), seg]));
     if (wxView === 'now') {
       box.appendChild(el('div', { className: 'wxBody' }, [
+        el('span', { className: 'wxIco fa', textContent: wxIcon }),
         el('div', { className: 'wxMain' }, [
           el('div', { className: 'wxT', textContent: Math.round(cur.temperature_2m) + '°F' }),
           el('div', { className: 'wxCond', textContent: info[0] }),
@@ -508,8 +511,69 @@
       box.appendChild(a);
     });
   }
+  // ---- News: the start page fetches your subscribed feeds itself, so it stays current without opening Feeds ----
+  function strip(h) { var d = new DOMParser().parseFromString(h || '', 'text/html'); return (d.body ? d.body.textContent : '').replace(/\s+/g, ' ').trim().slice(0, 240); }
+  function txt(n, name) { var c = [...n.children].find(function (x) { return x.localName === name; }); return c ? c.textContent.trim() : ''; }
+  function imgOf(it) {
+    var kids = [...it.children], ok = function (u) { return /^https?:/i.test(u || '') ? u : ''; };
+    var m = kids.find(function (c) { return (c.localName === 'content' || c.localName === 'thumbnail') && ok(c.getAttribute('url')); });
+    if (m) return m.getAttribute('url');
+    var e = kids.find(function (c) { return c.localName === 'enclosure' && /^image\//.test(c.getAttribute('type') || '') && ok(c.getAttribute('url')); });
+    if (e) return e.getAttribute('url');
+    var r = /<img[^>]+src=["']([^"']+)/i.exec(kids.map(function (c) { return c.textContent; }).join(' '));
+    return r ? ok(r[1]) : '';
+  }
+  function parseFeedXml(xml, url) {
+    var doc = new DOMParser().parseFromString(xml, 'application/xml'); if (doc.querySelector('parsererror')) return null;
+    var root = doc.documentElement, name = root.localName.toLowerCase(), items = [];
+    if (name === 'rss' || name === 'rdf') {
+      for (var it of root.getElementsByTagName('item')) {
+        var link = txt(it, 'link') || ((it.querySelector('guid[isPermaLink="true"]') || {}).textContent || '');
+        var enc = [...it.children].find(function (c) { return c.localName === 'encoded'; });
+        items.push({ id: txt(it, 'guid') || link, title: txt(it, 'title') || '(untitled)', link: link.trim(),
+          date: Date.parse(txt(it, 'pubDate') || txt(it, 'date')) || 0, snip: strip(txt(it, 'description') || (enc ? enc.textContent : '')), img: imgOf(it) });
+      }
+      var ch = root.querySelector('channel');
+      return { title: ch ? txt(ch, 'title') : '', items: items };
+    }
+    if (name === 'feed') {
+      for (var e of root.getElementsByTagName('entry')) {
+        var ln = [...e.getElementsByTagName('link')];
+        var l = ln.find(function (x) { return (x.getAttribute('rel') || 'alternate') === 'alternate'; }) || ln[0];
+        var href = l ? new URL(l.getAttribute('href'), url).href : '';
+        items.push({ id: txt(e, 'id') || href, title: txt(e, 'title') || '(untitled)', link: href,
+          date: Date.parse(txt(e, 'updated') || txt(e, 'published')) || 0, snip: strip(txt(e, 'summary') || txt(e, 'content')), img: imgOf(e) });
+      }
+      return { title: txt(root, 'title'), items: items };
+    }
+    return null;
+  }
+  /** Asks the app to fetch any subscribed feed not fetched in the last 30 minutes. */
+  function refreshNews() {
+    if (!B) return;
+    var d = { feeds: [] }; try { d = JSON.parse(B.feedsJson()); } catch (e) {}
+    var now = Date.now();
+    (d.feeds || []).forEach(function (f) { if (f.url && (!f.fetched || now - f.fetched > 30 * 60000)) B.fetchFeed(f.url); });
+  }
+  /** Called by the app with a fetched feed's text ('' if it could not be loaded). */
+  window.fmFeedDone = function (url, body) {
+    var d = { feeds: [] }; try { d = JSON.parse(B.feedsJson()); } catch (e) {}
+    var f = (d.feeds || []).filter(function (x) { return x.url === url; })[0];
+    if (!f) return;
+    f.fetched = Date.now();
+    var p = body ? parseFeedXml(body, url) : null;
+    if (p && p.items.length) {
+      f.error = ''; if (!f.title) f.title = p.title;
+      var map = {};
+      p.items.concat(f.items || []).forEach(function (i) { if (i.link && !map[i.link]) map[i.link] = i; });
+      f.items = Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) { return b.date - a.date; }).slice(0, 60);
+    } else f.error = "Couldn't load this feed";
+    B.saveFeeds(JSON.stringify(d));
+    loadNews();
+  };
   setDots(false);
   loadNews();
+  refreshNews();
   var savedCity = ''; try { savedCity = localStorage.getItem('fmWxCity') || ''; } catch (e) {}
   loadWeather(savedCity);
 </script>

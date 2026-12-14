@@ -125,9 +125,29 @@ object Dial {
         private fun ok() = isDial(tab.url)
         @JavascriptInterface fun data(): String = safe("{}") { if (!ok()) "{}" else Dial.data(a).toString() }
         /** The subscriptions and their stored items, as the Feeds tool keeps them. */
-        @JavascriptInterface fun feedsJson(): String = safe("{\"feeds\":[]}") {
-            val f = java.io.File(a.filesDir, "feeds.json")
-            if (!ok() || !f.exists()) "{\"feeds\":[]}" else f.readText()
+        @JavascriptInterface fun feedsJson(): String = safe("{\"feeds\":[]}") { if (!ok()) "{\"feeds\":[]}" else DefaultFeeds.ensure(a.filesDir) }
+        /** Fetches a feed's text in the background; the page gets it back in fmFeedDone(url, body). */
+        @JavascriptInterface fun fetchFeed(url: String) {
+            if (!ok() || !url.startsWith("http")) return
+            Thread {
+                val body = runCatching { httpGet(url) }.getOrDefault("")
+                a.runOnUiThread { tab.web.evaluateJavascript("fmFeedDone(" + JSONObject.quote(url) + "," + JSONObject.quote(body) + ")", null) }
+            }.start()
+        }
+        @JavascriptInterface fun saveFeeds(json: String) = safe(Unit) {
+            if (ok()) { val tmp = java.io.File(a.filesDir, "feeds.json.tmp"); tmp.writeText(json); tmp.renameTo(java.io.File(a.filesDir, "feeds.json")) }
+        }
+        private fun httpGet(url: String): String {
+            val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+            try {
+                c.connectTimeout = 12000; c.readTimeout = 20000
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 Firmament")
+                c.setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.5")
+                if (c.responseCode >= 400) return ""
+                return c.inputStream.use { s -> val buf = ByteArray(2_000_000); var n = 0
+                    while (n < buf.size) { val r = s.read(buf, n, buf.size - n); if (r < 0) break; n += r }
+                    String(buf, 0, n, Charsets.UTF_8) }
+            } finally { c.disconnect() }
         }
         /** Opens a news link in a new tab (the start page stays where it is). */
         @JavascriptInterface fun openNew(url: String) = safe(Unit) {
@@ -160,5 +180,30 @@ object Dial {
         @JavascriptInterface fun defaultWallpaper() { if (ok()) { wallpaperFile(a).delete(); a.getSharedPreferences("dial", Context.MODE_PRIVATE).edit().putBoolean("wallpaperOff", false).apply(); (a as? MainActivity)?.let { m -> m.runOnUiThread { m.refreshDials() } } } }
         @JavascriptInterface fun setDim(n: Int) = safe(Unit) { if (ok()) prefs(a).edit().putInt("dim", n.coerceIn(0, 90)).apply() }
         @JavascriptInterface fun currentPage(): String = if (!ok()) "{}" else JSONObject().toString()
+    }
+}
+
+/** News sources added once to everyone's subscriptions (the user can remove them in Feeds). */
+object DefaultFeeds {
+    private const val SEED = """{"feeds":[
+ {"url":"https://feeds.bbci.co.uk/news/rss.xml","title":"BBC News","site":"https://www.bbc.com/news","items":[],"read":[],"error":""},
+ {"url":"http://feeds.christianitytoday.com/christianitytoday/ctmag","title":"Christianity Today","site":"https://www.christianitytoday.com","items":[],"read":[],"error":""},
+ {"url":"https://www.christiantoday.com/culture?format=xml","title":"Christian Today","site":"https://www.christiantoday.com","items":[],"read":[],"error":""}
+]}"""
+
+    /** The subscriptions as JSON. The first time, the defaults are added to whatever is already there. */
+    fun ensure(dir: java.io.File): String {
+        val f = java.io.File(dir, "feeds.json")
+        val marker = java.io.File(dir, "feeds.seeded")
+        val cur = runCatching { JSONObject(f.readText()) }.getOrElse { JSONObject().put("feeds", JSONArray()) }
+        if (!marker.exists()) runCatching {
+            val arr = cur.optJSONArray("feeds") ?: JSONArray()
+            val have = (0 until arr.length()).map { arr.getJSONObject(it).optString("url") }.toSet()
+            val defs = JSONObject(SEED).getJSONArray("feeds")
+            for (i in 0 until defs.length()) { val d = defs.getJSONObject(i); if (d.getString("url") !in have) arr.put(d) }
+            cur.put("feeds", arr)
+            f.writeText(cur.toString()); marker.writeText("1")
+        }
+        return cur.toString()
     }
 }
