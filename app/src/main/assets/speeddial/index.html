@@ -190,27 +190,33 @@
   .top .dots { flex: 1 1 auto; justify-content: center; align-items: center; align-self: center; margin: 0 6px; }
   .dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.35); transition: width .2s, background .2s; }
   .dots i.on { width: 22px; height: 8px; border-radius: 5px; background: var(--accent); box-shadow: 0 0 8px rgba(61,174,233,.8); transform: none; }
+  /* Fixed header: logo, page dots and gear stay put while the pages swipe underneath. */
+  :root { --hdr: 62px; }
+  .hdr { position: fixed; top: 0; left: 0; right: 0; z-index: 20; height: var(--hdr); box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: linear-gradient(var(--bg) 70%, transparent); }
+  body.wp .hdr { background: linear-gradient(rgba(0,0,0,.55), transparent); }
+  .hdr .logo { flex: 0 1 auto; min-width: 0; }
+  .hdr .dots { flex: 1 1 auto; display: flex; justify-content: center; align-items: center; gap: 6px; align-self: center; margin: 0 6px; }
+  main { padding-top: calc(var(--hdr) + 8px); }
+  .pl .wrap, .p2 .wrap { padding-top: calc(var(--hdr) + 8px); }
+  .pl .pane { margin-top: 0; }
+  .dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.35); transition: width .2s, background .2s; }
+  .dots i.on { width: 22px; height: 8px; border-radius: 5px; background: var(--accent); box-shadow: 0 0 8px rgba(61,174,233,.8); transform: none; }
 </style>
 </head>
 <body>
+<header class="hdr">
+  <div class="logo"><b>Firmament<span class="tierSlot"></span></b><i>Your window to creation</i></div>
+  <div class="dots"><i></i><i></i><i></i></div>
+  <button class="gear fa" id="gear" aria-label="Customise">&#xf013;</button>
+</header>
 <div class="desk" id="desk">
 <section class="pg pl">
   <div class="wrap">
-    <div class="top">
-      <div class="logo"><b>Firmament<span class="tierSlot"></span></b><i>Your window to creation</i></div>
-      <div class="dots"><i></i><i></i><i></i></div>
-      <button class="gear fa" aria-label="Customise">&#xf013;</button>
-    </div>
     <div id="recWrap" class="pane"><h2>Recently visited</h2><div class="recent" id="recent"></div></div>
   </div>
 </section>
 <section class="pg">
 <main>
-  <div class="top">
-    <div class="logo"><b>Firmament<span class="tierSlot"></span></b><i>Your window to creation</i></div>
-    <div class="dots"><i></i><i></i><i></i></div>
-    <button class="gear fa" id="gear" aria-label="Customise">&#xf013;</button>
-  </div>
   <form id="f"><span class="fa">&#xf002;</span><input id="q" type="search" placeholder="Search or type a web address" autocomplete="off" autocapitalize="off" enterkeyhint="go"></form>
   <h2>Speed Dial</h2>
   <div class="grid" id="tiles"></div>
@@ -220,11 +226,6 @@
 </section>
 <section class="pg p2">
   <div class="wrap">
-    <div class="top">
-      <div class="logo"><b>Firmament<span class="tierSlot"></span></b><i>Your window to creation</i></div>
-      <div class="dots"><i></i><i></i><i></i></div>
-      <button class="gear fa" aria-label="Customise">&#xf013;</button>
-    </div>
     <div class="wx" id="wx"></div>
     <div class="nc">
       <div class="nh"><b><span class="fa">&#xf1ea;</span> Top News</b><span class="nr"><span id="nUp"></span><button class="rf fa" id="rf" aria-label="Refresh">&#xf021;</button></span></div>
@@ -402,7 +403,7 @@
     if (idx === 0) renderRecent();
     if (idx === 2) { loadNews(); refreshNews(); }
   }
-  desk.addEventListener('scroll', function () { clearTimeout(settleT); settleT = setTimeout(settle, 120); });
+  desk.addEventListener('scroll', function () { setDots(Math.round(desk.scrollLeft / innerWidth)); clearTimeout(settleT); settleT = setTimeout(settle, 120); });
   window.addEventListener('popstate', function () {
     if (skipPop) { skipPop = false; return; }
     if (deskPushed) { deskPushed = false; desk.scrollTo({ left: innerWidth, behavior: 'smooth' }); }
