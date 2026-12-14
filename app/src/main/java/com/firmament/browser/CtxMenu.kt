@@ -236,7 +236,7 @@ object CtxMenu {
         // The sheet is already placed above the navigation bar, so it adds no bottom inset of its own (that was the dead space).
         box.setPadding(0, 0, 0, if (below != null) dp(4) else 0)
         // The same solid colour as the navigation bar, so every menu matches it.
-        val popBg: Drawable = SheetBg(pal.window, pal.border, dp(1).toFloat(), r, false)
+        val popBg: Drawable = SheetBg(pal.window, pal.border, dp(1).toFloat(), r, below != null)   // dropped from a bar: flat top, rounded bottom
         popup = PopupWindow(box, sheetW, WRAP_CONTENT, focusable).apply {
             setBackgroundDrawable(popBg)
             elevation = dp(12).toFloat()

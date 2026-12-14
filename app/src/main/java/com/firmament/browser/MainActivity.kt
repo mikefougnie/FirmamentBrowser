@@ -3838,8 +3838,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                     setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                     setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
                 }
-                (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
-                toast("Downloading $name")
+                DownloadBar.track(this, (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(req), name)
             }
         }
     }
