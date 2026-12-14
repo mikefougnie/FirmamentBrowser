@@ -175,28 +175,49 @@
   .nw .chip { flex: none; color: #fff; font: 700 9.5px/1 system-ui, sans-serif; letter-spacing: .03em; padding: 3px 5px; border-radius: 4px; }
   .nw::after { content: '\f105'; font-family: FA; font-weight: 900; font-size: 18px; color: var(--muted); flex: none; }
   .more .fa { margin-right: 6px; }
+  /* Three desktops: recent (left), Speed Dial (middle), weather and news (right). */
+  main { padding-top: 10px; }
+  .top { margin-bottom: 12px; }
+  .dots { display: flex; gap: 6px; align-self: flex-end; margin: 0 4px 9px 0; }
+  .pl { height: 100vh; height: 100dvh; }
+  .pl .wrap { max-width: 760px; height: 100%; margin: 0 auto; padding: 10px 14px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; }
+  .pl .pane { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .pl h2 { margin-top: 4px; }
+  #recent { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+  .p2 .wrap { padding-top: 10px; }
 </style>
 </head>
 <body>
 <div class="desk" id="desk">
+<section class="pg pl">
+  <div class="wrap">
+    <div class="top">
+      <div class="logo"><b>Firmament<span class="tierSlot"></span></b><i>Your window to creation</i></div>
+      <div class="dots"><i></i><i></i><i></i></div>
+    </div>
+    <div id="recWrap" class="pane"><h2>Recently visited</h2><div class="recent" id="recent"></div></div>
+  </div>
+</section>
 <section class="pg">
 <main>
-  <div class="dots"><i></i><i></i></div>
   <div class="top">
-    <div class="logo"><b>Firmament<span id="tier"></span></b><i>Your window to creation</i></div>
+    <div class="logo"><b>Firmament<span class="tierSlot"></span></b><i>Your window to creation</i></div>
+    <div class="dots"><i></i><i></i><i></i></div>
     <button class="gear fa" id="gear" aria-label="Customise">&#xf013;</button>
   </div>
   <form id="f"><span class="fa">&#xf002;</span><input id="q" type="search" placeholder="Search or type a web address" autocomplete="off" autocapitalize="off" enterkeyhint="go"></form>
   <h2>Speed Dial</h2>
   <div class="grid" id="tiles"></div>
   <div id="featWrap"><h2>Firmament</h2><div class="grid" id="feats"></div></div>
-  <div id="recWrap"><h2>Recently visited</h2><div class="recent" id="recent"></div></div>
   <div class="swipe" id="swipe">Weather &amp; news &#x203a;</div>
 </main>
 </section>
 <section class="pg p2">
   <div class="wrap">
-    <div class="dots"><i></i><i></i></div>
+    <div class="top">
+      <div class="logo"><b>Firmament<span class="tierSlot"></span></b><i>Your window to creation</i></div>
+      <div class="dots"><i></i><i></i><i></i></div>
+    </div>
     <div class="wx" id="wx"></div>
     <div class="nc">
       <div class="nh"><b><span class="fa">&#xf1ea;</span> Top News</b><span class="nr"><span id="nUp"></span><button class="rf fa" id="rf" aria-label="Refresh">&#xf021;</button></span></div>
@@ -210,10 +231,12 @@
 <script>
   var B = window.FmDial, D = {};
   function showTier() {
-    var t = document.getElementById('tier'), pro = false;
+    var pro = false;
     try { pro = B && B.premium(); } catch (e) {}
-    t.innerHTML = pro ? '<span class="gold">Premium</span>' : '<span class="tier">(free)</span><button class="getpro" id="getpro">Get Premium</button>';
-    var g = document.getElementById('getpro'); if (g) g.onclick = function (e) { e.preventDefault(); B.getPremium(); };
+    document.querySelectorAll('.tierSlot').forEach(function (t) {
+      t.innerHTML = pro ? '<span class="gold">Premium</span>' : '<span class="tier">(free)</span><button class="getpro">Get Premium</button>';
+      var g = t.querySelector('.getpro'); if (g) g.onclick = function (e) { e.preventDefault(); if (B) B.getPremium(); };
+    });
   }
   document.addEventListener('DOMContentLoaded', showTier); if (document.readyState !== 'loading') setTimeout(showTier, 0);
   try { D = JSON.parse(B ? B.data() : '{}'); } catch (e) {}
@@ -316,9 +339,12 @@
       f.appendChild(a);
     });
 
+    renderRecent();
+  }
+  function renderRecent() {
     var r = $('recent'); r.innerHTML = '';
     var rec = []; try { rec = D.showRecent === false ? [] : JSON.parse(B ? B.recent() : '[]'); } catch (e) {}
-    $('recWrap').style.display = rec.length ? '' : 'none';
+    if (!rec.length) r.appendChild(el('div', { className: 'empty', textContent: D.showRecent === false ? 'Recently visited is turned off in settings.' : 'Sites you visit will show up here.' }));
     rec.forEach(function (v) {
       var ic = B && B.icon(v.url), im = ic ? el('img', { src: ic, alt: '' }) : el('span', { className: 'ph' });
       r.appendChild(el('a', { href: v.url }, [im, el('div', { className: 'tx' }, [el('div', { className: 'tt', textContent: v.title || host(v.url) }), el('div', { className: 'u', textContent: host(v.url) })])]));
@@ -354,27 +380,25 @@
   render();
 
   // ---- Second desktop: weather (top third) and news from your feeds (the rest) ----
-  var desk = $('desk'), onP2 = false, deskPushed = false, skipPop = false, wxData = null, wxView = 'now';
-  function setDots(p2) { document.querySelectorAll('.dots i').forEach(function (d, i) { d.classList.toggle('on', i === (p2 ? 1 : 0)); }); }
-  $('swipe').onclick = function () { desk.scrollTo({ left: innerWidth, behavior: 'smooth' }); };
+  var desk = $('desk'), curIdx = 1, deskPushed = false, skipPop = false, settleT = 0, wxData = null, wxView = 'now';
+  function setDots(idx) { document.querySelectorAll('.dots i').forEach(function (d, i) { d.classList.toggle('on', i === idx); }); }
+  $('swipe').onclick = function () { desk.scrollTo({ left: 2 * innerWidth, behavior: 'smooth' }); };
   $('more').onclick = function () { if (B) B.feature('feeds'); };
   $('rf').onclick = function () { refreshNews(true); };
-  desk.addEventListener('scroll', function () {
-    var on = this.scrollLeft > innerWidth / 2;
-    if (on === onP2) return;
-    onP2 = on; setDots(on);
-    if (on) {
-      // Reaching the second desktop adds one history step, so Back returns to Speed Dial.
-      if (!deskPushed) { history.pushState({ fmDesk: 2 }, ''); deskPushed = true; }
-      loadNews(); refreshNews();
-    } else if (deskPushed) {
-      // Swiped back by hand: drop that history step without leaving the page.
-      deskPushed = false; skipPop = true; history.back();
-    }
-  });
+  function settle() {
+    var idx = Math.round(desk.scrollLeft / innerWidth);
+    if (idx === curIdx) return;
+    curIdx = idx; setDots(idx);
+    // Leaving the middle page adds one history step, so Back returns to Speed Dial.
+    if (idx !== 1 && !deskPushed) { history.pushState({ fmDesk: idx }, ''); deskPushed = true; }
+    if (idx === 1 && deskPushed) { deskPushed = false; skipPop = true; history.back(); }
+    if (idx === 0) renderRecent();
+    if (idx === 2) { loadNews(); refreshNews(); }
+  }
+  desk.addEventListener('scroll', function () { clearTimeout(settleT); settleT = setTimeout(settle, 120); });
   window.addEventListener('popstate', function () {
     if (skipPop) { skipPop = false; return; }
-    if (deskPushed) { deskPushed = false; desk.scrollTo({ left: 0, behavior: 'smooth' }); }
+    if (deskPushed) { deskPushed = false; desk.scrollTo({ left: innerWidth, behavior: 'smooth' }); }
   });
 
   var WX = { sun: '', cloud: '', rain: '', snow: '', bolt: '' };
@@ -582,7 +606,8 @@
     B.saveFeeds(JSON.stringify(d));
     loadNews();
   };
-  setDots(false);
+  setDots(1);
+  desk.scrollLeft = innerWidth;
   loadNews();
   refreshNews();
   var savedCity = ''; try { savedCity = localStorage.getItem('fmWxCity') || ''; } catch (e) {}
