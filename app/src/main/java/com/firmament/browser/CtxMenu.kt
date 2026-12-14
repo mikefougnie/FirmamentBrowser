@@ -101,7 +101,7 @@ object CtxMenu {
             } else resizeTo(userH ?: fullHeight, userH != null)
         }
         minBtn = TextView(a).apply {
-            text = "\uf2d1"; typeface = fa; textSize = 13f; setTextColor(pal.muted); gravity = Gravity.CENTER
+            text = "\uf2d1"; typeface = fa; textSize = 12f; setTextColor(pal.muted); gravity = Gravity.CENTER
             setPadding(dp(9), dp(6), dp(9), dp(6)); contentDescription = "Minimize to the icon bar"
             setOnClickListener { setMinimized(!minimized) }
         }
@@ -109,7 +109,7 @@ object CtxMenu {
         topBar.addView(minBtn)
         // The grip: drag up (or down, for a menu dropped from a bar) to make the menu taller or shorter.
         gripView = TextView(a).apply {
-            text = "\uf7a4"; typeface = fa; textSize = 13f; setTextColor(pal.muted); gravity = Gravity.CENTER
+            text = "\uf7a4"; typeface = fa; textSize = 12f; setTextColor(pal.muted); gravity = Gravity.CENTER
             contentDescription = "Drag to resize menu"
             var startY = 0f
             var startH = 0
@@ -129,10 +129,10 @@ object CtxMenu {
                 true
             }
         }
-        topBar.addView(gripView, LinearLayout.LayoutParams(0, dp(26), 1f))
+        topBar.addView(gripView, LinearLayout.LayoutParams(0, dp(24), 1f))
         // Maximize fills the page; pressed again, it goes back to the size the menu had.
         maxBtn = TextView(a).apply {
-            text = "\uf065"; typeface = fa; textSize = 13f; setTextColor(pal.muted); gravity = Gravity.CENTER
+            text = "\uf065"; typeface = fa; textSize = 12f; setTextColor(pal.muted); gravity = Gravity.CENTER
             setPadding(dp(9), dp(6), dp(9), dp(6)); contentDescription = "Maximize menu"
             setOnClickListener {
                 if (maximized) {
@@ -149,15 +149,15 @@ object CtxMenu {
         }
         topBar.addView(maxBtn)
         topBar.addView(TextView(a).apply {
-            text = "\uf00d"; typeface = fa; textSize = 13f; setTextColor(pal.muted); gravity = Gravity.CENTER
+            text = "\uf00d"; typeface = fa; textSize = 12f; setTextColor(pal.muted); gravity = Gravity.CENTER
             setPadding(dp(9), dp(6), dp(9), dp(6)); contentDescription = "Close menu"
             setOnClickListener { popup.dismiss() }
         })
         // The control bar goes on top; for a menu dropped from something above it goes at the bottom (the icons stay on top).
         val accentLine = View(a).apply { setBackgroundColor(pal.border) }
         val addBar = {
-            if (below == null) { box.addView(topBar, LinearLayout.LayoutParams(-1, dp(26))); box.addView(accentLine, LinearLayout.LayoutParams(-1, dp(1))) }
-            else { box.addView(accentLine, LinearLayout.LayoutParams(-1, dp(1))); box.addView(topBar, LinearLayout.LayoutParams(-1, dp(26))) }
+            if (below == null) { box.addView(topBar, LinearLayout.LayoutParams(-1, dp(24))); box.addView(accentLine, LinearLayout.LayoutParams(-1, dp(1))) }
+            else { box.addView(accentLine, LinearLayout.LayoutParams(-1, dp(1))); box.addView(topBar, LinearLayout.LayoutParams(-1, dp(24))) }
         }
         if (below == null) addBar()
 
@@ -236,7 +236,7 @@ object CtxMenu {
         // The sheet is already placed above the navigation bar, so it adds no bottom inset of its own (that was the dead space).
         box.setPadding(0, 0, 0, if (below != null) dp(4) else 0)
         // The same solid colour as the navigation bar, so every menu matches it.
-        val popBg: Drawable = SheetBg(pal.window, pal.border, dp(1).toFloat(), r, below != null)
+        val popBg: Drawable = SheetBg(pal.window, pal.border, dp(1).toFloat(), r, false)
         popup = PopupWindow(box, sheetW, WRAP_CONTENT, focusable).apply {
             setBackgroundDrawable(popBg)
             elevation = dp(12).toFloat()
@@ -258,8 +258,7 @@ object CtxMenu {
 }
 
 /**
- * A menu's sheet: a fill with rounded corners and a 1 dp line on its edges. Dropped from a bar, its top edge
- * has no line, so it reads as part of the bar; the outline is drawn 2 dp higher and clipped to the sheet.
+ * A menu's sheet: a fill with rounded corners and a 1 dp line on its edges. Every edge has its line; the outline is drawn 2 dp higher when the top is open and clipped to the sheet.
  */
 internal class SheetBg(private val fill: Int, private val line: Int, private val sw: Float, private val r: Float, private val openTop: Boolean) : Drawable() {
     private val pFill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = fill; style = android.graphics.Paint.Style.FILL }
