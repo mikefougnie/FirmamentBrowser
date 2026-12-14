@@ -196,6 +196,9 @@ class MainActivity : AppCompatActivity(), TabHost {
         setContentView(buildUi())
         NoSelectionMenu.applyToText(window.decorView, NoSelectionMenu.enabled(this))
         Fa.fixIcons(this, window.decorView)   // a rebuilt screen can lose the icon face: give every icon label it again
+        // Some views are added a moment after the rebuild: give them the icon face again shortly after.
+        window.decorView.postDelayed({ Fa.fixIcons(this, window.decorView) }, 300)
+        window.decorView.postDelayed({ Fa.fixIcons(this, window.decorView) }, 1200)
         Breeze.systemBars(this); shownStripColor = 0; applyStripColor()
         current = -1
         if (tabs.isNotEmpty()) switchTo(cur.coerceIn(0, tabs.lastIndex))
