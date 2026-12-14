@@ -249,13 +249,14 @@ function drawList() {
 // ---------------- Sorting, filtering, labels across folders ----------------
 const VIEW_KEY = 'mailView';
 const SORTS = { newest: 'Newest first', oldest: 'Oldest first', unread: 'Unread first', sender: 'Sender A–Z', subject: 'Subject A–Z', starred: 'Starred first', label: 'By label' };
-const FILTERS = { all: 'Everything', unread: 'Unread only', starred: 'Starred only', bills: 'Bills only' };
+const FILTERS = { all: 'Everything', unread: 'Unread only', starred: 'Starred only' };
 const viewPrefs = () => { try { return Object.assign({ sort: 'newest', filter: 'all' }, JSON.parse(localStorage.getItem(VIEW_KEY) || '{}')); } catch (e) { return { sort: 'newest', filter: 'all' }; } };
 function setView(p) { try { localStorage.setItem(VIEW_KEY, JSON.stringify(Object.assign(viewPrefs(), p))); } catch (e) {} }
+if (!FILTERS[viewPrefs().filter]) setView({ filter: 'all' });   // a saved filter this version no longer has
 // The messages as the list shows them: filtered, then sorted.
 function shownRows() {
   const v = viewPrefs();
-  const xs = msgs.filter(x => v.filter === 'unread' ? !x.seen : v.filter === 'starred' ? !!x.starred : v.filter === 'bills' ? !!billOf(x) : true);
+  const xs = msgs.filter(x => v.filter === 'unread' ? !x.seen : v.filter === 'starred' ? !!x.starred : true);
   const t = x => x.date || 0, from = x => String(x.from || x.fromFull || '').toLowerCase(), subj = x => String(x.subject || '').toLowerCase();
   const byDate = (a, b) => t(b) - t(a);
   const cmp = {
