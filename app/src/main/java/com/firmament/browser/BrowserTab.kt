@@ -32,6 +32,8 @@ interface TabHost {
     fun showLinkMenu(tab: BrowserTab, linkUrl: String?, imageUrl: String?)
     /** Long-press on an empty text box: paste from the clipboard, select all, and the page's rows. */
     fun showFieldMenu(tab: BrowserTab) {}
+    /** A long press on a video: [json] is the video's state (src, paused, muted, loop). */
+    fun showVideoMenu(tab: BrowserTab, json: String) {}
     /** Element picker result: send to the playground. */
     fun onElementPicked(html: String, css: String, pageUrl: String)
     fun onFindResult(active: Int, total: Int)

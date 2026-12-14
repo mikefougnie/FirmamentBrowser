@@ -3851,6 +3851,22 @@ class MainActivity : AppCompatActivity(), TabHost {
         pageMenu(tab, PressInfo(link = linkUrl, image = imageUrl, frame = (tab as? BlinkTab)?.pressedFrame(), linkText = linkText), x, y)
     }
 
+    override fun showVideoMenu(tab: BrowserTab, json: String) {
+        val o = org.json.JSONObject(json)
+        val src = o.optString("src")
+        val paused = o.optBoolean("paused"); val muted = o.optBoolean("muted"); val loop = o.optBoolean("loop")
+        val (x, y) = (tab as? BlinkTab)?.lastTouch() ?: (frame.width / 2 to frame.height / 2)
+        fun vid(js: String) = tab.evaluate("(function(){var v=window.__fmV;if(!v)return;$js})()") {}
+        val bar = listOf(
+            CtxMenu.Act(if (paused) "\uf04b" else "\uf04c", if (paused) "Play" else "Pause") { vid("v.paused?v.play():v.pause()") },
+            CtxMenu.Act(if (muted) "\uf6a9" else "\uf028", if (muted) "Unmute" else "Mute") { vid("v.muted=!v.muted") },
+            CtxMenu.Act("\uf021", if (loop) "Loop on" else "Loop off") { vid("v.loop=!v.loop") },
+            CtxMenu.Act("\uf065", "Fullscreen") { vid("if(v.requestFullscreen)v.requestFullscreen()") },
+            CtxMenu.Act("\uf019", "Download") { if (src.startsWith("http")) download(src, tab.userAgent ?: "", null, null, null, "") }
+        )
+        pageMenu(tab, PressInfo(link = src.takeIf { it.startsWith("http") }), x, y, bar = bar, lead = listOf(CtxMenu.header("Video")))
+    }
+
     override fun showFieldMenu(tab: BrowserTab) {
         val (x, y) = (tab as? BlinkTab)?.lastTouch() ?: (frame.width / 2 to frame.height / 2)
         val clip = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager

@@ -61,6 +61,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
     @Volatile private var pressText = false
     @Volatile private var pressLink = ""
     @Volatile private var pressOwn = false
+    @Volatile private var videoShown = false
     private var selectionTick = 0
     /** Counts only real selections (non-blank text), so an insertion toolbar on an empty box does not count. */
     private var selTextTick = 0
@@ -214,6 +215,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
                 url = u; title = v.title ?: u; progress = 100; changed()
                 web.evaluateJavascript("!!document.querySelector('.bar')") { pageHasHeader = it == "true"; changed() }
                 readThemeColor(v)
+                v.evaluateJavascript(VIDEO_TRACK, null)
                 if (icon == null) Favicons.load(u, userAgent) { b -> activity.runOnUiThread { if (Favicons.origin(url) == Favicons.origin(u)) { icon = b; changed() } } }
                 if (restoreCacheAfterLoad) { v.settings.cacheMode = WebSettings.LOAD_DEFAULT; restoreCacheAfterLoad = false }
                 if ((precise || com.firmament.browser.net.NetLog.observing) && cdp?.connected != true) startCdp(quiet = !precise)
@@ -387,8 +389,11 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
                     // menu is taken down first, so the page menu is not blocked by an earlier one.
                     // (Checked after the selection has had time to start, so the page menu doesn't cover it.)
                     val mark = selTextTick
+                    // A video under the finger gets the video menu (with the page rows) instead of the page menu.
+                    videoShown = false
+                    web.evaluateJavascript(VIDEO_PROBE) { r -> if (!r.isNullOrEmpty() && r != "null") { videoShown = true; host.showVideoMenu(this, r) } }
                     if (!pressOwn) web.postDelayed({
-                        if (selTextTick != mark) return@postDelayed
+                        if (selTextTick != mark || videoShown) return@postDelayed
                         probeSelection { t, _ ->
                             if (t.isBlank() && selTextTick == mark) {
                                 if (selectionMenuUp) (host as? MainActivity)?.hideSelectionMenu()
@@ -826,3 +831,9 @@ private class QuietActionMode(private val ctx: Context) : android.view.ActionMod
     override fun getMenu(): android.view.Menu = menu
     override fun getMenuInflater(): android.view.MenuInflater = android.view.MenuInflater(ctx)
 }
+
+/** Remembers the video (if any) under the finger on every touch. */
+private const val VIDEO_TRACK = "(function(){if(window.__fmTrack)return;window.__fmTrack=1;document.addEventListener('touchstart',function(e){var t=e.touches[0];var el=t?document.elementFromPoint(t.clientX,t.clientY):null;window.__fmV=el&&el.closest?el.closest('video'):null;},{capture:true,passive:true});})()"
+/** The video remembered for the long press: its state, or null. */
+private const val VIDEO_PROBE = "(function(){var v=window.__fmV;if(!v||!v.isConnected)return null;return {src:v.currentSrc||v.src||'',paused:v.paused,muted:v.muted,loop:v.loop};})()"
+
