@@ -124,6 +124,46 @@
   .more { margin: 8px 12px 12px; padding: 10px; background: none; border: 1px solid var(--accent); color: var(--accent); border-radius: 8px; font: 600 13px system-ui, sans-serif; }
   .go { background: var(--accent); color: #fff; border: 1px solid var(--accent); border-radius: 6px; padding: 8px 14px; font: inherit; }
   .swipe { text-align: center; margin-top: 18px; font-size: 12px; color: var(--muted); }
+  /* Weather backgrounds: colour follows the condition; the moving layer draws rain, snow, stars, clouds, lightning. */
+  .wx { color: #fff; position: relative; isolation: isolate; }
+  .wx.t-sunny { background: linear-gradient(165deg, #2c74c9, #6fb6ee 65%, #bfe3fb); }
+  .wx.t-night { background: linear-gradient(170deg, #050818, #132050 65%, #2a3c78); }
+  .wx.t-cloudy { background: linear-gradient(170deg, #465360, #7f8c99); }
+  .wx.t-night-cloudy { background: linear-gradient(170deg, #161d2a, #3b4a5f); }
+  .wx.t-fog { background: linear-gradient(170deg, #7a8088, #bcc2c8); }
+  .wx.t-rain { background: linear-gradient(170deg, #1a2736, #3c5972); }
+  .wx.t-snow { background: linear-gradient(170deg, #4a5e72, #a4b8c9); }
+  .wx.t-storm { background: linear-gradient(170deg, #0d1014, #33404e); }
+  .fx { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; border-radius: inherit; }
+  .wx > :not(.fx) { position: relative; z-index: 1; }
+  .fx i { position: absolute; display: block; }
+  .fx .sun { top: -40px; right: -40px; width: 170px; height: 170px; border-radius: 50%; background: radial-gradient(circle, #fff8d0, #ffd66b 35%, rgba(255,214,107,0) 70%); animation: glow 7s ease-in-out infinite; }
+  .fx .star { width: 2px; height: 2px; border-radius: 50%; background: #fff; animation: twinkle 3s ease-in-out infinite; }
+  .fx .cloud { height: 34px; border-radius: 40px; background: rgba(255,255,255,.2); filter: blur(1px); animation: cdrift 45s linear infinite; }
+  .fx .drop { top: -24px; width: 1.5px; height: 14px; background: linear-gradient(transparent, rgba(190,220,255,.85)); animation: fall linear infinite; }
+  .fx .flake { top: -10px; width: 6px; height: 6px; border-radius: 50%; background: #fff; opacity: .9; animation: fall linear infinite, sway 4s ease-in-out infinite; }
+  .t-storm .fx::after { content: ''; position: absolute; inset: 0; background: #fff; opacity: 0; animation: flash 8s infinite; }
+  @keyframes fall { to { transform: translateY(420px); } }
+  @keyframes sway { 50% { margin-left: 14px; } }
+  @keyframes glow { 50% { transform: scale(1.08); opacity: .85; } }
+  @keyframes twinkle { 50% { opacity: .15; } }
+  @keyframes cdrift { from { transform: translateX(-160px); } to { transform: translateX(460px); } }
+  @keyframes flash { 0%, 90%, 100% { opacity: 0; } 92% { opacity: .35; } 94% { opacity: 0; } 96% { opacity: .22; } }
+  @media (prefers-reduced-motion: reduce) { .fx i, .t-storm .fx::after { animation: none !important; } }
+  .wx .seg { background: rgba(0,0,0,.28); }
+  .wx .seg button { color: rgba(255,255,255,.8); }
+  .wx .seg button.on { background: rgba(255,255,255,.9); color: #1b2a3a; }
+  .wx .wxSub, .wx .wxMsg { color: rgba(255,255,255,.8); }
+  .wx .wxList .fa { color: #cfeaff; }
+  .wx .wxDays > div { background: rgba(0,0,0,.25); }
+  .wx .wxDays .fa { color: #fff; }
+  .wxChg { color: #fff; text-decoration: underline; }
+  .wxHrs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .wxHrs::-webkit-scrollbar { display: none; }
+  .hr { flex: 0 0 56px; text-align: center; background: rgba(0,0,0,.25); border-radius: 12px; padding: 8px 2px; font-size: 12px; display: flex; flex-direction: column; gap: 5px; align-items: center; }
+  .hr .fa { font-size: 15px; color: #fff; }
+  .hr .pp { font-size: 10.5px; color: #9fd8ff; min-height: 12px; }
+  .hr .tp { font-weight: 600; }
 </style>
 </head>
 <body>
@@ -344,15 +384,37 @@
     f.onsubmit = function (e) { e.preventDefault(); var c = inp.value.trim(); if (!c) return; try { localStorage.setItem('fmWxCity', c); } catch (x) {} loadWeather(c); };
     return f;
   }
-  function msgWx(text, city) { var box = $('wx'); box.innerHTML = ''; box.appendChild(el('div', { className: 'wxMsg', textContent: text })); box.appendChild(wxForm(city)); }
+  function msgWx(text, city) { var box = $('wx'); box.className = 'wx'; box.innerHTML = ''; box.appendChild(el('div', { className: 'wxMsg', textContent: text })); box.appendChild(wxForm(city)); }
   function row(g, t) { return el('div', {}, [el('span', { className: 'fa', textContent: g }), el('span', { textContent: t })]); }
+  function wxTheme(code, isDay) {
+    if (code >= 95) return 'storm';
+    if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) return 'snow';
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'rain';
+    if (code === 45 || code === 48) return 'fog';
+    if (code <= 2) return isDay ? 'sunny' : 'night';
+    return isDay ? 'cloudy' : 'night-cloudy';
+  }
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function buildFx(theme) {
+    var fx = el('div', { className: 'fx' });
+    function add(n, make) { for (var k = 0; k < n; k++) fx.appendChild(make(k)); }
+    if (theme === 'sunny') fx.appendChild(el('i', { className: 'sun' }));
+    if (theme === 'night' || theme === 'night-cloudy') add(45, function () { var s = el('i', { className: 'star' }); s.style.left = rnd(0, 100) + '%'; s.style.top = rnd(0, 100) + '%'; s.style.animationDelay = rnd(0, 3) + 's'; return s; });
+    if (theme === 'cloudy' || theme === 'fog' || theme === 'storm' || theme === 'night-cloudy' || theme === 'rain' || theme === 'snow' || theme === 'sunny') add(theme === 'fog' ? 0 : 3, function (k) { var c = el('i', { className: 'cloud' }); c.style.width = rnd(110, 180) + 'px'; c.style.top = (8 + k * 30) + '%'; c.style.animationDelay = (-k * 14) + 's'; return c; });
+    if (theme === 'rain' || theme === 'storm') add(70, function () { var d = el('i', { className: 'drop' }); d.style.left = rnd(0, 100) + '%'; d.style.animationDuration = rnd(0.5, 1.1) + 's'; d.style.animationDelay = rnd(0, 1.5) + 's'; return d; });
+    if (theme === 'snow') add(45, function () { var f = el('i', { className: 'flake' }); f.style.left = rnd(0, 100) + '%'; f.style.animationDuration = rnd(4, 9) + 's, 4s'; f.style.animationDelay = rnd(0, 6) + 's, ' + rnd(0, 2) + 's'; f.style.width = f.style.height = rnd(3, 7) + 'px'; return f; });
+    return fx;
+  }
   function renderWx() {
     var box = $('wx'), w = wxData; box.innerHTML = '';
     if (!w) return;
-    var cur = w.current, info = wxInfo(cur.weather_code), d = w.daily;
-    var seg = el('div', { className: 'seg' }, ['now', 'daily'].map(function (v) {
-      var b = el('button', { textContent: v === 'now' ? 'Now' : 'Daily', className: wxView === v ? 'on' : '' });
-      b.onclick = function () { wxView = v; renderWx(); }; return b;
+    var cur = w.current, isDay = cur.is_day !== 0, theme = wxTheme(cur.weather_code, isDay);
+    box.className = 'wx t-' + theme;
+    box.appendChild(buildFx(theme));
+    var info = wxInfo(cur.weather_code); if (!isDay && cur.weather_code <= 2) info[1] = '';
+    var seg = el('div', { className: 'seg' }, [['now', 'Now'], ['hourly', 'Hourly'], ['daily', 'Daily']].map(function (v) {
+      var b = el('button', { textContent: v[1], className: wxView === v[0] ? 'on' : '' });
+      b.onclick = function () { wxView = v[0]; renderWx(); }; return b;
     }));
     box.appendChild(el('div', { className: 'wxTop' }, [el('div', { className: 'wxName', textContent: w.place }), seg]));
     if (wxView === 'now') {
@@ -362,12 +424,22 @@
           el('div', { className: 'wxCond', textContent: info[0] }),
           el('div', { className: 'wxSub', textContent: 'Feels like ' + Math.round(cur.apparent_temperature) + '°F' })]),
         el('div', { className: 'wxList' }, [
-          row(WX.sun === '' ? '' : '', 'Wind ' + Math.round(cur.wind_speed_10m) + ' mph'),
+          row('', 'Wind ' + Math.round(cur.wind_speed_10m) + ' mph'),
           row('', 'Gusts ' + Math.round(cur.wind_gusts_10m) + ' mph'),
           row('', 'Humidity ' + cur.relative_humidity_2m + '%'),
           row('', 'Precip ' + cur.precipitation + ' mm')])]));
+    } else if (wxView === 'hourly') {
+      var h = w.hourly, start = Math.max(0, h.time.indexOf(cur.time)), items = [];
+      for (var k = start; k < h.time.length && items.length < 24; k++) {
+        var hi = wxInfo(h.weather_code[k]);
+        var when = items.length === 0 ? 'Now' : new Date(h.time[k]).toLocaleTimeString(undefined, { hour: 'numeric' });
+        items.push(el('div', { className: 'hr' }, [el('span', { textContent: when }), el('span', { className: 'fa', textContent: hi[1] }),
+          el('span', { className: 'tp', textContent: Math.round(h.temperature_2m[k]) + '°' }),
+          el('span', { className: 'pp', textContent: h.precipitation_probability[k] > 0 ? h.precipitation_probability[k] + '%' : '' })]));
+      }
+      box.appendChild(el('div', { className: 'wxHrs' }, items));
     } else {
-      var days = el('div', { className: 'wxDays' });
+      var d = w.daily, days = el('div', { className: 'wxDays' });
       for (var i = 0; i < d.time.length && i < 4; i++) {
         var di = wxInfo(d.weather_code[i]);
         var label = i === 0 ? 'Today' : new Date(d.time[i] + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' });
@@ -377,21 +449,22 @@
       box.appendChild(days);
     }
     var chg = el('button', { className: 'wxChg', textContent: 'Change city' });
-    chg.onclick = function () { box.innerHTML = ''; box.appendChild(wxForm(w.city)); };
+    chg.onclick = function () { box.className = 'wx'; box.innerHTML = ''; box.appendChild(wxForm(w.city)); };
     box.appendChild(chg);
   }
   async function loadWeather(city) {
     if (!city) { msgWx('Set your city for the weather.', ''); return; }
-    $('wx').innerHTML = ''; $('wx').appendChild(el('div', { className: 'wxMsg', textContent: 'Loading weather…' }));
+    $('wx').className = 'wx'; $('wx').innerHTML = ''; $('wx').appendChild(el('div', { className: 'wxMsg', textContent: 'Loading weather…' }));
     try {
       var g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name=' + encodeURIComponent(city))).json();
       if (!g.results || !g.results.length) { msgWx('Couldn’t find “' + city + '”.', city); return; }
       var p = g.results[0];
       var u = 'https://api.open-meteo.com/v1/forecast?latitude=' + p.latitude + '&longitude=' + p.longitude +
-        '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,precipitation' +
-        '&daily=temperature_2m_max,temperature_2m_min,weather_code&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=4';
+        '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,precipitation,is_day' +
+        '&hourly=temperature_2m,weather_code,precipitation_probability&daily=temperature_2m_max,temperature_2m_min,weather_code' +
+        '&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=4';
       var w = await (await fetch(u)).json();
-      wxData = { city: city, place: p.name + (p.admin1 ? ', ' + p.admin1 : ''), current: w.current, daily: w.daily };
+      wxData = { city: city, place: p.name + (p.admin1 ? ', ' + p.admin1 : ''), current: w.current, hourly: w.hourly, daily: w.daily };
       renderWx();
     } catch (e) { msgWx('Couldn’t reach the weather service.', city); }
   }
