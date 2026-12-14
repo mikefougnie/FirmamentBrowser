@@ -154,10 +154,10 @@ object CtxMenu {
             setOnClickListener { popup.dismiss() }
         })
         // The control bar goes on top; for a menu dropped from something above it goes at the bottom (the icons stay on top).
-        val accentLine = View(a).apply { setBackgroundColor(pal.accent) }
+        val accentLine = View(a).apply { setBackgroundColor(pal.border) }
         val addBar = {
-            if (below == null) { box.addView(topBar, LinearLayout.LayoutParams(-1, dp(26))); box.addView(accentLine, LinearLayout.LayoutParams(-1, dp(2))) }
-            else { box.addView(accentLine, LinearLayout.LayoutParams(-1, dp(2))); box.addView(topBar, LinearLayout.LayoutParams(-1, dp(26))) }
+            if (below == null) { box.addView(topBar, LinearLayout.LayoutParams(-1, dp(26))); box.addView(accentLine, LinearLayout.LayoutParams(-1, dp(1))) }
+            else { box.addView(accentLine, LinearLayout.LayoutParams(-1, dp(1))); box.addView(topBar, LinearLayout.LayoutParams(-1, dp(26))) }
         }
         if (below == null) addBar()
 
