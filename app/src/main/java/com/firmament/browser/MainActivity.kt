@@ -33,6 +33,9 @@ import org.json.JSONObject
 import java.io.File
 import kotlin.math.roundToInt
 
+/** The first-run welcome tour (assets/welcome/index.html). */
+private const val WELCOME_URL = "https://appassets.androidplatform.net/assets/welcome/index.html"
+
 class MainActivity : AppCompatActivity(), TabHost {
     override val activity get() = this
 
@@ -147,8 +150,13 @@ class MainActivity : AppCompatActivity(), TabHost {
         EditorBus.handler = ::onEditorAction
         val restored = restoreTabs()
         val incoming = intent?.dataString?.let(::safeIncoming)
+        // First run: a fresh install (no saved tabs, nothing opened from outside) gets the welcome tour once.
+        val prefs = getSharedPreferences("prefs", MODE_PRIVATE)
+        val firstRun = !prefs.getBoolean("welcomed", false) && !restored && incoming == null
+        prefs.edit().putBoolean("welcomed", true).apply()
         when {
             incoming != null -> newTab(incoming, newSession = false)
+            firstRun -> newTab(WELCOME_URL, false, Engine.BLINK)
             !restored -> newTab(home, newSession = false)
         }
         intent?.getStringExtra("openTool")?.let { openTool(it, intent.getStringExtra("topic"), intent.getBundleExtra("toolExtras")) }
