@@ -20,7 +20,9 @@ import javax.crypto.spec.GCMParameterSpec
 object Passwords {
     class Login(val id: Long, var origin: String, var username: String, var password: String,
                 var note: String = "", val created: Long = System.currentTimeMillis(),
-                var updated: Long = created, var used: Long = 0)
+                var updated: Long = created, var used: Long = 0,
+                /** The persona this login belongs to: "" is Default, otherwise a Personas id. */
+                var persona: String = "")
 
     private const val ALIAS = "firmament_passwords_v1"
     private var file: File? = null
@@ -48,25 +50,29 @@ object Passwords {
     fun hostOf(origin: String) = origin.substringAfter("://").substringBefore(':').removePrefix("www.")
 
     @Synchronized fun all(): List<Login> = list!!.sortedWith(compareBy({ hostOf(it.origin) }, { it.username.lowercase() }))
-    @Synchronized fun forOrigin(origin: String): List<Login> = list!!.filter { it.origin == origin }.sortedByDescending { it.used }
+    /** Logins for a site that belong to one persona ("" is Default), most recently used first. */
+    @Synchronized fun forOrigin(origin: String, persona: String = ""): List<Login> =
+        list!!.filter { it.origin == origin && it.persona == persona }.sortedByDescending { it.used }
     @Synchronized fun get(id: Long) = list!!.firstOrNull { it.id == id }
 
     /** Returns "saved", "updated" or "same". */
-    @Synchronized fun save(origin: String, username: String, password: String, note: String? = null): String {
-        val ex = list!!.firstOrNull { it.origin == origin && it.username == username }
+    @Synchronized fun save(origin: String, username: String, password: String, note: String? = null, persona: String = ""): String {
+        val ex = list!!.firstOrNull { it.origin == origin && it.username == username && it.persona == persona }
         if (ex != null) {
             if (ex.password == password && (note == null || note == ex.note)) return "same"
             ex.password = password; note?.let { ex.note = it }; ex.updated = System.currentTimeMillis(); persist(); return "updated"
         }
-        list!!.add(Login(nextId++, origin, username, password, note ?: "")); persist(); return "saved"
+        list!!.add(Login(nextId++, origin, username, password, note ?: "", persona = persona)); persist(); return "saved"
     }
 
-    @Synchronized fun update(id: Long, origin: String, username: String, password: String, note: String) {
+    @Synchronized fun update(id: Long, origin: String, username: String, password: String, note: String, persona: String? = null) {
         val l = get(id) ?: return
         l.origin = origin; l.username = username; if (password.isNotEmpty()) l.password = password; l.note = note
+        persona?.let { l.persona = it }
         l.updated = System.currentTimeMillis(); persist()
     }
     @Synchronized fun delete(id: Long) { list!!.removeAll { it.id == id }; persist() }
+    @Synchronized fun setPersona(id: Long, persona: String) { get(id)?.let { it.persona = persona; persist() } }
     @Synchronized fun markUsed(id: Long) { get(id)?.let { it.used = System.currentTimeMillis(); persist() } }
 
     @Synchronized fun isNever(origin: String) = origin in neverSites
@@ -137,7 +143,7 @@ object Passwords {
     private fun persist() {
         val j = JSONArray(list!!.map { l ->
             JSONObject().put("id", l.id).put("o", l.origin).put("u", l.username).put("p", l.password).put("n", l.note)
-                .put("c", l.created).put("m", l.updated).put("x", l.used)
+                .put("c", l.created).put("m", l.updated).put("x", l.used).put("pe", l.persona)
         })
         val f = file ?: return
         val tmp = File(f.path + ".tmp"); tmp.writeBytes(encrypt(j.toString().toByteArray(Charsets.UTF_8))); tmp.renameTo(f)
@@ -146,7 +152,7 @@ object Passwords {
     private fun decode(s: String): MutableList<Login> {
         val a = JSONArray(s)
         return (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
-            Login(o.getLong("id"), o.getString("o"), o.optString("u"), o.optString("p"), o.optString("n"), o.optLong("c"), o.optLong("m"), o.optLong("x"))
+            Login(o.getLong("id"), o.getString("o"), o.optString("u"), o.optString("p"), o.optString("n"), o.optLong("c"), o.optLong("m"), o.optLong("x"), o.optString("pe"))
         } }.toMutableList()
     }
 

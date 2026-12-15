@@ -2353,9 +2353,14 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     // ---------------- Passwords ----------------
+    /** The persona a tab signs in as: "" for Default, otherwise the persona's id. */
+    private fun personaOf(t: BrowserTab): String = Personas.of(this, t.session)?.id ?: ""
+
+    /** Saved logins for this tab's site that belong to the tab's persona, the default one first. */
     private fun savedFor(t: BrowserTab?): List<Passwords.Login> {
-        val o = t?.loginOrigin ?: return emptyList()
-        return if (Passwords.originOf(t.url) == o) runCatching { Passwords.forOrigin(o) }.getOrDefault(emptyList()) else emptyList()
+        if (t == null) return emptyList()
+        val o = t.loginOrigin ?: return emptyList()
+        return if (Passwords.originOf(t.url) == o) runCatching { Passwords.forOrigin(o, personaOf(t)) }.getOrDefault(emptyList()) else emptyList()
     }
 
     private fun showKey(t: BrowserTab) {
@@ -2364,7 +2369,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         urlBar.setPadding(urlBar.paddingLeft, dp(6), if (has) dp(88) else dp(62), dp(6))
     }
 
-    /** Fill a page's login by itself when there is exactly one saved login for it (the setting is on by default). */
+    /** Fill a page's login by itself: the tab's persona's most recently used login for the site (the setting is on by default). */
     private val autoFilled = HashSet<String>()
     private fun autoFillOn() = getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("autoFillLogin", true)
 
@@ -2373,7 +2378,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         showKey(tab)
         val logins = savedFor(tab)
         if (logins.isEmpty()) return
-        if (autoFillOn() && logins.size == 1 && autoFilled.add("${tab.id}|$origin")) {
+        if (autoFillOn() && autoFilled.add("${tab.id}|$origin")) {
             val l = logins[0]
             if (tab.fillLogin(origin, l.username, l.password)) { Passwords.markUsed(l.id); notice("Filled ${l.username.ifEmpty { "password" }}"); return }
         }
@@ -2384,16 +2389,18 @@ class MainActivity : AppCompatActivity(), TabHost {
     override fun onLoginSubmitted(tab: BrowserTab, origin: String, user: String, pass: String) {
         if (pass.isEmpty() || !Passwords.offerToSave || Passwords.isNever(origin)) return
         val key = "$origin|$user|$pass"; if (key == lastOffer) return; lastOffer = key
-        val ex = runCatching { Passwords.forOrigin(origin).firstOrNull { it.username == user } }.getOrNull()
+        val persona = personaOf(tab)
+        val personaName = persona.takeIf { it.isNotEmpty() }?.let { Personas.all(this).firstOrNull { p -> p.id == it }?.name } ?: "Default"
+        val ex = runCatching { Passwords.forOrigin(origin, persona).firstOrNull { it.username == user } }.getOrNull()
         if (ex != null && ex.password == pass) return
         val host = Passwords.hostOf(origin)
         val update = ex != null
         val masked = "•".repeat(pass.length.coerceIn(6, 14))
         android.app.AlertDialog.Builder(this)
             .setTitle(if (update) "Update password for $host?" else "Save password for $host?")
-            .setMessage((if (user.isNotEmpty()) "User: $user\n" else "") + "Password: $masked\n\nStored encrypted on this phone only.")
+            .setMessage((if (user.isNotEmpty()) "User: $user\n" else "") + "Persona: $personaName\n" + "Password: $masked\n\nStored encrypted on this phone only.")
             .setPositiveButton(if (update) "Update" else "Save") { _, _ ->
-                runCatching { Passwords.save(origin, user, pass) }.onSuccess { notice(if (update) "Password updated" else "Password saved") }
+                runCatching { Passwords.save(origin, user, pass, persona = persona) }.onSuccess { notice(if (update) "Password updated" else "Password saved") }
                     .onFailure { notice("Couldn't save: ${it.message}", true) }
                 tab()?.let { showKey(it) }
             }
@@ -2414,7 +2421,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         when (logins.size) {
             0 -> start(PasswordsActivity::class.java)
             1 -> fill(logins[0])
-            else -> android.app.AlertDialog.Builder(this).setTitle("Fill login for ${Passwords.hostOf(origin)}")
+            else -> android.app.AlertDialog.Builder(this).setTitle("Fill login for ${Passwords.hostOf(origin)} (${tab()?.let { t -> Personas.of(this, t.session)?.name } ?: "Default"})")
                 .setItems(logins.map { it.username.ifEmpty { "(no user name)" } }.toTypedArray()) { _, i -> fill(logins[i]) }
                 .setNeutralButton("Saved passwords") { _, _ -> start(PasswordsActivity::class.java) }.show()
         }

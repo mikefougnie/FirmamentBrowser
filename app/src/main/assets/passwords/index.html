@@ -41,6 +41,9 @@
   .meter i { display: block; height: 100%; width: 0; transition: width .2s; }
   .muted { color: var(--muted); font-size: 12px; }
   .danger { color: var(--negative); }
+  .sel { flex: 1; min-width: 0; padding: 9px 10px; background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+  .group.pg { display: flex; align-items: center; gap: 8px; }
+  .pdot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 </style>
 </head>
 <body>
@@ -61,21 +64,39 @@
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   var all = [], cur = null;
+  var personas = [];
+  function personName(id) { var p = personas.filter(function (x) { return x.id === id; })[0]; return p ? p.name : 'Default'; }
+  function personOpts(cur) {
+    return personas.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('');
+  }
   function render() {
     all = JSON.parse(Fm.list());
+    personas = JSON.parse(Fm.personas());
     var q = $('q').value.toLowerCase().trim();
-    var list = all.filter(function (l) { return !q || (l.host + ' ' + l.user + ' ' + l.note).toLowerCase().indexOf(q) >= 0; });
+    var list = all.filter(function (l) { return !q || (l.host + ' ' + l.user + ' ' + l.note + ' ' + l.pname).toLowerCase().indexOf(q) >= 0; });
     if (!all.length) { $('list').innerHTML = '<div class="empty"><span class="fa" style="font-size:34px;color:var(--accent)">&#xf084;</span><br><br>No saved passwords yet.<br>When you sign in to a site in a Blink tab, Firmament offers to save it. You can also add one here, or import from Chrome, Firefox or a password manager (⋮).</div>'; return; }
-    var h = '', last = '';
-    list.forEach(function (l) {
-      var letter = l.host.replace(/^www\./, '')[0] || '?';
-      if (letter.toUpperCase() !== last) { last = letter.toUpperCase(); h += '<div class="group">' + esc(last) + '</div>'; }
-      h += '<div class="item" onclick="show(' + l.id + ')"><div class="ic">' + esc(letter) + '</div><div class="txt"><div class="t">' + esc(l.host) + '</div><div class="s">' + esc(l.user || '(no user name)') + '</div></div><span class="fa muted">&#xf054;</span></div>';
+    var h = '';
+    // One block per persona: Default first, then each named persona in the order it was made.
+    personas.forEach(function (p) {
+      var mine = list.filter(function (l) { return (l.persona || '') === p.id; });
+      if (!mine.length) return;
+      h += '<div class="group pg"><span class="pdot" style="background:' + esc(colour(p.color)) + '"></span>' + esc(p.name) + ' · ' + mine.length + '</div>';
+      mine.forEach(function (l) {
+        var letter = l.host.replace(/^www\./, '')[0] || '?';
+        h += '<div class="item" onclick="show(' + l.id + ')"><div class="ic">' + esc(letter) + '</div><div class="txt"><div class="t">' + esc(l.host) + '</div><div class="s">' + esc(l.user || '(no user name)') + '</div></div><span class="fa muted">&#xf054;</span></div>';
+      });
     });
+    // A login whose persona was deleted shows under Default.
+    var orphans = list.filter(function (l) { return (l.persona || '') !== '' && !personas.some(function (p) { return p.id === l.persona; }); });
+    if (orphans.length) h += '<div class="group pg">Default · ' + orphans.length + '</div>' + orphans.map(function (l) {
+      return '<div class="item" onclick="show(' + l.id + ')"><div class="ic">' + esc(l.host[0] || '?') + '</div><div class="txt"><div class="t">' + esc(l.host) + '</div><div class="s">' + esc(l.user || '(no user name)') + '</div></div><span class="fa muted">&#xf054;</span></div>';
+    }).join('');
     $('list').innerHTML = h || '<div class="empty">Nothing matches.</div>';
   }
+  function colour(c) { return '#' + ('000000' + (c & 0xFFFFFF).toString(16)).slice(-6); }
   function sheet(h) { $('sb').innerHTML = h; $('sheet').classList.add('on'); }
   function closeSheet() { $('sheet').classList.remove('on'); cur = null; }
+  function personaOf(l) { return personas.some(function (p) { return p.id === (l.persona || ''); }) ? (l.persona || '') : ''; }
   function find(id) { return all.filter(function (l) { return l.id === id; })[0]; }
 
   function show(id) {
@@ -83,6 +104,7 @@
     sheet('<h3><span class="fa" style="color:var(--accent)">&#xf0ac;</span>' + esc(l.host) + '</h3>' +
       '<label class="f">User name</label><div class="fld"><input value="' + esc(l.user) + '" readonly><button class="fa" onclick="Fm.copyUser(' + id + ')" aria-label="Copy user name">&#xf0c5;</button></div>' +
       '<label class="f">Password</label><div class="fld"><input class="pw" id="pv" value="' + '•'.repeat(Math.min(l.len, 16)) + '" readonly><button class="fa" id="eye" onclick="Fm.reveal(' + id + ')" aria-label="Show">&#xf06e;</button><button class="fa" onclick="Fm.copy(' + id + ')" aria-label="Copy password">&#xf0c5;</button></div>' +
+      '<label class="f">Persona</label><div class="fld"><select onchange="Fm.setPersona(' + id + ', this.value); render(); show(' + id + ')" class="sel">' + personOpts(personaOf(l)) + '</select></div>' +
       (l.note ? '<label class="f">Note</label><div class="muted" style="font-size:14px;color:var(--text)">' + esc(l.note) + '</div>' : '') +
       '<div class="muted" style="margin-top:10px">' + esc(l.origin) + ' · updated ' + new Date(l.updated).toLocaleDateString() + (l.used ? ' · last filled ' + new Date(l.used).toLocaleDateString() : '') + '</div>' +
       '<div class="btns"><button onclick="Fm.open(\'' + esc(l.origin) + '\')"><span class="fa">&#xf35d;</span> Open site</button><button onclick="edit(' + id + ')"><span class="fa">&#xf044;</span> Edit</button><button class="danger" onclick="del(' + id + ')"><span class="fa">&#xf2ed;</span></button></div>');
@@ -94,7 +116,7 @@
   window.unlockFailed = function () { Fm.toastMsg('Not unlocked'); };
 
   function edit(id) {
-    var l = id ? find(id) : { origin: '', user: '', note: '' };
+    var l = id ? find(id) : { origin: '', user: '', note: '', persona: '' };
     var site = l.origin || (function () { try { var u = Fm.browserUrl(); return /^https?:/.test(u) ? u.replace(/^(https?:\/\/[^/]+).*/, '$1') : ''; } catch (e) { return ''; } })();
     sheet('<h3>' + (id ? 'Edit login' : 'Add login') + '</h3>' +
       '<label class="f">Site</label><div class="fld"><input id="es" value="' + esc(site) + '" placeholder="example.com" autocapitalize="off"></div>' +
@@ -103,6 +125,7 @@
       (id ? '<button class="fa" onclick="Fm.reveal(' + id + ')" aria-label="Show current">&#xf06e;</button>' : '') +
       '<button class="fa" onclick="$(\'ep\').value=Fm.generate(18);strength()" aria-label="Generate">&#xf074;</button></div>' +
       '<div class="meter"><i id="meter"></i></div><div class="muted" id="mtext"></div>' +
+      '<label class="f">Persona</label><div class="fld"><select id="epn" class="sel">' + personOpts(id ? personaOf(l) : '') + '</select></div>' +
       '<label class="f">Note</label><textarea id="en" rows="2">' + esc(l.note) + '</textarea>' +
       '<div class="btns"><button onclick="' + (id ? 'show(' + id + ')' : 'closeSheet()') + '">Cancel</button><button class="go" onclick="saveEdit(' + (id || 0) + ')">Save</button></div>');
   }
@@ -117,7 +140,7 @@
   function saveEdit(id) {
     var p = $('ep').value;
     if (!id && !p) return alert('Enter a password (or tap the shuffle button to make one)');
-    var r = Fm.save(id, $('es').value, $('eu').value, p, $('en').value);
+    var r = Fm.save(id, $('es').value, $('eu').value, p, $('en').value, $('epn').value);
     if (r !== 'ok') return alert(r);
     closeSheet(); render(); Fm.toastMsg('Saved');
   }

@@ -47,11 +47,19 @@ class PasswordsTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act
         afterUnlock = then; confirm.launch(i)
     }
 
+    /** Display name for a persona id; "" or an unknown (deleted) persona reads as Default. */
+    fun personaName(id: String): String = if (id.isEmpty()) "Default" else Personas.all(this).firstOrNull { it.id == id }?.name ?: "Default"
+
     inner class PwBridge : BaseBridge() {
         @JavascriptInterface fun list(): String = JSONArray(Passwords.all().map { l ->
             JSONObject().put("id", l.id).put("origin", l.origin).put("host", Passwords.hostOf(l.origin)).put("user", l.username)
                 .put("note", l.note).put("updated", l.updated).put("used", l.used).put("len", l.password.length)
+                .put("persona", l.persona).put("pname", personaName(l.persona))
         }).toString()
+        /** Default first, then the named personas, for the persona dropdowns. */
+        @JavascriptInterface fun personas(): String = JSONArray(listOf(JSONObject().put("id", "").put("name", "Default").put("color", 0x7F8C8D)) +
+            Personas.all(this@PasswordsTool).map { JSONObject().put("id", it.id).put("name", it.name).put("color", it.color) }).toString()
+        @JavascriptInterface fun setPersona(id: Long, persona: String) = Passwords.setPersona(id, persona)
         @JavascriptInterface fun never(): String = JSONArray(Passwords.neverList()).toString()
         @JavascriptInterface fun unNever(origin: String) = Passwords.setNever(origin, false)
         @JavascriptInterface fun locked(): Boolean = System.currentTimeMillis() >= unlockedUntil &&
@@ -66,11 +74,11 @@ class PasswordsTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act
             Passwords.get(id)?.let { copyText(it.password, true); toast("Password copied") }
         }
         @JavascriptInterface fun copyUser(id: Long) { Passwords.get(id)?.let { copyText(it.username, false) } }
-        @JavascriptInterface fun save(id: Long, site: String, user: String, pass: String, note: String): String {
+        @JavascriptInterface fun save(id: Long, site: String, user: String, pass: String, note: String, persona: String): String {
             val origin = Passwords.originOf(if ("://" in site) site else "https://${site.trim()}")
             if (origin.isEmpty()) return "Enter the site's address"
-            return if (id > 0) { Passwords.update(id, origin, user, pass, note); "ok" }
-            else { Passwords.save(origin, user, pass, note); "ok" }
+            return if (id > 0) { Passwords.update(id, origin, user, pass, note, persona); "ok" }
+            else { Passwords.save(origin, user, pass, note, persona); "ok" }
         }
         @JavascriptInterface fun delete(id: Long) = Passwords.delete(id)
         @JavascriptInterface fun generate(len: Int): String = Passwords.generate(len.coerceIn(8, 64))
