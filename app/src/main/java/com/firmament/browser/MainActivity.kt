@@ -2978,6 +2978,7 @@ class MainActivity : AppCompatActivity(), TabHost {
      */
     fun openFirmament(u: String) {
         val n = u.substringAfter(':').trimStart('/').substringBefore('#').substringBefore('?').lowercase()
+        if (n == "welcome") { tab()?.takeIf { it.engine == Engine.BLINK }?.load(WELCOME_URL) ?: newTab(WELCOME_URL, false, Engine.BLINK); return }
         if (n in setOf("speed-dial", "speeddial", "home", "start", "newtab", "new-tab")) { tab()?.takeIf { it.engine == Engine.BLINK }?.load(Dial.URL) ?: newTab(Dial.URL, false, Engine.BLINK); return }
         val (d, topic) = Tools.resolve(u) ?: run { notice("No Firmament page called “$n”. Try firmament://help"); return }
         openTool(d.id, topic)
