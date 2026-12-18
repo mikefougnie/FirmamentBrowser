@@ -456,8 +456,10 @@ class MainActivity : AppCompatActivity(), TabHost {
             addView(paneB, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (splitOther != null && (r - l != or - ol || b - t != ob - ot)) post { layoutSplit() } }
         }
-        // Pull down at the top of a page to reload (Blink tabs; Gecko pages report no scroll position here).
+        // Pull-to-refresh is off: a downward drag (even while signing a document) reloaded pages by accident.
+        // Reload is still on the menu and the reload button. The layout stays so the code that uses it still works.
         refresher = androidx.swiperefreshlayout.widget.SwipeRefreshLayout(this).apply {
+            isEnabled = false
             setColorSchemeColors(p.accent); setProgressBackgroundColorSchemeColor(p.view)
             // Webpages only: Firmament's own pages (mail, tutorials, settings) scroll on their own and never refresh.
             setOnChildScrollUpCallback { _, _ -> val t = tab(); t !is BlinkTab || isInternalPage(t) || t.view.canScrollVertically(-1) || t.innerScrolled || t.screen != FakeScreen.OFF }
@@ -1749,7 +1751,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                         lastDown = now
                     }
                     android.view.MotionEvent.ACTION_MOVE -> dragSplit(e)
-                    else -> { v.parent?.requestDisallowInterceptTouchEvent(false); refresher.isEnabled = true }
+                    else -> v.parent?.requestDisallowInterceptTouchEvent(false)
                 }
                 true
             }
