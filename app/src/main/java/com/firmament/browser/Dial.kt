@@ -21,7 +21,7 @@ object Dial {
     private val DEFAULT_TILES = listOf(
         "Startpage" to "https://www.startpage.com", "Wikipedia" to "https://en.wikipedia.org", "GitHub" to "https://github.com",
         "MDN Web Docs" to "https://developer.mozilla.org", "NOAA Weather" to "https://www.weather.gov", "Ground News" to "https://ground.news",
-        "God's Kingdom Now" to "https://www.godskingdomnow.com")
+        "Qeholia" to "https://www.qeholia.org")
     /** The first set of presets: people who never changed them get the new list. */
     private val OLD_DEFAULT_URLS = listOf("https://www.startpage.com", "https://en.wikipedia.org", "https://github.com",
         "https://developer.mozilla.org", "https://codepen.io", "https://www.godskingdomnow.com")
@@ -52,6 +52,8 @@ object Dial {
         p.getString("tiles", null)?.let { saved -> runCatching { JSONArray(saved) }.getOrNull()?.let { t ->
             if ((0 until t.length()).map { t.getJSONObject(it).optString("url") } == OLD_DEFAULT_URLS) p.edit().remove("tiles").apply()
         } }
+        // The Qeholia site moved from godskingdomnow.com to qeholia.org: saved tiles follow it.
+        p.getString("tiles", null)?.takeIf { "godskingdomnow.com" in it }?.let { p.edit().putString("tiles", it.replace("godskingdomnow.com", "qeholia.org")).apply() }
         val tiles = p.getString("tiles", null)?.let { runCatching { JSONArray(it) }.getOrNull() }
             ?: JSONArray(DEFAULT_TILES.map { (t, u) -> JSONObject().put("title", t).put("url", u) })
         // Notes and Passwords joined the defaults later: add them once for people who customised before.

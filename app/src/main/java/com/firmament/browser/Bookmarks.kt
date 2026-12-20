@@ -30,10 +30,15 @@ object Bookmarks {
         root = Node(ROOT, "Bookmarks", null)
         runCatching { file!!.takeIf { it.exists() }?.readText()?.let { load(JSONObject(it)) } }
         if (root!!.children.isEmpty() && file?.exists() != true) seed()
+        // The Qeholia site moved from godskingdomnow.com to qeholia.org: saved links follow it.
+        var moved = false
+        fun rehome(n: Node) { n.url?.let { if ("godskingdomnow.com" in it) { n.url = it.replace("godskingdomnow.com", "qeholia.org"); moved = true } }; n.children.forEach { rehome(it) } }
+        rehome(root!!)
+        if (moved) save()
         // One-time additions for existing users (kept separate from the first-run set).
         val prefs = c.getSharedPreferences("prefs", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("bm_added_v2", false)) {
-            listOf("God's Kingdom Now" to "https://www.godskingdomnow.com/", "CodePen" to "https://www.codepen.io/").forEach { (t, u) ->
+            listOf("Qeholia" to "https://www.qeholia.org/", "CodePen" to "https://www.codepen.io/").forEach { (t, u) ->
                 if (findByUrl(u) == null) { val n = Node(nextId++, t, u); n.parent = root; root!!.children += n }
             }
             save(); prefs.edit().putBoolean("bm_added_v2", true).apply()
@@ -48,7 +53,7 @@ object Bookmarks {
         add(dev.id, "Can I use", "https://caniuse.com/")
         add(dev.id, "Firmament on GitHub", "https://github.com/mikefougnie/FirmamentBrowser")
         add(dev.id, "CodePen", "https://www.codepen.io/")
-        add(ROOT, "God's Kingdom Now", "https://www.godskingdomnow.com/")
+        add(ROOT, "Qeholia", "https://www.qeholia.org/")
         save()
     }
 

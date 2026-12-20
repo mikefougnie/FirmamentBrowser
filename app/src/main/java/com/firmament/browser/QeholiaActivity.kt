@@ -84,7 +84,7 @@ class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
     }
 
     companion object {
-        const val BASE = "https://godskingdomnow.com"
+        const val BASE = "https://qeholia.org"
         const val SESSION_BLOB = "qeholia-session"
         private const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 Firmament"
 
