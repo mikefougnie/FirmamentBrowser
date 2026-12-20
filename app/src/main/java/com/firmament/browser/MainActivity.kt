@@ -3359,7 +3359,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 "Convert" to pick("Encode / Decode", "Crypto", "Data"),
                 "Design" to pick("Color Studio", "CSS units", "Lorem ipsum", "Case converter", "Pixel editor")))))
 
-        val messaging = MenuCategory("\uf0e0", "Messaging", emptyList(), children = listOfNotNull(cat("Email"), cat("Qeholia"), cat("Send / Receive Files")),
+        val messaging = MenuCategory("\uf0e0", "Messaging", emptyList(), children = listOfNotNull(cat("Email"), cat("Qeholia Chat"), cat("Send / Receive Files")),
             count = { MailWatch.total(this) + QeholiaWatch.unread(this) })
         val ai = cat("AI Assistant")?.let { c -> placed += c.entries; c.withEntries(groupEntries(c)) }
         val ext = cat("Extensions")?.let { c -> placed += c.entries; c.withEntries(groupEntries(c)) }
@@ -3559,7 +3559,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             )),
             MenuCategory("\uf0e0", "Email", emptyList(), action = { start(MailActivity::class.java) }, count = { MailWatch.total(this) }),
             MenuCategory("\uf362", "Send / Receive Files", emptyList(), action = { start(ShareActivity::class.java) }),
-            MenuCategory("\uf086", "Qeholia", emptyList(), action = { start(QeholiaActivity::class.java) }, count = { QeholiaWatch.unread(this) }),
+            MenuCategory("\uf086", "Qeholia Chat", emptyList(), action = { start(QeholiaActivity::class.java) }, count = { QeholiaWatch.unread(this) }),
             MenuCategory("\uf390", "Display", listOf(
                 MenuEntry("Firmament context menus", icon = "\uf0c5", hint = "off brings back Android's Cut / Copy menu", toggle = { NoSelectionMenu.enabled(this) }) {
                     val on = !NoSelectionMenu.enabled(this)

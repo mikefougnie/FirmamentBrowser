@@ -43,12 +43,13 @@ object DownloadBar {
         val bar = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFF232629.toInt()); setPadding(dp(16), dp(10), dp(12), dp(10)) }
         val title = TextView(a).apply { text = name; setTextColor(0xFFFCFCFC.toInt()); textSize = 15f; maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE }
         val status = TextView(a).apply { text = "Starting\u2026"; setTextColor(0xFFA1A9B1.toInt()); textSize = 12.5f }
-        val actions = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+        val actions = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.START }
         val progress = ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate = true; max = 100; progressTintList = ColorStateList.valueOf(accent) }
         val top = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         top.addView(LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; addView(title); addView(status) }, LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(actions)
         bar.addView(top)
+        // The buttons sit on their own row under the file name, so a finished download never squeezes them.
+        bar.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         bar.addView(progress, LinearLayout.LayoutParams(-1, dp(4)).apply { topMargin = dp(8) })
         holder.addView(bar)
 
@@ -93,9 +94,18 @@ object DownloadBar {
     private fun mb(b: Long) = String.format("%.1f MB", b / 1048576.0)
 
     private fun openFile(a: Activity, dm: DownloadManager, id: Long) {
-        val uri = dm.getUriForDownloadedFile(id) ?: return
         val mime = dm.getMimeTypeForDownloadedFile(id) ?: "*/*"
-        runCatching { a.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+        // Prefer a FileProvider link to the saved file (other apps, and the package installer for an APK, can read it);
+        // the download manager's own address is the fallback.
+        val local = runCatching {
+            dm.query(DownloadManager.Query().setFilterById(id))?.use { c ->
+                if (c.moveToFirst()) android.net.Uri.parse(c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))).path else null
+            }
+        }.getOrNull()
+        val uri = local?.let { p -> runCatching { androidx.core.content.FileProvider.getUriForFile(a, "${a.packageName}.files", java.io.File(p)) }.getOrNull() }
+            ?: dm.getUriForDownloadedFile(id) ?: return
+        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching { a.startActivity(intent) }
             .onFailure { Toast.makeText(a, "No app can open this file", Toast.LENGTH_SHORT).show() }
     }
 

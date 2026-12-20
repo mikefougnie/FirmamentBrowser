@@ -21,7 +21,9 @@ class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
         @JavascriptInterface fun signedIn(): Boolean = session().isNotEmpty()
 
         /** Sign in with the site login. value = {ok, error?}. */
-        @JavascriptInterface fun signIn(username: String, password: String, cb: String) = async(cb) { loginWith(username, password) }
+        @JavascriptInterface fun signIn(username: String, password: String, cb: String) = async(cb) {
+            try { loginWith(username, password) } catch (e: Exception) { JSONObject().put("ok", false).put("error", "Couldn't reach Qeholia. Check your connection and try again.") }
+        }
 
         /** Create a board account, then sign in with it. value = {ok, error?}. The website's sign-up page is the fallback. */
         @JavascriptInterface fun register(username: String, email: String, password: String, cb: String) = async(cb) {
@@ -35,7 +37,7 @@ class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
             val r = send("POST", "$BASE/forum/auth.php?action=register", jar, form(fields))
             val made = r.code in 300..399 && r.location != null && !r.location.contains("register")
             if (!made) JSONObject().put("ok", false).put("error", "The account was not created. Check the details, or sign up on the website.")
-            else loginWith(username, password)
+            else try { loginWith(username, password) } catch (e: Exception) { JSONObject().put("ok", false).put("error", "Account created. Couldn't sign in yet; try Sign in.") }
         }
 
         private fun loginWith(username: String, password: String): JSONObject {
@@ -51,6 +53,8 @@ class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
             val after = merge(jar, r.cookies)
             // Check the session really signs in to Qeholia before keeping it.
             val me = send("GET", "$BASE/qeholia/api.php?a=me", after, null)
+            // The account check must answer with JSON; a web page here means the Qeholia API is not on this site yet.
+            if (!me.body.trimStart().startsWith("{")) return JSONObject().put("ok", false).put("error", "Signed in to the site, but Qeholia's account check returned a web page (HTTP ${me.code}), not account data. The Qeholia API is not answering on this site yet.")
             if (!JSONObject(me.body).optBoolean("ok")) return JSONObject().put("ok", false).put("error", "Signed in, but Qeholia did not accept the session.")
             Passwords.putBlob(this@QeholiaTool, SESSION_BLOB, after)
             this@QeholiaTool.getSharedPreferences("qeholia", android.content.Context.MODE_PRIVATE).edit().putString("user", username.trim()).apply()
