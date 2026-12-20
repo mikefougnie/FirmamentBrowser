@@ -17,7 +17,7 @@ class AccountTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
         /** {signedIn, user} for the page to show. */
         @JavascriptInterface fun status(): String {
             val user = signedInAs(this@AccountTool)
-            return JSONObject().put("signedIn", user != null).put("user", user ?: "").put("last", FirmSync.lastOk(this@AccountTool)).toString()
+            return JSONObject().put("signedIn", user != null).put("user", user ?: "").put("last", JSONObject().put("bookmarks", FirmSync.lastOf(this@AccountTool, "bookmarks")).put("settings", FirmSync.lastOf(this@AccountTool, "settings")).put("notes", FirmSync.lastOf(this@AccountTool, "notes"))).toString()
         }
 
         /** Sign in with a board account. value = {ok, error?}. */
@@ -38,10 +38,10 @@ class AccountTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
             } catch (e: Exception) { JSONObject().put("ok", false).put("error", "Couldn't reach Qeholia. Check your connection and try again.") }
         }
 
-        /** Sync bookmarks and browser settings now. value = {ok, message}. */
-        @JavascriptInterface fun syncNow(cb: String) = async(cb) {
-            val r = FirmSync.runAll(this@AccountTool)
-            JSONObject().put("ok", r.ok).put("message", r.message)
+        /** Sync one kind now ("bookmarks", "settings" or "notes"). value = {ok, message, at}. */
+        @JavascriptInterface fun syncNow(kind: String, cb: String) = async(cb) {
+            val r = FirmSync.runOne(this@AccountTool, kind)
+            JSONObject().put("ok", r.ok).put("message", r.message).put("at", r.at)
         }
 
         /** Forget the account on this phone. Nothing is deleted on the site. */

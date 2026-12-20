@@ -21,28 +21,41 @@ object FirmSync {
         "prefs" to setOf("tabAccents"),
     )
 
-    class Result(val ok: Boolean, val message: String)
+    class Result(val ok: Boolean, val message: String, val at: Long = 0L)
 
     private fun sp(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** When the last successful sync finished (ms), or 0 when never. */
-    fun lastOk(c: Context): Long = sp(c).getLong("last_ok", 0L)
+    /** When this kind ("bookmarks", "settings", "notes") last synced successfully (ms), or 0 when never. */
+    fun lastOf(c: Context, kind: String): Long = sp(c).getLong("last_$kind", 0L)
 
     /** Forget the sync position on this phone (on sign-out, or before another account signs in). Local data stays. */
     fun reset(c: Context) { sp(c).edit().clear().apply() }
 
-    /** Sync bookmarks and settings now. Blocking; run it off the main thread. */
-    fun runAll(c: Context): Result {
+    /** Sync everything. Blocking; run it off the main thread. */
+    fun runAll(c: Context): Result = run(c, listOf("bookmarks", "settings", "notes"))
+
+    /** Sync one kind: "bookmarks", "settings" or "notes". */
+    fun runOne(c: Context, kind: String): Result = run(c, listOf(kind))
+
+    private fun run(c: Context, kinds: List<String>): Result {
         if (AccountTool.signedInAs(c) == null) return Result(false, "Sign in first.")
-        return try {
-            Bookmarks.init(c)
-            bookmarks(c)
-            settings(c)
-            sp(c).edit().putLong("last_ok", System.currentTimeMillis()).apply()
-            Result(true, "Synced")
-        } catch (e: Exception) {
-            Result(false, e.message ?: "Sync failed.")
+        Bookmarks.init(c)
+        val errors = mutableListOf<String>()
+        var at = 0L
+        for (k in kinds) {
+            try {
+                when (k) {
+                    "bookmarks" -> bookmarks(c)
+                    "settings" -> settings(c)
+                    "notes" -> notes(c)
+                }
+                at = System.currentTimeMillis()
+                sp(c).edit().putLong("last_$k", at).apply()
+            } catch (e: Exception) {
+                errors += "$k: " + (e.message ?: "failed")
+            }
         }
+        return if (errors.isEmpty()) Result(true, "Synced", at) else Result(false, errors.joinToString("; "), at)
     }
 
     /* ---------- bookmarks ---------- */
@@ -59,6 +72,22 @@ object FirmSync {
         ))
         Bookmarks.applyRemote(j.getJSONArray("items"))
         p.edit().putLong("bm_pushed", startedAt).putLong("bm_since", j.optLong("since")).apply()
+    }
+
+    /* ---------- notes ---------- */
+
+    private fun notes(c: Context) {
+        val p = sp(c)
+        val pushedAt = p.getLong("notes_pushed", -1L)
+        val since = p.getLong("notes_since", 0L)
+        val startedAt = System.currentTimeMillis()
+        val j = post(c, mapOf(
+            "a" to "notes_sync",
+            "since" to since.toString(),
+            "items" to NoteSync.outgoing(c, pushedAt).toString(),
+        ))
+        NoteSync.applyRemote(c, j.getJSONArray("items"))
+        p.edit().putLong("notes_pushed", startedAt).putLong("notes_since", j.optLong("since")).apply()
     }
 
     /* ---------- browser settings ---------- */

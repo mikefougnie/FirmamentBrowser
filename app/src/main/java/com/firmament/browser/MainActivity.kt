@@ -145,7 +145,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 tab()?.openerId?.let { o -> tabs.indexOfFirst { it.id == o } }?.takeIf { it >= 0 } != null -> {
                     val t = tab()!!; val o = tabs.first { it.id == t.openerId }; closeTab(t); switchTo(tabs.indexOf(o))
                 }
-                else -> moveTaskToBack(true)
+                else -> tab()?.let { closeTab(it) } ?: moveTaskToBack(true)
             }
         }
         EditorBus.handler = ::onEditorAction

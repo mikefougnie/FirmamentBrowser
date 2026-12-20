@@ -99,20 +99,18 @@ function showRegister() {
 function row(title, desc) {
   return el('div', { cls: 'item' }, el('b', { textContent: title }), el('span', { cls: 'meta', textContent: desc }));
 }
-function syncBlock(last) {
-  const status = el('span', { cls: 'meta', textContent: last ? 'Last synced ' + new Date(last).toLocaleString() : 'Not synced yet' });
+function lastText(t) { return t ? 'Last Synced ' + new Date(t).toLocaleString() : 'Not synced yet'; }
+function syncRow(kind, title, desc, last) {
+  const status = el('span', { cls: 'meta', textContent: lastText(last) });
   const btn = el('button', { textContent: 'Sync now' });
   btn.addEventListener('click', async () => {
     btn.disabled = true; btn.textContent = 'Syncing…';
-    const r = await bcall('syncNow');
+    const r = await bcall('syncNow', kind);
     btn.disabled = false; btn.textContent = 'Sync now';
-    const ok = r && r.ok && r.value && r.value.ok;
-    status.textContent = ok ? 'Synced just now' : ((r && r.value && r.value.message) || 'Sync failed');
+    const v = r && r.value;
+    status.textContent = (v && v.ok) ? lastText(v.at) : ((v && v.message) || 'Sync failed');
   });
-  return el('div', { cls: 'item' },
-    el('b', { textContent: 'Bookmarks and browser settings' }),
-    el('span', { cls: 'meta', textContent: 'Bookmarks, theme, search engine and home page' }),
-    status, btn);
+  return el('div', { cls: 'item' }, el('b', { textContent: title }), el('span', { cls: 'meta', textContent: desc }), status, btn);
 }
 function showSignedIn(s) {
   let armed = false;
@@ -126,8 +124,9 @@ function showSignedIn(s) {
     el('p', { textContent: 'This phone stays signed in until you sign out here. Sync runs every 15 minutes and when you press Sync now.' }),
     out),
     el('h3', { textContent: 'Sync' }),
-    syncBlock(s.last),
-    row('Notes', 'Your notes · coming soon'),
+    syncRow('bookmarks', 'Bookmarks', 'Your saved links and folders', s.last.bookmarks),
+    syncRow('settings', 'Browser settings', 'Theme, search engine, home page and tab accents', s.last.settings),
+    syncRow('notes', 'Notes', 'Your notes, with the page they came from', s.last.notes),
     el('h3', { textContent: 'Remote' }),
     row('Lock this phone', 'Lock it from your account · coming soon'),
     row('Reset the PIN', 'Set a new lock PIN from your account · coming soon'),

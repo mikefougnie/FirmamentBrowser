@@ -103,7 +103,7 @@ object DownloadBar {
             }
         }.getOrNull()
         val uri = local?.let { p -> runCatching { androidx.core.content.FileProvider.getUriForFile(a, "${a.packageName}.files", java.io.File(p)) }.getOrNull() }
-            ?: dm.getUriForDownloadedFile(id) ?: return
+            ?: dm.getUriForDownloadedFile(id) ?: run { Toast.makeText(a, "Can't find that file", Toast.LENGTH_SHORT).show(); return }
         val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         runCatching { a.startActivity(intent) }
             .onFailure { Toast.makeText(a, "No app can open this file", Toast.LENGTH_SHORT).show() }
