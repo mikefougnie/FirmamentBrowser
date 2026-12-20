@@ -1,0 +1,132 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Account</title>
+<link rel="stylesheet" href="../shared/tool.css">
+<script src="../shared/theme.js"></script>
+<style>
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; margin: 0; }
+  .title { flex: 1; min-width: 0; font-size: 17px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  main { flex: 1; overflow-y: auto; padding: 8px 14px 24px; min-height: 0; }
+  .gate { max-width: 360px; margin: 20px auto; display: flex; flex-direction: column; gap: 10px; }
+  .gate h2 { margin: 0; }
+  .gate p { color: var(--muted); margin: 0; line-height: 1.5; font-size: 14px; }
+  .gate input { width: 100%; box-sizing: border-box; }
+  .err { color: var(--negative); font-size: 13px; min-height: 1em; }
+  .who { font-size: 16px; font-weight: 600; }
+  h3 { margin: 22px 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .item { display: flex; flex-direction: column; gap: 2px; padding: 11px 2px; border-bottom: 1px solid var(--line); }
+  .item b { font-size: 15px; font-weight: 600; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .note { color: var(--muted); font-size: 13px; line-height: 1.5; margin-top: 16px; }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <div class="title">Account</div>
+</div>
+<main id="main"></main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+
+/* Bridge: each native call gets a callback id; the native side answers through fmDone. */
+const pending = {}; let seq = 0;
+window.fmDone = (id, r) => { const f = pending[id]; delete pending[id]; if (f) f(r); };
+const bcall = (name, ...args) => new Promise((res) => { const id = 'a' + (++seq); pending[id] = res; Fm[name](...args, id); });
+
+function el(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  for (const k in (props || {})) {
+    if (k === 'cls') n.className = props[k];
+    else if (k === 'on') for (const e in props.on) n.addEventListener(e, props.on[e]);
+    else n[k] = props[k];
+  }
+  kids.forEach((c) => n.append(c));
+  return n;
+}
+function setMain(...nodes) { const m = $('#main'); m.replaceChildren(...nodes); m.scrollTop = 0; }
+
+/* ---------- signed out: sign in or create an account ---------- */
+function showSignIn(msg) {
+  const user = el('input', { placeholder: 'Username', autocapitalize: 'off', autocomplete: 'username' });
+  const pass = el('input', { type: 'password', placeholder: 'Password', autocomplete: 'current-password' });
+  const err = el('div', { cls: 'err', textContent: msg || '' });
+  const go = el('button', { cls: 'go', textContent: 'Sign in' });
+  go.addEventListener('click', async () => {
+    if (!user.value.trim() || !pass.value) { err.textContent = 'Enter your username and password.'; return; }
+    go.disabled = true; err.textContent = '';
+    const r = await bcall('signIn', user.value.trim(), pass.value);
+    pass.value = ''; go.disabled = false;
+    if (r && r.ok && r.value && r.value.ok) refresh();
+    else err.textContent = (r && r.value && r.value.error) || 'Could not sign in.';
+  });
+  setMain(el('div', { cls: 'gate' },
+    el('h2', { textContent: 'Qeholia account' }),
+    el('p', { textContent: 'One account on this phone for Qeholia Chat and the sync and remote features. Use your board username and password, or create an account.' }),
+    user, pass, err, go,
+    el('button', { textContent: 'Create an account', on: { click: () => showRegister() } }),
+    el('button', { textContent: 'Sign up on the Qeholia website', on: { click: () => Fm.openSite('/forum/auth.php?action=register') } })));
+}
+
+function showRegister() {
+  const user = el('input', { placeholder: 'Username (3 to 50 letters, numbers, . - _)', autocapitalize: 'off', autocomplete: 'username' });
+  const mail = el('input', { type: 'email', placeholder: 'Email', autocapitalize: 'off', autocomplete: 'email' });
+  const pass = el('input', { type: 'password', placeholder: 'Password (8 or more characters)', autocomplete: 'new-password' });
+  const err = el('div', { cls: 'err', textContent: '' });
+  const go = el('button', { cls: 'go', textContent: 'Create account' });
+  go.addEventListener('click', async () => {
+    if (!user.value.trim() || !mail.value.trim() || pass.value.length < 8) { err.textContent = 'Enter a username, an email and a password of 8 or more characters.'; return; }
+    go.disabled = true; err.textContent = '';
+    const r = await bcall('register', user.value.trim(), mail.value.trim(), pass.value);
+    pass.value = ''; go.disabled = false;
+    if (r && r.ok && r.value && r.value.ok) refresh();
+    else err.textContent = (r && r.value && r.value.error) || 'Could not create the account.';
+  });
+  setMain(el('div', { cls: 'gate' },
+    el('h2', { textContent: 'Create a Qeholia account' }),
+    el('p', { textContent: 'This is also your forum login. You will be signed in right away.' }),
+    user, mail, pass, err, go,
+    el('button', { textContent: 'Back to sign in', on: { click: () => showSignIn() } })));
+}
+
+/* ---------- signed in: the account and what it keeps ---------- */
+function row(title, desc) {
+  return el('div', { cls: 'item' }, el('b', { textContent: title }), el('span', { cls: 'meta', textContent: desc }));
+}
+function showSignedIn(user) {
+  let armed = false;
+  const out = el('button', { cls: 'go', textContent: 'Sign out on this phone' });
+  out.addEventListener('click', () => {
+    if (!armed) { armed = true; out.textContent = 'Tap again to sign out'; return; }
+    Fm.signOut(); refresh();
+  });
+  setMain(el('div', { cls: 'gate' },
+    el('div', { cls: 'who', textContent: 'Signed in as ' + user }),
+    el('p', { textContent: 'This phone stays signed in until you sign out here. Qeholia Chat and the sync features use this account.' }),
+    out),
+    el('h3', { textContent: 'Sync' }),
+    row('Browser settings', 'Theme, colours and layout · coming soon'),
+    row('Bookmarks', 'Your saved links · coming soon'),
+    row('Notes', 'Your notes · coming soon'),
+    el('h3', { textContent: 'Remote' }),
+    row('Lock this phone', 'Lock it from your account · coming soon'),
+    row('Reset the PIN', 'Set a new lock PIN from your account · coming soon'),
+    el('p', { cls: 'note', textContent: 'Sync and remote features are coming in a later update. Nothing is sent from this phone yet.' }));
+}
+
+/* Ask the app who is signed in, then show the matching page. */
+function refresh() {
+  const s = JSON.parse(Fm.status());
+  if (s.signedIn) showSignedIn(s.user); else showSignIn();
+}
+
+refresh();
+</script>
+</body>
+</html>

@@ -3387,9 +3387,9 @@ class MainActivity : AppCompatActivity(), TabHost {
         // Learn sits between Developer and AI Assistant. Its walkthroughs are not in the other categories.
         val learn = MenuCategory("", "Learn", listOf(
             MenuEntry("Build a forum", icon = "", hint = "PHP · SQL · CSS, step by step") { start(LearnForumActivity::class.java) }))
-        // The account sits at the bottom: the signed-in username, or a way to sign in to Qeholia.
-        val account = MenuCategory("\uf007", QeholiaTool.signedInAs(this) ?: "Sign in to Qeholia", emptyList(),
-            action = { start(QeholiaActivity::class.java) })
+        // The account sits at the bottom: the signed-in username, or a way to sign in on the Account page.
+        val account = MenuCategory("\uf007", AccountTool.signedInAs(this) ?: "Sign in to your account", emptyList(),
+            action = { openFirmament("firmament://account") })
         return listOfNotNull(browse, bookmarks, library, identity, messaging, developer, learn, ai, ext, settings, account)
     }
 

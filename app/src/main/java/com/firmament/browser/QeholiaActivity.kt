@@ -7,60 +7,21 @@ import java.net.URL
 import java.net.URLEncoder
 
 /**
- * Qeholia: fellowships, channels, friends and messages on God's Kingdom, Now!
- * The site's Firmament API (/firmament/api.php) reads the signed-in user from the site's
- * session cookie, so this tool signs in through the API with a board account and
- * keeps that session cookie, encrypted, between launches. The password is never stored.
+ * Qeholia Chat (firmament://chat): fellowships, channels, friends and messages on God's Kingdom, Now!
+ * It talks to the Qeholia API (/firmament/api.php) with the session the Account page keeps.
+ * This page never asks for a password: signing in is on firmament://account.
  */
 class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override val page = "qeholia/index.html"
     override fun bridge(): Any = QeholiaBridge()
 
     inner class QeholiaBridge : BaseBridge() {
-        /** True when a session cookie is stored. */
+        /** True when an account session is stored on this phone. */
         @JavascriptInterface fun signedIn(): Boolean = session().isNotEmpty()
 
-        /** Sign in with the site login. value = {ok, error?}. */
-        @JavascriptInterface fun signIn(username: String, password: String, cb: String) = async(cb) {
-            try { loginWith(username, password) } catch (e: Exception) { JSONObject().put("ok", false).put("error", "Couldn't reach Qeholia. Check your connection and try again.") }
-        }
-
-        /** Create a board account, then sign in with it. value = {ok, error?}. The website's sign-up page is the fallback. */
-        @JavascriptInterface fun register(username: String, email: String, password: String, cb: String) = async(cb) {
-            try {
-                val r = send("POST", "$BASE/firmament/api.php", "", form(mapOf("a" to "register", "username" to username.trim(), "email" to email.trim(), "password" to password)))
-                finishSignIn(username.trim(), r)
-            } catch (e: Exception) { JSONObject().put("ok", false).put("error", "Couldn't reach Qeholia. Check your connection and try again.") }
-        }
-
-        private fun loginWith(username: String, password: String): JSONObject {
-            val r = send("POST", "$BASE/firmament/api.php", "", form(mapOf("a" to "login", "username" to username.trim(), "password" to password)))
-            return finishSignIn(username.trim(), r)
-        }
-
-        /** Keep the session cookie the API set, once its reply says the sign-in worked. */
-        private fun finishSignIn(username: String, r: Resp): JSONObject {
-            if (!r.body.trimStart().startsWith("{")) {
-                val title = Regex("<title>([^<]{0,120})</title>", RegexOption.IGNORE_CASE).find(r.body)?.groupValues?.get(1)?.trim()
-                return JSONObject().put("ok", false).put("error", "Qeholia returned a web page instead of data (HTTP ${r.code}${if (!title.isNullOrEmpty()) ", titled \"$title\"" else ""}).")
-            }
-            val j = JSONObject(r.body)
-            if (!j.optBoolean("ok")) return JSONObject().put("ok", false).put("error", j.optString("error", "Qeholia could not sign you in."))
-            val cookie = merge("", r.cookies)
-            if (cookie.isEmpty()) return JSONObject().put("ok", false).put("error", "Signed in, but Qeholia sent no session. Try again.")
-            Passwords.putBlob(this@QeholiaTool, SESSION_BLOB, cookie)
-            this@QeholiaTool.getSharedPreferences("qeholia", android.content.Context.MODE_PRIVATE).edit().putString("user", username).apply()
-            QeholiaWatch.reset(this@QeholiaTool)
-            QeholiaWatch.schedule(this@QeholiaTool)
-            return JSONObject().put("ok", true)
-        }
-
-        /** Forget the session on this device. */
-        @JavascriptInterface fun signOut() {
-            Passwords.putBlob(this@QeholiaTool, SESSION_BLOB, "")
-            this@QeholiaTool.getSharedPreferences("qeholia", android.content.Context.MODE_PRIVATE).edit().remove("user").apply()
-            QeholiaWatch.reset(this@QeholiaTool)
-            QeholiaWatch.schedule(this@QeholiaTool)
+        /** Open the Account page, where the user signs in. */
+        @JavascriptInterface fun openAccount() {
+            MainActivity.instance?.let { m -> m.runOnUiThread { m.openFirmament("firmament://account") } }
         }
 
         /**
@@ -71,7 +32,7 @@ class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
         @JavascriptInterface fun call(json: String, cb: String) = async(cb) {
             val req = JSONObject(json)
             val jar = session()
-            if (jar.isEmpty()) return@async JSONObject().put("ok", false).put("error", "Sign in to use Qeholia.").put("code", 401).toString()
+            if (jar.isEmpty()) return@async JSONObject().put("ok", false).put("error", "Sign in on the Account page to use Qeholia Chat.").put("code", 401).toString()
             val isPost = req.has("post")
             val params = toMap(req.optJSONObject(if (isPost) "post" else "get") ?: JSONObject())
             val r = if (isPost) {
@@ -90,8 +51,8 @@ class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
             r.body.ifBlank { JSONObject().put("ok", false).put("error", "No reply from Qeholia. Check your connection.").toString() }
         }
 
-        /** Open a site page in a new tab (for sign-up and help). */
-        @JavascriptInterface fun openSite(path: String) = runOnUiThread {
+        /** Open a site page in a new tab. */
+        @JavascriptInterface fun openSite(path: String) {
             MainActivity.instance?.let { m -> m.runOnUiThread { m.newTab("$BASE$path", false) } }
         }
 
@@ -100,12 +61,9 @@ class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
 
     companion object {
         const val BASE = "https://qeholia.org"
-        const val SESSION_BLOB = "qeholia-session"
 
-        /** The username of the signed-in Qeholia account on this phone, or null when signed out. */
-        fun signedInAs(c: android.content.Context): String? =
-            if (Passwords.getBlob(c, SESSION_BLOB).isEmpty()) null
-            else c.getSharedPreferences("qeholia", android.content.Context.MODE_PRIVATE).getString("user", null)
+        /** The account session (the cookie jar) kept encrypted on this phone. Written by the Account page. */
+        const val SESSION_BLOB = "qeholia-session"
         private const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 Firmament"
 
         internal class Resp(val code: Int, val body: String, val location: String?, val cookies: List<String>)
@@ -143,14 +101,14 @@ class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
             return m.entries.filter { it.value.isNotEmpty() }.joinToString("; ") { "${it.key}=${it.value}" }
         }
 
-        private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
-        private fun form(m: Map<String, String>) = m.entries.joinToString("&") { enc(it.key) + "=" + enc(it.value) }
+        internal fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+        internal fun form(m: Map<String, String>) = m.entries.joinToString("&") { enc(it.key) + "=" + enc(it.value) }
         private fun toMap(o: JSONObject): Map<String, String> = o.keys().asSequence().associateWith { o.optString(it) }
     }
 }
 
-/** The old way in: opens the tab. */
-class QeholiaActivity : ToolActivity("qeholia") {
-    // Opening Qeholia reads its new messages: the menu count starts again from zero.
+/** The old way in: opens the chat tab. */
+class QeholiaActivity : ToolActivity("chat") {
+    // Opening Qeholia Chat reads its new messages: the menu count starts again from zero.
     override fun onResume() { super.onResume(); QeholiaWatch.clearUnread(this) }
 }
