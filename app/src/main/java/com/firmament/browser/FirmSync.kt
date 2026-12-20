@@ -120,7 +120,7 @@ object FirmSync {
         }
         // The theme changes the window's night mode, which must happen on the main thread.
         val theme = doc.optJSONObject("settings")?.optString("theme")?.takeIf { it.isNotEmpty() }
-        if (theme != null) Handler(Looper.getMainLooper()).post { Theme.setTheme(c, theme) }
+        if (theme != null) Handler(Looper.getMainLooper()).post { Settings.setTheme(c, theme) }
     }
 
     /* ---------- HTTP ---------- */
