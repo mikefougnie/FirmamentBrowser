@@ -21,7 +21,24 @@ class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
         @JavascriptInterface fun signedIn(): Boolean = session().isNotEmpty()
 
         /** Sign in with the site login. value = {ok, error?}. */
-        @JavascriptInterface fun signIn(username: String, password: String, cb: String) = async(cb) {
+        @JavascriptInterface fun signIn(username: String, password: String, cb: String) = async(cb) { loginWith(username, password) }
+
+        /** Create a board account, then sign in with it. value = {ok, error?}. The website's sign-up page is the fallback. */
+        @JavascriptInterface fun register(username: String, email: String, password: String, cb: String) = async(cb) {
+            val page = send("GET", "$BASE/forum/auth.php?action=register", "", null)
+            val fields = hiddenFields(page.body).toMutableMap()
+            fields["action"] = "register"
+            fields["username"] = username.trim()
+            fields["email"] = email.trim()
+            fields["password"] = password
+            val jar = merge("", page.cookies)
+            val r = send("POST", "$BASE/forum/auth.php?action=register", jar, form(fields))
+            val made = r.code in 300..399 && r.location != null && !r.location.contains("register")
+            if (!made) JSONObject().put("ok", false).put("error", "The account was not created. Check the details, or sign up on the website.")
+            else loginWith(username, password)
+        }
+
+        private fun loginWith(username: String, password: String): JSONObject {
             val page = send("GET", "$BASE/forum/auth.php", "", null)
             val fields = hiddenFields(page.body).toMutableMap()
             fields["username"] = username.trim()
@@ -30,15 +47,15 @@ class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
             val jar = merge("", page.cookies)
             val r = send("POST", "$BASE/forum/auth.php", jar, form(fields))
             val ok = r.code in 300..399 && r.location != null && !r.location.contains("auth.php")
-            if (!ok) return@async JSONObject().put("ok", false).put("error", "That username and password do not match, or the form expired. Try again.")
+            if (!ok) return JSONObject().put("ok", false).put("error", "That username and password do not match, or the form expired. Try again.")
             val after = merge(jar, r.cookies)
             // Check the session really signs in to Qeholia before keeping it.
             val me = send("GET", "$BASE/qeholia/api.php?a=me", after, null)
-            if (!JSONObject(me.body).optBoolean("ok")) return@async JSONObject().put("ok", false).put("error", "Signed in, but Qeholia did not accept the session.")
+            if (!JSONObject(me.body).optBoolean("ok")) return JSONObject().put("ok", false).put("error", "Signed in, but Qeholia did not accept the session.")
             Passwords.putBlob(this@QeholiaTool, SESSION_BLOB, after)
             QeholiaWatch.reset(this@QeholiaTool)
             QeholiaWatch.schedule(this@QeholiaTool)
-            JSONObject().put("ok", true)
+            return JSONObject().put("ok", true)
         }
 
         /** Forget the session on this device. */

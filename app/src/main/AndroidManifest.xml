@@ -64,6 +64,24 @@
                 <data android:scheme="http" />
                 <data android:scheme="https" />
             </intent-filter>
+            <!-- A .sql file or a web page opened from Files, Downloads or a mail attachment opens in Firmament. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" android:mimeType="application/sql" />
+                <data android:scheme="content" android:mimeType="application/x-sql" />
+                <data android:scheme="content" android:mimeType="text/x-sql" />
+                <data android:scheme="content" android:mimeType="text/html" />
+                <data android:scheme="content" android:mimeType="application/xhtml+xml" />
+                <data android:scheme="content" android:mimeType="image/svg+xml" />
+                <data android:scheme="file" android:mimeType="application/sql" />
+                <data android:scheme="file" android:mimeType="application/x-sql" />
+                <data android:scheme="file" android:mimeType="text/x-sql" />
+                <data android:scheme="file" android:mimeType="text/html" />
+                <data android:scheme="file" android:mimeType="application/xhtml+xml" />
+                <data android:scheme="file" android:mimeType="image/svg+xml" />
+            </intent-filter>
         </activity>
 
 

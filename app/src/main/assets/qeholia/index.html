@@ -164,9 +164,35 @@ function showGate(msg) {
   });
   setMain(el('div', { cls: 'gate' },
     el('h2', { textContent: 'Qeholia' }),
-    el('p', { textContent: 'Fellowships for your local groups, friends and messages. Sign in with your God’s Kingdom, Now! account.' }),
+    el('p', { textContent: 'Fellowships for your local groups, friends and messages. You need a Qeholia account to use it: sign in, or create one.' }),
     user, pass, err, go,
-    el('button', { textContent: 'Create an account on the site', on: { click: () => Fm.openSite('/forum/auth.php?action=register') } })));
+    el('button', { textContent: 'Create an account here', on: { click: () => showRegister() } }),
+    el('button', { textContent: 'Sign up on the Qeholia website', on: { click: () => Fm.openSite('/forum/auth.php?action=register') } })));
+}
+
+function showRegister() {
+  stopPoll();
+  setTitle('Qeholia'); $('#back').hidden = true; $('#more').hidden = true; $('#tabs').hidden = true; $('#compose').hidden = true;
+  const user = el('input', { placeholder: 'Username', autocapitalize: 'off', autocomplete: 'username' });
+  const mail = el('input', { type: 'email', placeholder: 'Email', autocapitalize: 'off', autocomplete: 'email' });
+  const pass = el('input', { type: 'password', placeholder: 'Password (8 or more characters)', autocomplete: 'new-password' });
+  const err = el('div', { cls: 'err', textContent: '' });
+  const go = el('button', { cls: 'go', textContent: 'Create account' });
+  go.addEventListener('click', async () => {
+    if (!user.value.trim() || !mail.value.trim() || pass.value.length < 8) { err.textContent = 'Enter a username, an email and a password of 8 or more characters.'; return; }
+    go.disabled = true; err.textContent = '';
+    const r = await bcall('register', user.value.trim(), mail.value.trim(), pass.value);
+    pass.value = '';
+    go.disabled = false;
+    if (r && r.ok && r.value && r.value.ok) start();
+    else err.textContent = (r && r.value && r.value.error) || (r && r.error) || 'Could not create the account.';
+  });
+  setMain(el('div', { cls: 'gate' },
+    el('h2', { textContent: 'Create a Qeholia account' }),
+    el('p', { textContent: 'Your Qeholia account is also your forum login. You will be signed in right away.' }),
+    user, mail, pass, err, go,
+    el('button', { textContent: 'Back to sign in', on: { click: () => showGate() } }),
+    el('button', { textContent: 'Sign up on the Qeholia website', on: { click: () => Fm.openSite('/forum/auth.php?action=register') } })));
 }
 
 async function start() {

@@ -481,6 +481,8 @@ function sqlView() {
   var wrap = el('div', { id: 'sqlWrap' }); v.appendChild(wrap);
   var saved = localStorage.getItem('fm.sql.draft') || '';
   sqlEd = CM.create(wrap, saved || 'SELECT 1;', 'sql', function () { localStorage.setItem('fm.sql.draft', sqlEd.get()); }, function () { run(false); });
+  // A .sql file opened from another app arrives here (not through the size check the Open button uses).
+  var pendingSql = Fm.incoming(); if (pendingSql) sqlEd.set(pendingSql);
   if (state.schema) sqlEd.setSchema(state.schema);
   var bar = el('div', { className: 'pad row' });
   bar.appendChild(btn('▶ Run all', function () { run(false); }, 'go'));

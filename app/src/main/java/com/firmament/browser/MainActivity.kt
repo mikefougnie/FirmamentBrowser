@@ -150,12 +150,14 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
         EditorBus.handler = ::onEditorAction
         val restored = restoreTabs()
-        val incoming = intent?.dataString?.let(::safeIncoming)
+        val fileIn = intent?.data?.takeIf { it.scheme == "content" || it.scheme == "file" }
+        val incoming = if (fileIn != null) null else intent?.dataString?.let(::safeIncoming)
         // First run: a fresh install (no saved tabs, nothing opened from outside) gets the welcome tour once.
         val prefs = getSharedPreferences("prefs", MODE_PRIVATE)
         val firstRun = !prefs.getBoolean("welcomed", false) && !restored && incoming == null
         prefs.edit().putBoolean("welcomed", true).apply()
         when {
+            fileIn != null -> openIncomingFile(fileIn)
             incoming != null -> newTab(incoming, newSession = false)
             firstRun -> newTab(WELCOME_URL, false, Engine.BLINK)
             !restored -> newTab(home, newSession = false)
@@ -166,6 +168,26 @@ class MainActivity : AppCompatActivity(), TabHost {
         window.decorView.postDelayed({ tabs.filter { tools[it.id] != null }.forEach { it.reload(false) } }, 700)
     }
 
+    /** A .sql file or a web page opened from another app (Files, Downloads, a mail attachment). */
+    private fun openIncomingFile(uri: android.net.Uri) {
+        val name = runCatching {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "file"
+        val ext = name.substringAfterLast('.', "").lowercase()
+        val text = runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
+        if (text == null) { notice("Couldn't open $name", true); return }
+        when (ext) {
+            "sql" -> { PendingFile.text = text; openTool("sql") }
+            "html", "htm", "xhtml", "svg" -> {
+                newTab("about:blank", false, Engine.BLINK)
+                (tab() as? BlinkTab)?.web?.loadDataWithBaseURL("https://local.firmament.invalid/", text,
+                    if (ext == "svg") "image/svg+xml" else "text/html", "utf-8", null)
+            }
+            else -> notice("Firmament opens .sql files and web pages", true)
+        }
+    }
+
     /** Links other apps hand us: web pages only (no javascript:, file:, content: or app pages). */
     private fun safeIncoming(u: String): String? {
         val scheme = u.substringBefore(':', "").lowercase()
@@ -174,6 +196,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        intent.data?.takeIf { it.scheme == "content" || it.scheme == "file" }?.let { openIncomingFile(it); return }
         // A website notification was tapped: go to its tab and tell the page.
         if (intent.action == Notifier.ACTION_CLICK) {
             val nid = intent.getIntExtra("nid", 0)

@@ -190,7 +190,7 @@ abstract class WebTool(val act: AppCompatActivity) : ContextWrapper(act) {
         }
         @JavascriptInterface fun scratchGet(): String = TextStore.scratchpad
         @JavascriptInterface fun scratchSet(text: String) { TextStore.scratchpad = text; toast("Copied to scratchpad (${text.length / 1024} KB)") }
-        @JavascriptInterface fun incoming(): String = incoming.also { incoming = "" }
+        @JavascriptInterface fun incoming(): String = incoming.ifEmpty { PendingFile.take() }.also { incoming = "" }
         @JavascriptInterface fun toastMsg(s: String) = toast(s)
         /** A page's action menu, drawn as the browser's context menu. */
         @JavascriptInterface fun actionMenu(json: String) = runOnUiThread { showActionMenu(json) }
