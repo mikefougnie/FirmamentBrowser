@@ -44,6 +44,15 @@ class AccountTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
             JSONObject().put("ok", r.ok).put("message", r.message).put("at", r.at)
         }
 
+        /** This phone's id on the account. */
+        @JavascriptInterface fun deviceId(): String = FirmSync.deviceId(this@AccountTool)
+
+        /** The phones on the account. value = {ok, devices, error?}. */
+        @JavascriptInterface fun devices(cb: String) = async(cb) { FirmSync.devices(this@AccountTool) }
+
+        /** Ask a phone to lock or reset its PIN. kind = "lock" or "pin_reset". value = {ok, error?}. */
+        @JavascriptInterface fun remoteRequest(device: String, kind: String, cb: String) = async(cb) { FirmSync.remoteRequest(this@AccountTool, device, kind) }
+
         /** Forget the account on this phone. Nothing is deleted on the site. */
         @JavascriptInterface fun signOut() {
             FirmSync.reset(this@AccountTool)

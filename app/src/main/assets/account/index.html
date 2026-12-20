@@ -112,6 +112,48 @@ function syncRow(kind, title, desc, last) {
   });
   return el('div', { cls: 'item' }, el('b', { textContent: title }), el('span', { cls: 'meta', textContent: desc }), status, btn);
 }
+/* ---------- remote: lock a phone or reset its PIN ---------- */
+function lastSeenText(d) {
+  let t = 'Last seen ' + (d.lastSeen ? new Date(d.lastSeen).toLocaleString() : 'never');
+  if (d.lockPending) t += ' · lock waiting';
+  if (d.pinPending) t += ' · PIN reset waiting';
+  return t;
+}
+function deviceRow(d, isThis) {
+  const status = el('span', { cls: 'meta', textContent: lastSeenText(d) });
+  const lock = el('button', { textContent: 'Lock' });
+  const pin = el('button', { textContent: 'Reset PIN' });
+  const send = async (kind, btn, label) => {
+    btn.disabled = true;
+    const r = await bcall('remoteRequest', d.id, kind);
+    btn.disabled = false; btn.textContent = label;
+    status.textContent = (r && r.value && r.value.ok) ? 'Sent. It applies when this phone next checks in.' : ((r && r.value && r.value.error) || 'Could not send the request.');
+  };
+  lock.addEventListener('click', () => send('lock', lock, 'Lock'));
+  let armed = false;
+  pin.addEventListener('click', () => {
+    if (!armed) { armed = true; pin.textContent = 'Tap again to reset'; return; }
+    armed = false; send('pin_reset', pin, 'Reset PIN');
+  });
+  return el('div', { cls: 'item' },
+    el('b', { textContent: (d.name || 'Phone') + (isThis ? ' (this phone)' : '') }),
+    status,
+    el('div', {}, lock, ' ', pin));
+}
+function remoteBox() {
+  const box = el('div', {});
+  box.append(el('span', { cls: 'meta', textContent: 'Loading your phones…' }));
+  bcall('devices').then((r) => {
+    const v = r && r.value;
+    box.replaceChildren();
+    if (!v || !v.ok) { box.append(el('span', { cls: 'err', textContent: (v && v.error) || 'Could not load your phones.' })); return; }
+    const me = Fm.deviceId();
+    if (!v.devices.length) box.append(el('span', { cls: 'meta', textContent: 'No phones yet. Open Firmament on a phone to add it.' }));
+    v.devices.forEach((d) => box.append(deviceRow(d, d.id === me)));
+  });
+  return box;
+}
+
 function showSignedIn(s) {
   let armed = false;
   const out = el('button', { cls: 'go', textContent: 'Sign out on this phone' });
@@ -128,9 +170,8 @@ function showSignedIn(s) {
     syncRow('settings', 'Browser settings', 'Theme, search engine, home page and tab accents', s.last.settings),
     syncRow('notes', 'Notes', 'Your notes, with the page they came from', s.last.notes),
     el('h3', { textContent: 'Remote' }),
-    row('Lock this phone', 'Lock it from your account · coming soon'),
-    row('Reset the PIN', 'Set a new lock PIN from your account · coming soon'),
-    el('p', { cls: 'note', textContent: 'Sync and remote features are coming in a later update. Nothing is sent from this phone yet.' }));
+    remoteBox(),
+    el('p', { cls: 'note', textContent: 'A lock or PIN reset takes effect when that phone next checks in: when Firmament is opened, or about every 15 minutes.' }));
 }
 
 /* Ask the app who is signed in, then show the matching page. */

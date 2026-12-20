@@ -217,6 +217,14 @@ class MainActivity : AppCompatActivity(), TabHost {
         super.onStart()
         // A PIN lock shows on a cold start, and again after the app has been away for the chosen time.
         if (AppLock.shouldLock(this)) window.decorView.post { showLock() }
+        // Check in with the account: a remote lock or PIN reset takes effect here.
+        kotlin.concurrent.thread {
+            runCatching { FirmSync.remote(this) }
+            runOnUiThread {
+                if (lockView == null && AppLock.hasPin(this) && AppLock.pendingLock(this)) showLock()
+                if (AppLock.takePendingPinSetup(this)) AppLock.setPinDialog(this) {}
+            }
+        }
     }
     override fun onStop() { super.onStop(); AppLock.markBackground() }
 
@@ -225,7 +233,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun showLock() {
         if (lockView != null) return
         val root = findViewById<android.widget.FrameLayout>(android.R.id.content)
-        val v = AppLock.lockView(this) { lockView?.let { root.removeView(it) }; lockView = null }
+        val v = AppLock.lockView(this) { lockView?.let { root.removeView(it) }; lockView = null; AppLock.clearPendingLock(this) }
         lockView = v
         root.addView(v, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
     }

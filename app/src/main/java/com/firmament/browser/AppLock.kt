@@ -54,12 +54,26 @@ object AppLock {
     private fun enc(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
     private fun dec(s: String?): ByteArray? = s?.let { runCatching { Base64.decode(it, Base64.NO_WRAP) }.getOrNull() }
 
+    /** A lock asked for from the account: the app locks now or the next time it is shown. */
+    fun requestLock(c: Context) { prefs(c).edit().putBoolean("pending_lock", true).apply() }
+    fun pendingLock(c: Context) = prefs(c).getBoolean("pending_lock", false)
+    fun clearPendingLock(c: Context) { prefs(c).edit().remove("pending_lock").apply() }
+
+    /** A PIN reset from the account: the user is asked for a new PIN when Firmament next checks in. */
+    fun requestPinSetup(c: Context) { prefs(c).edit().putBoolean("pending_pin", true).apply() }
+    fun takePendingPinSetup(c: Context): Boolean {
+        val v = prefs(c).getBoolean("pending_pin", false)
+        if (v) prefs(c).edit().remove("pending_pin").apply()
+        return v
+    }
+
     /** Called when the app goes to the background. */
     fun markBackground() { backgroundedAt = System.currentTimeMillis() }
 
     /** True on a cold start with a PIN set, or when the app has been away for the chosen time. */
     fun shouldLock(c: Context): Boolean {
         if (!hasPin(c)) return false
+        if (pendingLock(c)) return true
         if (!checkedThisStart) { checkedThisStart = true; return true }
         return backgroundedAt > 0 && System.currentTimeMillis() - backgroundedAt >= timeoutSec(c) * 1000L
     }

@@ -152,6 +152,41 @@ object FirmSync {
         if (theme != null) Handler(Looper.getMainLooper()).post { Settings.setTheme(c, theme) }
     }
 
+    /* ---------- remote lock and PIN reset ---------- */
+
+    /** This phone's id on the account. Made once, then kept. */
+    fun deviceId(c: Context): String {
+        val p = sp(c)
+        return p.getString("device_id", null) ?: java.util.UUID.randomUUID().toString().also { p.edit().putString("device_id", it).apply() }
+    }
+
+    /** Check in with the account and act on any lock or PIN reset asked for from another phone. */
+    fun remote(c: Context) {
+        if (AccountTool.signedInAs(c) == null) return
+        val device = deviceId(c)
+        val j = post(c, mapOf("a" to "device_sync", "device" to device, "name" to android.os.Build.MODEL))
+        if (j.optLong("lock_requested") > j.optLong("lock_done")) {
+            AppLock.requestLock(c)
+            post(c, mapOf("a" to "device_ack", "device" to device, "kind" to "lock"))
+        }
+        if (j.optLong("pin_reset_requested") > j.optLong("pin_reset_done")) {
+            AppLock.clear(c)
+            AppLock.requestPinSetup(c)
+            post(c, mapOf("a" to "device_ack", "device" to device, "kind" to "pin_reset"))
+        }
+    }
+
+    /** The phones on this account: {ok, devices, error?}. */
+    fun devices(c: Context): JSONObject = try {
+        JSONObject().put("ok", true).put("devices", post(c, mapOf("a" to "devices")).getJSONArray("devices"))
+    } catch (e: Exception) { JSONObject().put("ok", false).put("error", e.message ?: "Could not load your phones.") }
+
+    /** Ask a phone to lock ("lock") or reset its PIN ("pin_reset"): {ok, error?}. */
+    fun remoteRequest(c: Context, device: String, kind: String): JSONObject = try {
+        post(c, mapOf("a" to "device_request", "device" to device, "kind" to kind))
+        JSONObject().put("ok", true)
+    } catch (e: Exception) { JSONObject().put("ok", false).put("error", e.message ?: "Could not send the request.") }
+
     /* ---------- HTTP ---------- */
 
     /** A write to the Qeholia API: fetches the session's write token first, then posts. Returns the reply. */
