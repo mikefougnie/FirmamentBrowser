@@ -8,7 +8,7 @@ import java.net.URLEncoder
 
 /**
  * Qeholia: fellowships, channels, friends and messages on God's Kingdom, Now!
- * The site's Qeholia API (/qeholia/api.php) reads the signed-in user from the site's
+ * The site's Firmament API (/firmament/api.php) reads the signed-in user from the site's
  * session cookie, so this tool signs in through the forum login (/forum/auth.php) and
  * keeps that session cookie, encrypted, between launches. The password is never stored.
  */
@@ -52,12 +52,12 @@ class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
             if (!ok) return JSONObject().put("ok", false).put("error", "That username and password do not match, or the form expired. Try again.")
             val after = merge(jar, r.cookies)
             // Check the session really signs in to Qeholia before keeping it.
-            val me = send("GET", "$BASE/qeholia/api.php?a=me", after, null)
+            val me = send("GET", "$BASE/firmament/api.php?a=me", after, null)
             // The account check must answer with JSON; a web page here means the Qeholia API is not on this site yet.
             if (!me.body.trimStart().startsWith("{")) {
                 // Say what came back, so the cause can be seen: the page title is usually enough (404, login, PHP error).
                 val title = Regex("<title>([^<]{0,120})</title>", RegexOption.IGNORE_CASE).find(me.body)?.groupValues?.get(1)?.trim()
-                return JSONObject().put("ok", false).put("error", "Signed in, but the account check at /qeholia/api.php returned a web page instead of data (HTTP ${me.code}${if (!title.isNullOrEmpty()) ", titled \"$title\"" else ""}).")
+                return JSONObject().put("ok", false).put("error", "Signed in, but the account check at /firmament/api.php returned a web page instead of data (HTTP ${me.code}${if (!title.isNullOrEmpty()) ", titled \"$title\"" else ""}).")
             }
             if (!JSONObject(me.body).optBoolean("ok")) return JSONObject().put("ok", false).put("error", "Signed in, but Qeholia did not accept the session.")
             Passwords.putBlob(this@QeholiaTool, SESSION_BLOB, after)
@@ -87,10 +87,10 @@ class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
             val isPost = req.has("post")
             val params = toMap(req.optJSONObject(if (isPost) "post" else "get") ?: JSONObject())
             val r = if (isPost) {
-                send("POST", "$BASE/qeholia/api.php", jar, form(params))
+                send("POST", "$BASE/firmament/api.php", jar, form(params))
             } else {
                 val qs = params.entries.joinToString("&") { enc(it.key) + "=" + enc(it.value) }
-                send("GET", "$BASE/qeholia/api.php" + if (qs.isEmpty()) "" else "?$qs", jar, null)
+                send("GET", "$BASE/firmament/api.php" + if (qs.isEmpty()) "" else "?$qs", jar, null)
             }
             // The site may refresh its session cookie on any call; keep the newest.
             if (r.cookies.isNotEmpty()) Passwords.putBlob(this@QeholiaTool, SESSION_BLOB, merge(jar, r.cookies))

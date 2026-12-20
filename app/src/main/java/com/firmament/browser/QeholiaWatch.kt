@@ -47,7 +47,7 @@ object QeholiaWatch {
         val jar = Passwords.getBlob(c, QeholiaTool.SESSION_BLOB)
         val seeded = prefs.getBoolean("seeded", false)
         val query = if (!seeded) "init=1" else "dm=${prefs.getLong("dm", 0)}&msg=${prefs.getLong("msg", 0)}"
-        val r = runCatching { QeholiaTool.send("GET", "${QeholiaTool.BASE}/qeholia/api.php?$query", jar, null) }.getOrNull() ?: return
+        val r = runCatching { QeholiaTool.send("GET", "${QeholiaTool.BASE}/firmament/api.php?$query", jar, null) }.getOrNull() ?: return
         if (r.code == 401) { Passwords.putBlob(c, QeholiaTool.SESSION_BLOB, ""); schedule(c); return }
         val fresh = QeholiaTool.merge(jar, r.cookies)
         if (fresh != jar) Passwords.putBlob(c, QeholiaTool.SESSION_BLOB, fresh)
