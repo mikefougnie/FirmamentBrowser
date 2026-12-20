@@ -53,6 +53,7 @@ class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
             val me = send("GET", "$BASE/qeholia/api.php?a=me", after, null)
             if (!JSONObject(me.body).optBoolean("ok")) return JSONObject().put("ok", false).put("error", "Signed in, but Qeholia did not accept the session.")
             Passwords.putBlob(this@QeholiaTool, SESSION_BLOB, after)
+            this@QeholiaTool.getSharedPreferences("qeholia", android.content.Context.MODE_PRIVATE).edit().putString("user", username.trim()).apply()
             QeholiaWatch.reset(this@QeholiaTool)
             QeholiaWatch.schedule(this@QeholiaTool)
             return JSONObject().put("ok", true)
@@ -61,6 +62,7 @@ class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
         /** Forget the session on this device. */
         @JavascriptInterface fun signOut() {
             Passwords.putBlob(this@QeholiaTool, SESSION_BLOB, "")
+            this@QeholiaTool.getSharedPreferences("qeholia", android.content.Context.MODE_PRIVATE).edit().remove("user").apply()
             QeholiaWatch.reset(this@QeholiaTool)
             QeholiaWatch.schedule(this@QeholiaTool)
         }
@@ -103,6 +105,11 @@ class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
     companion object {
         const val BASE = "https://qeholia.org"
         const val SESSION_BLOB = "qeholia-session"
+
+        /** The username of the signed-in Qeholia account on this phone, or null when signed out. */
+        fun signedInAs(c: android.content.Context): String? =
+            if (Passwords.getBlob(c, SESSION_BLOB).isEmpty()) null
+            else c.getSharedPreferences("qeholia", android.content.Context.MODE_PRIVATE).getString("user", null)
         private const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 Firmament"
 
         internal class Resp(val code: Int, val body: String, val location: String?, val cookies: List<String>)
