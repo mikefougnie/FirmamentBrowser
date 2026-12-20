@@ -53,7 +53,7 @@ class AccountTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
     }
 
     /** Keep the session cookie the API set, once its reply says the sign-in worked. */
-    private fun finishSignIn(username: String, r: QeholiaTool.Resp): JSONObject {
+    private fun finishSignIn(username: String, r: Resp): JSONObject {
         if (!r.body.trimStart().startsWith("{")) {
             val title = Regex("<title>([^<]{0,120})</title>", RegexOption.IGNORE_CASE).find(r.body)?.groupValues?.get(1)?.trim()
             return JSONObject().put("ok", false).put("error", "Qeholia returned a web page instead of data (HTTP ${r.code}${if (!title.isNullOrEmpty()) ", titled \"$title\"" else ""}).")

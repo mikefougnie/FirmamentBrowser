@@ -66,8 +66,6 @@ class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
         const val SESSION_BLOB = "qeholia-session"
         private const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 Firmament"
 
-        internal class Resp(val code: Int, val body: String, val location: String?, val cookies: List<String>)
-
         /** One HTTP request. Redirects are not followed, so the sign-in redirect can be read. */
         internal fun send(method: String, url: String, cookie: String, form: String?): Resp {
             val c = URL(url).openConnection() as HttpURLConnection
@@ -106,6 +104,9 @@ class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
         private fun toMap(o: JSONObject): Map<String, String> = o.keys().asSequence().associateWith { o.optString(it) }
     }
 }
+
+/** One HTTP reply from the Qeholia site. */
+internal class Resp(val code: Int, val body: String, val location: String?, val cookies: List<String>)
 
 /** The old way in: opens the chat tab. */
 class QeholiaActivity : ToolActivity("chat") {
