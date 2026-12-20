@@ -133,6 +133,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         Breeze.systemBars(this); shownStripColor = 0; applyStripColor()
         onBackPressedDispatcher.addCallback(this) {
             when {
+                lockView != null -> {}
                 ctxPopup != null -> { val b = ctxOnBack; ctxPopup?.dismiss(); ctxPopup = null; ctxOnBack = null; b?.invoke() }
                 customView != null -> hideCustomView()
                 fullscreen -> setFullscreen(false)
@@ -189,6 +190,35 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     override fun onPause() { isResumedNow = false; flushCookies(); frameHandler.removeCallbacks(mailTick); tab()?.let { tools[it.id] }?.onHidden(); super.onPause(); saveTabs(); History.save() }
     override fun onResume() { super.onResume(); isResumedNow = true; tab()?.let { tools[it.id] }?.onShown(); frameHandler.removeCallbacks(mailTick); frameHandler.post(mailTick); tab()?.let { if (Notifier.unseen.remove(it.id) != null) renderTabs() }; Extensions.top = this; (tab() as? GeckoTab)?.resumed(); (splitOther as? GeckoTab)?.resumed(); Playback.stop(this); fillOtp(); tabs.forEach { (it as? BlinkTab)?.pollNow() } }
+    override fun onStart() {
+        super.onStart()
+        // A PIN lock shows on a cold start, and again after the app has been away for the chosen time.
+        if (AppLock.shouldLock(this)) window.decorView.post { showLock() }
+    }
+    override fun onStop() { super.onStop(); AppLock.markBackground() }
+
+    /** The PIN lock on top of everything. Removed when the PIN is right. */
+    private var lockView: View? = null
+    private fun showLock() {
+        if (lockView != null) return
+        val root = findViewById<android.widget.FrameLayout>(android.R.id.content)
+        val v = AppLock.lockView(this) { lockView?.let { root.removeView(it) }; lockView = null }
+        lockView = v
+        root.addView(v, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+    }
+
+    /** Settings › Security › PIN lock: set, change, remove, or how long the app can be away before it locks. */
+    private fun pinMenu() {
+        if (!AppLock.hasPin(this)) { AppLock.setPinDialog(this) {}; return }
+        val items = arrayOf("Change PIN", "Remove PIN", "Lock after…")
+        android.app.AlertDialog.Builder(this).setTitle("PIN lock").setItems(items) { _, i ->
+            when (i) {
+                0 -> AppLock.askPin(this, "Change PIN") { AppLock.setPinDialog(this) {} }
+                1 -> AppLock.askPin(this, "Remove PIN") { AppLock.clear(this); notice("PIN lock off") }
+                else -> AppLock.timeoutDialog(this) {}
+            }
+        }.show()
+    }
 
     /** System light/dark changed (or the Theme setting): redraw in the right Breeze palette, keeping tabs. */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -3315,6 +3345,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             "Look & Feel" to pick("Theme", "Tab bar colour", "Tab accents", "App icon", "Menu button icon", "Nav bar & extra tool bar"),
             "Browsing" to pick("Home page", "Search engine", "Desktop sites by default", "Pop out videos when leaving", "Spell check in pages", "Android spell checker"),
             "Privacy" to pick("HTTPS-only mode", "Block third-party cookies", "Clear browsing data on exit", "Clear all cookies and site data"),
+            "Security" to pick("PIN lock", "Lock now"),
             "Your settings" to pick("Export my settings\u2026", "Import settings\u2026"),
             "Diagnostics" to pick("Benchmark")))
         // Built last, so anything not placed above lands here under More rather than disappearing.
@@ -3726,6 +3757,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                         .setPositiveButton("Clear") { _, _ -> Privacy.clearEverything(this) { runOnUiThread { notice("Cookies and site data cleared") } } }
                         .setNegativeButton("Cancel", null).show()
                 },
+                MenuEntry("PIN lock", icon = "\uf023", hint = "lock Firmament with a PIN", value = { if (AppLock.hasPin(this)) "on" else "off" }) { pinMenu() },
+                MenuEntry("Lock now", icon = "\uf023", hint = "needs a PIN set") { if (AppLock.hasPin(this)) showLock() else notice("Set a PIN first (Security › PIN lock)") },
                 MenuEntry("Spell check in pages", icon = "", toggle = { getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("spellcheck", true) }) {
                     val p = getSharedPreferences("prefs", MODE_PRIVATE); val on = !p.getBoolean("spellcheck", true)
                     p.edit().putBoolean("spellcheck", on).apply(); notice(if (on) "Spell check on for new and reloaded tabs" else "Spell check off for new tabs (reload open ones)")
