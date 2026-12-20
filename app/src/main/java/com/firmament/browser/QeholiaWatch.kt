@@ -103,5 +103,5 @@ object QeholiaWatch {
 
 /** The periodic check WorkManager runs about every 15 minutes. */
 class QeholiaCheckWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
-    override fun doWork(): Result { runCatching { QeholiaWatch.check(applicationContext) }; return Result.success() }
+    override fun doWork(): Result { runCatching { QeholiaWatch.check(applicationContext) }; runCatching { FirmSync.runAll(applicationContext) }; return Result.success() }
 }

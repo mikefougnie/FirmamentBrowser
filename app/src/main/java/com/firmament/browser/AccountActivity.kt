@@ -17,7 +17,7 @@ class AccountTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
         /** {signedIn, user} for the page to show. */
         @JavascriptInterface fun status(): String {
             val user = signedInAs(this@AccountTool)
-            return JSONObject().put("signedIn", user != null).put("user", user ?: "").toString()
+            return JSONObject().put("signedIn", user != null).put("user", user ?: "").put("last", FirmSync.lastOk(this@AccountTool)).toString()
         }
 
         /** Sign in with a board account. value = {ok, error?}. */
@@ -38,8 +38,15 @@ class AccountTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
             } catch (e: Exception) { JSONObject().put("ok", false).put("error", "Couldn't reach Qeholia. Check your connection and try again.") }
         }
 
+        /** Sync bookmarks and browser settings now. value = {ok, message}. */
+        @JavascriptInterface fun syncNow(cb: String) = async(cb) {
+            val r = FirmSync.runAll(this@AccountTool)
+            JSONObject().put("ok", r.ok).put("message", r.message)
+        }
+
         /** Forget the account on this phone. Nothing is deleted on the site. */
         @JavascriptInterface fun signOut() {
+            FirmSync.reset(this@AccountTool)
             Passwords.putBlob(this@AccountTool, QeholiaTool.SESSION_BLOB, "")
             this@AccountTool.getSharedPreferences("qeholia", Context.MODE_PRIVATE).edit().remove("user").apply()
             QeholiaWatch.reset(this@AccountTool)
@@ -62,10 +69,14 @@ class AccountTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
         if (!j.optBoolean("ok")) return JSONObject().put("ok", false).put("error", j.optString("error", "Qeholia could not sign you in."))
         val cookie = QeholiaTool.merge("", r.cookies)
         if (cookie.isEmpty()) return JSONObject().put("ok", false).put("error", "Signed in, but Qeholia sent no session. Try again.")
+        val prev = getSharedPreferences("qeholia", Context.MODE_PRIVATE).getString("user", null)
+        // A different account must not inherit the last one's sync position.
+        if (prev != null && prev != username) FirmSync.reset(this)
         Passwords.putBlob(this, QeholiaTool.SESSION_BLOB, cookie)
         getSharedPreferences("qeholia", Context.MODE_PRIVATE).edit().putString("user", username).apply()
         QeholiaWatch.reset(this)
         QeholiaWatch.schedule(this)
+        kotlin.concurrent.thread { FirmSync.runAll(this) }
         return JSONObject().put("ok", true)
     }
 

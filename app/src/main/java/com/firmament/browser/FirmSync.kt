@@ -1,0 +1,158 @@
+package com.firmament.browser
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import org.json.JSONObject
+
+/**
+ * Sync with the signed-in Qeholia account.
+ *  - Bookmarks: changed items go up, the server's items come down, merged one by one by id.
+ *  - Browser settings: one document (theme, search engine, home page, tab accents). The latest push wins.
+ * The server stamps every write with its own clock, so two phones with different clocks still agree.
+ * Only the account session is used; no password is kept. Call from a background thread.
+ */
+object FirmSync {
+    private const val PREFS = "fmsync"
+
+    /** The settings that travel with the account, by preference store. Nothing secret is listed here. */
+    private val KEYS: Map<String, Set<String>> = mapOf(
+        "settings" to setOf("theme", "searchName", "searchTemplate", "home"),
+        "prefs" to setOf("tabAccents"),
+    )
+
+    class Result(val ok: Boolean, val message: String)
+
+    private fun sp(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** When the last successful sync finished (ms), or 0 when never. */
+    fun lastOk(c: Context): Long = sp(c).getLong("last_ok", 0L)
+
+    /** Forget the sync position on this phone (on sign-out, or before another account signs in). Local data stays. */
+    fun reset(c: Context) { sp(c).edit().clear().apply() }
+
+    /** Sync bookmarks and settings now. Blocking; run it off the main thread. */
+    fun runAll(c: Context): Result {
+        if (AccountTool.signedInAs(c) == null) return Result(false, "Sign in first.")
+        return try {
+            Bookmarks.init(c)
+            bookmarks(c)
+            settings(c)
+            sp(c).edit().putLong("last_ok", System.currentTimeMillis()).apply()
+            Result(true, "Synced")
+        } catch (e: Exception) {
+            Result(false, e.message ?: "Sync failed.")
+        }
+    }
+
+    /* ---------- bookmarks ---------- */
+
+    private fun bookmarks(c: Context) {
+        val p = sp(c)
+        val pushedAt = p.getLong("bm_pushed", -1L)   // local clock: changes after this are new
+        val since = p.getLong("bm_since", 0L)        // server clock: pull items stamped after this
+        val startedAt = System.currentTimeMillis()
+        val j = post(c, mapOf(
+            "a" to "bookmarks_sync",
+            "since" to since.toString(),
+            "items" to Bookmarks.outgoing(pushedAt).toString(),
+        ))
+        Bookmarks.applyRemote(j.getJSONArray("items"))
+        p.edit().putLong("bm_pushed", startedAt).putLong("bm_since", j.optLong("since")).apply()
+    }
+
+    /* ---------- browser settings ---------- */
+
+    private fun settings(c: Context) {
+        val p = sp(c)
+        val lastSnap = p.getString("settings_snap", null)
+        val before = snapshot(c).toString()
+        if (lastSnap != null && before != lastSnap) {
+            // This phone changed a setting since the last sync: push it. The server answers with what it now holds.
+            val j = post(c, mapOf("a" to "settings_sync", "settings" to before))
+            p.edit().putLong("settings_known", j.optLong("sync")).putString("settings_snap", before).apply()
+            return
+        }
+        val j = post(c, mapOf("a" to "settings_sync"))
+        val known = p.getLong("settings_known", 0L)
+        val doc = j.optJSONObject("settings")
+        if (doc != null && j.optLong("sync") > known) {
+            apply(c, doc)
+            p.edit().putLong("settings_known", j.optLong("sync")).putString("settings_snap", snapshot(c).toString()).apply()
+        } else if (doc == null && lastSnap == null) {
+            // Nothing on the account yet: this phone's settings become the account's.
+            val k = post(c, mapOf("a" to "settings_sync", "settings" to before))
+            p.edit().putLong("settings_known", k.optLong("sync")).putString("settings_snap", before).apply()
+        }
+    }
+
+    /** The synced settings as one JSON object: {store: {key: value}}. */
+    private fun snapshot(c: Context): JSONObject {
+        val out = JSONObject()
+        for ((store, keys) in KEYS) {
+            val all = c.getSharedPreferences(store, Context.MODE_PRIVATE).all
+            val o = JSONObject()
+            for (k in keys.sorted()) {
+                when (val v = all[k]) {
+                    is Boolean -> o.put(k, v)
+                    is String -> o.put(k, v)
+                    else -> {}
+                }
+            }
+            out.put(store, o)
+        }
+        return out
+    }
+
+    private fun apply(c: Context, doc: JSONObject) {
+        for ((store, keys) in KEYS) {
+            val o = doc.optJSONObject(store) ?: continue
+            val ed = c.getSharedPreferences(store, Context.MODE_PRIVATE).edit()
+            for (k in keys) {
+                if (!o.has(k)) continue
+                when (val v = o.get(k)) {
+                    is Boolean -> ed.putBoolean(k, v)
+                    is String -> ed.putString(k, v)
+                    else -> {}
+                }
+            }
+            ed.apply()
+        }
+        // The theme changes the window's night mode, which must happen on the main thread.
+        val theme = doc.optJSONObject("settings")?.optString("theme")?.takeIf { it.isNotEmpty() }
+        if (theme != null) Handler(Looper.getMainLooper()).post { Theme.setTheme(c, theme) }
+    }
+
+    /* ---------- HTTP ---------- */
+
+    /** A write to the Qeholia API: fetches the session's write token first, then posts. Returns the reply. */
+    private fun post(c: Context, params: Map<String, String>): JSONObject {
+        var jar = Passwords.getBlob(c, QeholiaTool.SESSION_BLOB)
+        if (jar.isEmpty()) throw Exception("Sign in on the Account page to sync.")
+        val me = QeholiaTool.send("GET", "${QeholiaTool.BASE}/firmament/api.php?a=me", jar, null)
+        jar = keep(c, jar, me)
+        val token = parse(c, me).optString("csrf")
+        val r = QeholiaTool.send("POST", "${QeholiaTool.BASE}/firmament/api.php", jar, QeholiaTool.form(params + ("csrf" to token)))
+        keep(c, jar, r)
+        return parse(c, r)
+    }
+
+    /** Store any cookies the site sent back, so the session stays alive. Returns the jar in use. */
+    private fun keep(c: Context, jar: String, r: Resp): String {
+        if (r.cookies.isEmpty()) return jar
+        val fresh = QeholiaTool.merge(jar, r.cookies)
+        if (fresh != jar) Passwords.putBlob(c, QeholiaTool.SESSION_BLOB, fresh)
+        return fresh
+    }
+
+    private fun parse(c: Context, r: Resp): JSONObject {
+        if (r.code == 401) {
+            Passwords.putBlob(c, QeholiaTool.SESSION_BLOB, "")
+            throw Exception("Your sign-in ended. Sign in again on the Account page.")
+        }
+        if (!r.body.trimStart().startsWith("{")) throw Exception("Qeholia returned a web page instead of data (HTTP ${r.code}).")
+        val j = JSONObject(r.body)
+        if (!j.optBoolean("ok")) throw Exception(j.optString("error", "Qeholia could not sync."))
+        return j
+    }
+}

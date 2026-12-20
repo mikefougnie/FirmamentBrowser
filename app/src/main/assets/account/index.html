@@ -99,7 +99,22 @@ function showRegister() {
 function row(title, desc) {
   return el('div', { cls: 'item' }, el('b', { textContent: title }), el('span', { cls: 'meta', textContent: desc }));
 }
-function showSignedIn(user) {
+function syncBlock(last) {
+  const status = el('span', { cls: 'meta', textContent: last ? 'Last synced ' + new Date(last).toLocaleString() : 'Not synced yet' });
+  const btn = el('button', { textContent: 'Sync now' });
+  btn.addEventListener('click', async () => {
+    btn.disabled = true; btn.textContent = 'Syncing…';
+    const r = await bcall('syncNow');
+    btn.disabled = false; btn.textContent = 'Sync now';
+    const ok = r && r.ok && r.value && r.value.ok;
+    status.textContent = ok ? 'Synced just now' : ((r && r.value && r.value.message) || 'Sync failed');
+  });
+  return el('div', { cls: 'item' },
+    el('b', { textContent: 'Bookmarks and browser settings' }),
+    el('span', { cls: 'meta', textContent: 'Bookmarks, theme, search engine and home page' }),
+    status, btn);
+}
+function showSignedIn(s) {
   let armed = false;
   const out = el('button', { cls: 'go', textContent: 'Sign out on this phone' });
   out.addEventListener('click', () => {
@@ -107,12 +122,11 @@ function showSignedIn(user) {
     Fm.signOut(); refresh();
   });
   setMain(el('div', { cls: 'gate' },
-    el('div', { cls: 'who', textContent: 'Signed in as ' + user }),
-    el('p', { textContent: 'This phone stays signed in until you sign out here. Qeholia Chat and the sync features use this account.' }),
+    el('div', { cls: 'who', textContent: 'Signed in as ' + s.user }),
+    el('p', { textContent: 'This phone stays signed in until you sign out here. Sync runs every 15 minutes and when you press Sync now.' }),
     out),
     el('h3', { textContent: 'Sync' }),
-    row('Browser settings', 'Theme, colours and layout · coming soon'),
-    row('Bookmarks', 'Your saved links · coming soon'),
+    syncBlock(s.last),
     row('Notes', 'Your notes · coming soon'),
     el('h3', { textContent: 'Remote' }),
     row('Lock this phone', 'Lock it from your account · coming soon'),
@@ -123,7 +137,7 @@ function showSignedIn(user) {
 /* Ask the app who is signed in, then show the matching page. */
 function refresh() {
   const s = JSON.parse(Fm.status());
-  if (s.signedIn) showSignedIn(s.user); else showSignIn();
+  if (s.signedIn) showSignedIn(s); else showSignIn();
 }
 
 refresh();
