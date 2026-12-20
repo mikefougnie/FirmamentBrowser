@@ -54,7 +54,11 @@ class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
             // Check the session really signs in to Qeholia before keeping it.
             val me = send("GET", "$BASE/qeholia/api.php?a=me", after, null)
             // The account check must answer with JSON; a web page here means the Qeholia API is not on this site yet.
-            if (!me.body.trimStart().startsWith("{")) return JSONObject().put("ok", false).put("error", "Signed in to the site, but Qeholia's account check returned a web page (HTTP ${me.code}), not account data. The Qeholia API is not answering on this site yet.")
+            if (!me.body.trimStart().startsWith("{")) {
+                // Say what came back, so the cause can be seen: the page title is usually enough (404, login, PHP error).
+                val title = Regex("<title>([^<]{0,120})</title>", RegexOption.IGNORE_CASE).find(me.body)?.groupValues?.get(1)?.trim()
+                return JSONObject().put("ok", false).put("error", "Signed in, but the account check at /qeholia/api.php returned a web page instead of data (HTTP ${me.code}${if (!title.isNullOrEmpty()) ", titled \"$title\"" else ""}).")
+            }
             if (!JSONObject(me.body).optBoolean("ok")) return JSONObject().put("ok", false).put("error", "Signed in, but Qeholia did not accept the session.")
             Passwords.putBlob(this@QeholiaTool, SESSION_BLOB, after)
             this@QeholiaTool.getSharedPreferences("qeholia", android.content.Context.MODE_PRIVATE).edit().putString("user", username.trim()).apply()
