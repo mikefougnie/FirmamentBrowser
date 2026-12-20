@@ -32,6 +32,14 @@ object DownloadBar {
             tag = TAG; orientation = LinearLayout.VERTICAL
             root.addView(this, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         }
+        // The bar sits above the phone's navigation bar (the app draws under it), so its holder
+        // leaves room for that bar and carries the same colour, so the strip below the buttons is part of the bar.
+        holder.setBackgroundColor(0xFF232629.toInt())
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(holder) { v, ins ->
+            v.setPadding(0, 0, 0, ins.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom)
+            ins
+        }
+        holder.requestApplyInsets()
         val bar = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFF232629.toInt()); setPadding(dp(16), dp(10), dp(12), dp(10)) }
         val title = TextView(a).apply { text = name; setTextColor(0xFFFCFCFC.toInt()); textSize = 15f; maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE }
         val status = TextView(a).apply { text = "Starting\u2026"; setTextColor(0xFFA1A9B1.toInt()); textSize = 12.5f }
