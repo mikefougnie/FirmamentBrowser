@@ -9,7 +9,7 @@ import java.net.URLEncoder
 /**
  * Qeholia: fellowships, channels, friends and messages on God's Kingdom, Now!
  * The site's Firmament API (/firmament/api.php) reads the signed-in user from the site's
- * session cookie, so this tool signs in through the forum login (/forum/auth.php) and
+ * session cookie, so this tool signs in through the API with a board account and
  * keeps that session cookie, encrypted, between launches. The password is never stored.
  */
 class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
@@ -27,41 +27,29 @@ class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
 
         /** Create a board account, then sign in with it. value = {ok, error?}. The website's sign-up page is the fallback. */
         @JavascriptInterface fun register(username: String, email: String, password: String, cb: String) = async(cb) {
-            val page = send("GET", "$BASE/forum/auth.php?action=register", "", null)
-            val fields = hiddenFields(page.body).toMutableMap()
-            fields["action"] = "register"
-            fields["username"] = username.trim()
-            fields["email"] = email.trim()
-            fields["password"] = password
-            val jar = merge("", page.cookies)
-            val r = send("POST", "$BASE/forum/auth.php?action=register", jar, form(fields))
-            val made = r.code in 300..399 && r.location != null && !r.location.contains("register")
-            if (!made) JSONObject().put("ok", false).put("error", "The account was not created. Check the details, or sign up on the website.")
-            else try { loginWith(username, password) } catch (e: Exception) { JSONObject().put("ok", false).put("error", "Account created. Couldn't sign in yet; try Sign in.") }
+            try {
+                val r = send("POST", "$BASE/firmament/api.php", "", form(mapOf("a" to "register", "username" to username.trim(), "email" to email.trim(), "password" to password)))
+                finishSignIn(username.trim(), r)
+            } catch (e: Exception) { JSONObject().put("ok", false).put("error", "Couldn't reach Qeholia. Check your connection and try again.") }
         }
 
         private fun loginWith(username: String, password: String): JSONObject {
-            val page = send("GET", "$BASE/forum/auth.php", "", null)
-            val fields = hiddenFields(page.body).toMutableMap()
-            fields["username"] = username.trim()
-            fields["password"] = password
-            fields["login"] = "1"
-            val jar = merge("", page.cookies)
-            val r = send("POST", "$BASE/forum/auth.php", jar, form(fields))
-            val ok = r.code in 300..399 && r.location != null && !r.location.contains("auth.php")
-            if (!ok) return JSONObject().put("ok", false).put("error", "That username and password do not match, or the form expired. Try again.")
-            val after = merge(jar, r.cookies)
-            // Check the session really signs in to Qeholia before keeping it.
-            val me = send("GET", "$BASE/firmament/api.php?a=me", after, null)
-            // The account check must answer with JSON; a web page here means the Qeholia API is not on this site yet.
-            if (!me.body.trimStart().startsWith("{")) {
-                // Say what came back, so the cause can be seen: the page title is usually enough (404, login, PHP error).
-                val title = Regex("<title>([^<]{0,120})</title>", RegexOption.IGNORE_CASE).find(me.body)?.groupValues?.get(1)?.trim()
-                return JSONObject().put("ok", false).put("error", "Signed in, but the account check at /firmament/api.php returned a web page instead of data (HTTP ${me.code}${if (!title.isNullOrEmpty()) ", titled \"$title\"" else ""}).")
+            val r = send("POST", "$BASE/firmament/api.php", "", form(mapOf("a" to "login", "username" to username.trim(), "password" to password)))
+            return finishSignIn(username.trim(), r)
+        }
+
+        /** Keep the session cookie the API set, once its reply says the sign-in worked. */
+        private fun finishSignIn(username: String, r: Resp): JSONObject {
+            if (!r.body.trimStart().startsWith("{")) {
+                val title = Regex("<title>([^<]{0,120})</title>", RegexOption.IGNORE_CASE).find(r.body)?.groupValues?.get(1)?.trim()
+                return JSONObject().put("ok", false).put("error", "Qeholia returned a web page instead of data (HTTP ${r.code}${if (!title.isNullOrEmpty()) ", titled \"$title\"" else ""}).")
             }
-            if (!JSONObject(me.body).optBoolean("ok")) return JSONObject().put("ok", false).put("error", "Signed in, but Qeholia did not accept the session.")
-            Passwords.putBlob(this@QeholiaTool, SESSION_BLOB, after)
-            this@QeholiaTool.getSharedPreferences("qeholia", android.content.Context.MODE_PRIVATE).edit().putString("user", username.trim()).apply()
+            val j = JSONObject(r.body)
+            if (!j.optBoolean("ok")) return JSONObject().put("ok", false).put("error", j.optString("error", "Qeholia could not sign you in."))
+            val cookie = merge("", r.cookies)
+            if (cookie.isEmpty()) return JSONObject().put("ok", false).put("error", "Signed in, but Qeholia sent no session. Try again.")
+            Passwords.putBlob(this@QeholiaTool, SESSION_BLOB, cookie)
+            this@QeholiaTool.getSharedPreferences("qeholia", android.content.Context.MODE_PRIVATE).edit().putString("user", username).apply()
             QeholiaWatch.reset(this@QeholiaTool)
             QeholiaWatch.schedule(this@QeholiaTool)
             return JSONObject().put("ok", true)
@@ -142,19 +130,6 @@ class QeholiaTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
                 val body = stream?.use { String(it.readBytes(), Charsets.UTF_8) } ?: ""
                 Resp(code, body, c.getHeaderField("Location"), c.headerFields["Set-Cookie"] ?: emptyList())
             } finally { c.disconnect() }
-        }
-
-        /** name=value pairs from the form fields of a page (the csrf token among them). */
-        private fun hiddenFields(html: String): Map<String, String> {
-            val out = linkedMapOf<String, String>()
-            Regex("<input[^>]*>", RegexOption.IGNORE_CASE).findAll(html).forEach { m ->
-                val tag = m.value
-                if (!Regex("type=[\"']hidden[\"']", RegexOption.IGNORE_CASE).containsMatchIn(tag)) return@forEach
-                val name = Regex("name=[\"']([^\"']+)[\"']").find(tag)?.groupValues?.get(1) ?: return@forEach
-                val value = Regex("value=[\"']([^\"']*)[\"']").find(tag)?.groupValues?.get(1) ?: ""
-                out.putIfAbsent(name, value)
-            }
-            return out
         }
 
         /** The cookie header after adding the Set-Cookie values to the stored ones. */
