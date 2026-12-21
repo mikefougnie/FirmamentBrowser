@@ -1,0 +1,31 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Firmament</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 44px; overflow: hidden; background: #1b1b1f; font: 14px system-ui, sans-serif; color: #e8e8ea; }
+  .bar { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 8px; box-sizing: border-box; }
+  .tabs { display: flex; gap: 4px; overflow-x: auto; flex: 0 1 260px; min-width: 0; }
+  .tab { display: flex; align-items: center; gap: 6px; max-width: 200px; padding: 6px 8px; border-radius: 8px; background: #26262c; cursor: pointer; white-space: nowrap; }
+  .tab.on { background: #3a3a44; }
+  .tab span { overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
+  .tab b { opacity: .6; padding: 0 2px; }
+  .tab b:hover { opacity: 1; }
+  button { background: #2d2d35; color: inherit; border: 0; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+  button:hover { background: #3a3a44; }
+  input { flex: 1; min-width: 0; background: #26262c; color: inherit; border: 1px solid #3a3a44; border-radius: 8px; padding: 7px 10px; font: inherit; }
+  #toast { position: fixed; right: 10px; top: 50px; background: #3a3a44; padding: 6px 10px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+</style></head>
+<body>
+<div class="bar">
+  <button id="back" title="Back">&#8592;</button>
+  <button id="forward" title="Forward">&#8594;</button>
+  <button id="reload" title="Reload">&#8635;</button>
+  <button id="home" title="Home">&#8962;</button>
+  <div class="tabs" id="tabs"></div>
+  <button id="new" title="New tab">+</button>
+  <input id="url" placeholder="Search or enter an address" spellcheck="false">
+</div>
+<div id="toast"></div>
+<script src="chrome.js"></script>
+</body></html>

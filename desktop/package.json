@@ -1,0 +1,23 @@
+{
+  "name": "firmament-desktop",
+  "version": "0.1.0",
+  "description": "Firmament for Linux and Windows: the same pages as the Android app, in a desktop window",
+  "license": "GPL-3.0-only",
+  "main": "main.js",
+  "scripts": {
+    "prepare-assets": "node scripts/prepare.js",
+    "start": "npm run prepare-assets && electron .",
+    "dist": "npm run prepare-assets && electron-builder --linux deb --x64"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "org.firmament.browser",
+    "productName": "Firmament",
+    "files": ["main.js", "preload.js", "chrome/**", "assets/**", "fm-names.js", "package.json"],
+    "linux": { "target": ["deb"], "category": "Network;WebBrowser", "maintainer": "Firmament" },
+    "deb": { "depends": ["libgtk-3-0", "libnss3", "libasound2"] }
+  }
+}
