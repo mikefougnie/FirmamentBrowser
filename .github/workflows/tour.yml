@@ -2,8 +2,7 @@ name: Build tour APK (branch only)
 
 on:
   push:
-    branches: [main, "feature/**"]
-    tags: ["v*"]
+    branches: [screenshot-tour]
   pull_request:
   workflow_dispatch:
 
