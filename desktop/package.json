@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "description": "Firmament for Linux and Windows: the same pages as the Android app, in a desktop window",
   "license": "GPL-3.0-only",
+  "homepage": "https://github.com/mikefougnie/FirmamentBrowser",
+  "author": "Firmament",
   "main": "main.js",
   "scripts": {
     "prepare-assets": "node scripts/prepare.js",
