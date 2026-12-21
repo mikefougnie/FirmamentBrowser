@@ -44,7 +44,7 @@ object AiAgent {
         val pr = provider(p)
         val h = open(c, pr, "${pr.base}/models", "GET")
         val code = h.responseCode
-        val txt = (if (code >= 400) h.errorStream else h.inputStream)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+        val txt = (if (code >= 400) h.errorStream else h.inputStream)?.use { it.readCapped() } ?: ""
         if (code >= 400) throw IllegalStateException(errorText(code, txt, pr))
         val data = JSONObject(txt).optJSONArray("data") ?: JSONArray()
         val ids = (0 until data.length()).map { data.getJSONObject(it).optString("id").removePrefix("models/") }
@@ -102,7 +102,7 @@ object AiAgent {
             val h = open(c, p, p.base + path, "POST"); h.doOutput = true
             h.outputStream.use { it.write(body.toString().toByteArray()) }
             val code = h.responseCode
-            val text = (if (code >= 400) h.errorStream else h.inputStream)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+            val text = (if (code >= 400) h.errorStream else h.inputStream)?.use { it.readCapped() } ?: ""
             if ((code == 429 || code == 529 || code >= 500) && attempt++ < 2) { Thread.sleep(4000L * attempt); continue }
             if (code >= 400) throw IllegalStateException(errorText(code, text, p))
             return JSONObject(text)

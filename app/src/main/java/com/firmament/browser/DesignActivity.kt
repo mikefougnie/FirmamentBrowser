@@ -78,7 +78,7 @@ class DesignTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
             c.setRequestProperty("Content-Type", contentType); c.setRequestProperty("User-Agent", "Firmament (Android) validator client")
             c.outputStream.use { it.write(body.toByteArray()) }
             val code = c.responseCode
-            JSONObject().put("status", code).put("body", ((if (code >= 400) c.errorStream else c.inputStream)?.use { String(it.readBytes()) }) ?: "")
+            JSONObject().put("status", code).put("body", ((if (code >= 400) c.errorStream else c.inputStream)?.use { it.readCapped() }) ?: "")
         }
         /** GET a URL as bytes; value = {status, url, type, base64}. For fonts and images. */
         @JavascriptInterface fun fetchBytes(url: String, cb: String) = async(cb) {

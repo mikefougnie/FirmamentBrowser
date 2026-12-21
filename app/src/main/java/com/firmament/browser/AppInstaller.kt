@@ -29,7 +29,7 @@ object AppInstaller {
         c.connectTimeout = 15000; c.readTimeout = 30000
         c.setRequestProperty("User-Agent", UA); c.setRequestProperty("Accept", accept)
         if (c.responseCode >= 400) throw IllegalStateException("HTTP ${c.responseCode} from ${URL(url).host}")
-        return c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+        return c.inputStream.use { it.readCapped() }
     }
     /** Newest GitHub release: the asset whose name matches [asset], or the source zip. */
     private fun github(repo: String, asset: Regex? = null): String {

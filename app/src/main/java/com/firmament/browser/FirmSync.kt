@@ -163,6 +163,11 @@ object FirmSync {
     /** Check in with the account and act on any lock or PIN reset asked for from another phone. */
     fun remote(c: Context) {
         if (AccountTool.signedInAs(c) == null) return
+        // Opening the app often; check in at most once a minute so each open doesn't cost three round trips.
+        val prefs = c.getSharedPreferences("fmsync", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong("last_remote", 0L) < 60_000L) return
+        prefs.edit().putLong("last_remote", now).apply()
         val device = deviceId(c)
         val j = post(c, mapOf("a" to "device_sync", "device" to device, "name" to android.os.Build.MODEL))
         if (j.optLong("lock_requested") > j.optLong("lock_done")) {
