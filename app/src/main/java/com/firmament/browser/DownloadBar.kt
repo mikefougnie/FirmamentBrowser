@@ -94,7 +94,6 @@ object DownloadBar {
     private fun mb(b: Long) = String.format("%.1f MB", b / 1048576.0)
 
     private fun openFile(a: Activity, dm: DownloadManager, id: Long) {
-        val mime = dm.getMimeTypeForDownloadedFile(id) ?: "*/*"
         // Prefer a FileProvider link to the saved file (other apps, and the package installer for an APK, can read it);
         // the download manager's own address is the fallback.
         val local = runCatching {
@@ -102,11 +101,19 @@ object DownloadBar {
                 if (c.moveToFirst()) android.net.Uri.parse(c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))).path else null
             }
         }.getOrNull()
-        val uri = local?.let { p -> runCatching { androidx.core.content.FileProvider.getUriForFile(a, "${a.packageName}.files", java.io.File(p)) }.getOrNull() }
+        val file = local?.let { java.io.File(it) }?.takeIf { it.exists() }
+        val uri = file?.let { runCatching { androidx.core.content.FileProvider.getUriForFile(a, "${a.packageName}.files", it) }.getOrNull() }
             ?: dm.getUriForDownloadedFile(id) ?: run { Toast.makeText(a, "Can't find that file", Toast.LENGTH_SHORT).show(); return }
-        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        runCatching { a.startActivity(intent) }
-            .onFailure { Toast.makeText(a, "No app can open this file", Toast.LENGTH_SHORT).show() }
+        // The extension decides the type (SQL, APK, zip...), since the download manager often reports a generic one.
+        val ext = file?.extension?.lowercase().orEmpty()
+        val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+            ?: dm.getMimeTypeForDownloadedFile(id) ?: "*/*"
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .setClipData(android.content.ClipData.newRawUri("", uri))
+        // The chooser lets the person pick an app when none is the default, and it passes the read grant on.
+        runCatching { a.startActivity(Intent.createChooser(view, "Open with")) }
+            .onFailure { Toast.makeText(a, "No app can open .$ext files. Use Show in folder instead.", Toast.LENGTH_LONG).show() }
     }
 
     private fun showFolder(a: Activity) {

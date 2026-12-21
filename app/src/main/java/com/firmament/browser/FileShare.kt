@@ -293,10 +293,13 @@ object FileShare {
         synchronized(s) { s.done += fid; if (s.done.size == s.files.size) { sessions.remove(s.id); if (busy == s.id) busy = null } }
         if (name.equals(SitesSync.FILE_NAME, true)) {
             // A sites zip from another phone: merge it into the Sites folder. The zip stays in Downloads.
-            val merged = runCatching { SitesSync.unpack(app, saved.first) }.getOrDefault(-1)
+            val merged = runCatching { SitesSync.unpack(app, saved.first) }.getOrNull()
             val from = s.from.alias
+            val text = if (merged == null) "Couldn't update sites from $from"
+                else "Sites updated from $from: ${merged.files} file(s), ${merged.databases} database(s)" +
+                    if (merged.failed.isNotEmpty()) "; ${merged.failed.size} failed" else ""
             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                android.widget.Toast.makeText(app, if (merged >= 0) "Sites updated from $from: $merged file(s)" else "Couldn't update sites from $from", android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_LONG).show()
             }
         }
         log(JSONObject().put("dir", "in").put("who", s.from.alias).put("name", name).put("size", meta.optLong("size")).put("uri", saved.first.toString()).put("t", System.currentTimeMillis()))

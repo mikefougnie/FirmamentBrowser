@@ -297,6 +297,10 @@ object DevServer {
         it.isNotBlank() && it !in setOf("information_schema", "performance_schema", "mysql", "sys")
     }
 
+    /** When [database] last changed on disk (its newest file), or 0 if it has no files yet. */
+    fun databaseModified(database: String): Long =
+        File(dataDir, database).walkTopDown().filter { it.isFile }.maxOfOrNull { it.lastModified() } ?: 0L
+
     /** Stream a .sql (or .sql.gz) dump into [database], creating it if needed. No size limit. */
     fun importSql(database: String, input: InputStream, gz: Boolean): String {
         start(null)
