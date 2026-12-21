@@ -44,7 +44,7 @@ object CtxMenu {
      * (taps outside go through to the page, which ends the selection and closes the menu).
      */
     fun show(a: Activity, parent: View, x: Int, y: Int, bar: List<Act>, rows: List<Row>, focusable: Boolean = true,
-             below: Int? = null, onDismiss: () -> Unit = {}): PopupWindow {
+             below: Int? = null, keepH: Int? = null, onDismiss: () -> Unit = {}): PopupWindow {
         val d = a.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).roundToInt()
         val pal = Breeze.pal(a)
@@ -251,6 +251,8 @@ object CtxMenu {
         popup.height = min(box.measuredHeight, maxH)
         fullHeight = popup.height
         placeAt = { h -> below ?: (parent.rootView.height - navInset - h) }
+        // A height the person chose (grip) carries over: the menu keeps the size it was dragged to.
+        if (keepH != null) { userH = keepH; fixedH = true; wrapped.layoutParams = LinearLayout.LayoutParams(-1, 0, 1f); popup.height = keepH }
         Fa.fixIcons(a, box)
         popup.showAtLocation(parent, Gravity.TOP or Gravity.START, 0, placeAt(popup.height))
         return popup

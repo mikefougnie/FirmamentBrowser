@@ -3980,7 +3980,7 @@ class MainActivity : AppCompatActivity(), TabHost {
      * image, page, frame and developer tools. Shown at screen point ([x], [y]).
      */
     fun pageMenu(tab: BrowserTab, info: PressInfo, x: Int, y: Int, bar: List<CtxMenu.Act>? = null, lead: List<CtxMenu.Row> = emptyList(),
-                 focusable: Boolean = true, onBack: (() -> Unit)? = null, onDismiss: () -> Unit = {}): android.widget.PopupWindow {
+                 focusable: Boolean = true, onBack: (() -> Unit)? = null, keepH: Int? = null, onDismiss: () -> Unit = {}): android.widget.PopupWindow {
         ctxPopup?.dismiss()
         val isTool = tools.containsKey(tab.id)
         val pageAddr = Tools.display(tab.url)
@@ -4052,7 +4052,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (web) rows += CtxMenu.Row("View page source", "\uf121", null, false, false) { viewSource(tab, tab.url) }
         rows += CtxMenu.Row("Inspect", "\uf188", null, false, false) { tab.toggleInspector((frame.width / density).roundToInt()) }
         if (web) rows += CtxMenu.Row("Pick element → Sandbox", "\uf245", null, false, false) { tab.startPicker() }
-        val pop = CtxMenu.show(this, frame, x, y, icons, rows, focusable) { if (ctxPopup != null) { ctxPopup = null; ctxOnBack = null }; onDismiss() }
+        val pop = CtxMenu.show(this, frame, x, y, icons, rows, focusable, keepH = keepH) { if (ctxPopup != null) { ctxPopup = null; ctxOnBack = null }; onDismiss() }
         ctxPopup = pop; ctxOnBack = onBack
         return pop
     }
@@ -4061,6 +4061,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     private var selPop: android.widget.PopupWindow? = null
 
     fun showSelectionMenu(tab: BlinkTab, text: String, editable: Boolean) {
+        // The selection changes as the person adjusts it: rebuild the menu, but at the height they set.
+        val keepH = selPop?.takeIf { it.isShowing }?.height
         selPop?.dismiss()
         val (x, y) = tab.lastTouch()
         val clip = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
@@ -4081,7 +4083,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             newTab("https://www.google.com/search?q=" + Uri.encode(text), false)
         }
         selPop = pageMenu(tab, PressInfo(), x, y, bar = bar, lead = listOf(CtxMenu.header("Selected text"), search),
-            focusable = false, onDismiss = { tab.selectionMenuUp = false; selPop = null })
+            focusable = false, keepH = keepH, onDismiss = { tab.selectionMenuUp = false; selPop = null })
         tab.selectionMenuUp = true
     }
 
