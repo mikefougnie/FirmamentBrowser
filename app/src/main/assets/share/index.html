@@ -87,8 +87,9 @@ function devices() {
   const d = JSON.parse(Fm.devices()), el = $('#devs');
   if (!d.length) { el.innerHTML = '<div class="empty"><div class="radar"></div>Looking for devices…<br><small>Open LocalSend (or Firmament’s Send / Receive Files) on the other device, on the same Wi-Fi. Tap ↻ to look again.</small></div>'; return; }
   el.innerHTML = d.map((x, i) => '<div class="dev"><div class="ic fa">' + (ICON[x.type] || ICON.desktop) + '</div><div class="l"><b>' + esc(x.alias) + '</b><small>' + esc(x.model || '') + ' · ' + esc(x.ip) + '</small></div>' +
-    '<button data-f="' + i + '"><span class="fa">&#xf15b;</span> Files</button><button data-t="' + i + '" class="fa" aria-label="Message">&#xf27a;</button></div>').join('');
+    '<button data-f="' + i + '"><span class="fa">&#xf15b;</span> Files</button><button data-s="' + i + '">Sites</button><button data-t="' + i + '" class="fa" aria-label="Message">&#xf27a;</button></div>').join('');
   el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => sendFiles(d[+b.dataset.f]));
+  el.querySelectorAll('[data-s]').forEach(b => b.onclick = () => sendSites(d[+b.dataset.s]));
   el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => writeText(d[+b.dataset.t]));
 }
 function history() {
@@ -111,6 +112,14 @@ async function sendFiles(d) {
   sending = true;
   sheet('<h2>Sending to ' + esc(d.alias) + '</h2><div id="sname" style="color:var(--muted)">Waiting for ' + esc(d.alias) + ' to accept…</div><div class="bar2"><i id="sbar"></i></div><div class="btns"><button onclick="this.closest(\'#sheet\').style.display=\'none\'">Hide</button></div>');
   try { toast(await call('sendFiles', d.fp)); closeSheet(); }
+  catch (e) { if (e !== 'Cancelled') sheet('<h2>Not sent</h2><p>' + esc(e) + '</p><div class="btns"><button class="go" id="ok">OK</button></div>'), $('#ok').onclick = closeSheet; else closeSheet(); }
+  sending = false; history(); status();
+}
+async function sendSites(d) {
+  if (sending) return;
+  sending = true;
+  sheet('<h2>Sending your sites to ' + esc(d.alias) + '</h2><div id="sname" style="color:var(--muted)">Waiting for ' + esc(d.alias) + ' to accept…</div><div class="bar2"><i id="sbar"></i></div><div class="btns"><button onclick="this.closest(\'#sheet\').style.display=\'none\'">Hide</button></div>');
+  try { toast(await call('sendSites', d.fp)); closeSheet(); }
   catch (e) { if (e !== 'Cancelled') sheet('<h2>Not sent</h2><p>' + esc(e) + '</p><div class="btns"><button class="go" id="ok">OK</button></div>'), $('#ok').onclick = closeSheet; else closeSheet(); }
   sending = false; history(); status();
 }

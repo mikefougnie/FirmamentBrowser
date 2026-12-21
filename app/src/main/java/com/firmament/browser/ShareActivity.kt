@@ -59,6 +59,12 @@ class ShareTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
                 else async(cb) { JSONObject.quote(FileShare.send(fp, uris, null, ::progress)) }
             }
         }
+        /** Send this phone's Sites folder (as one zip) to a nearby phone, which merges it. */
+        @JavascriptInterface fun sendSites(fp: String, cb: String) = async(cb) {
+            val zip = SitesSync.pack(this@ShareTool)
+            val uri = androidx.core.content.FileProvider.getUriForFile(this@ShareTool, "${this@ShareTool.packageName}.files", zip)
+            JSONObject.quote(FileShare.send(fp, listOf(uri), null, ::progress))
+        }
         @JavascriptInterface fun sendText(fp: String, text: String, cb: String) = async(cb) { JSONObject.quote(FileShare.send(fp, emptyList(), text, ::progress)) }
         @JavascriptInterface fun history(): String = FileShare.history().toString()
         @JavascriptInterface fun clearHistory() = FileShare.clearHistory()
