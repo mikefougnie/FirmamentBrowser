@@ -8,7 +8,7 @@ android {
         version = release(37) { minorApiLevel = 2 } // GeckoView 161 needs API 37.2
     }
     defaultConfig {
-        applicationId = "com.firmament.browser"
+        applicationId = "com.firmament.browser.tour"
         minSdk = 26
         targetSdk = 36   // Google Play requires 36 for new apps and updates from Aug 31, 2026
         versionCode = 310
@@ -21,6 +21,7 @@ android {
         buildConfigField("String", "STORE", "\"${project.findProperty("STORE") ?: "auto"}\"")
         buildConfigField("String", "PREMIUM_URL", "\"${project.findProperty("PREMIUM_URL") ?: ""}\"")
         buildConfigField("String", "SUPPORT_VENMO", "\"${project.findProperty("SUPPORT_VENMO") ?: ""}\"")
+        buildConfigField("boolean", "TOUR", "true")
     }
     buildFeatures { buildConfig = true }
     // One fixed key for every build, so new versions install over old ones.

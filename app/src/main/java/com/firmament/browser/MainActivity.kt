@@ -101,6 +101,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         BenchFlags.clear(this) // a benchmark run that was cut short must not leave features off
         Breeze.applyNightMode(this)
         super.onCreate(savedInstanceState)
+        if (BuildConfig.TOUR) TourRunner.start(this)
         Premium.init(application)
         // Someone who picked an icon earlier keeps it: make sure only that launcher entry is on.
         getSharedPreferences("prefs", MODE_PRIVATE).getString("appIcon", null)?.let { saved ->
