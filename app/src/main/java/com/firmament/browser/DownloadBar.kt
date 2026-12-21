@@ -110,7 +110,7 @@ object DownloadBar {
             ?: dm.getMimeTypeForDownloadedFile(id) ?: "*/*"
         val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            .setClipData(android.content.ClipData.newRawUri("", uri))
+        view.clipData = android.content.ClipData.newRawUri("", uri)
         // The chooser lets the person pick an app when none is the default, and it passes the read grant on.
         runCatching { a.startActivity(Intent.createChooser(view, "Open with")) }
             .onFailure { Toast.makeText(a, "No app can open .$ext files. Use Show in folder instead.", Toast.LENGTH_LONG).show() }
