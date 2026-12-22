@@ -25,15 +25,6 @@ import kotlin.math.roundToInt
  * actions that apply (cut, copy, paste, delete, select all, share), then rows that fit what was
  * pressed (a link, an image, the page, a frame…), in sections with a heading and a line.
  */
-/** Page menus open at the touch point (floating), or dock to the bottom edge. On by default. */
-object FloatingMenus {
-    private const val KEY = "fmFloatingMenus"
-    fun enabled(c: android.content.Context): Boolean = c.getSharedPreferences("prefs", android.content.Context.MODE_PRIVATE).getBoolean(KEY, true)
-    fun setEnabled(c: android.content.Context, on: Boolean) {
-        c.getSharedPreferences("prefs", android.content.Context.MODE_PRIVATE).edit().putBoolean(KEY, on).apply()
-    }
-}
-
 object CtxMenu {
     /** The sheet drawable, for other popups that match the menus. */
     fun sheet(fill: Int, line: Int, sw: Float, r: Float, openTop: Boolean): android.graphics.drawable.Drawable = SheetBg(fill, line, sw, r, openTop)
@@ -53,7 +44,7 @@ object CtxMenu {
      * (taps outside go through to the page, which ends the selection and closes the menu).
      */
     fun show(a: Activity, parent: View, x: Int, y: Int, bar: List<Act>, rows: List<Row>, focusable: Boolean = true,
-             below: Int? = null, keepH: Int? = null, floating: Boolean = false, onDismiss: () -> Unit = {}): PopupWindow {
+             below: Int? = null, keepH: Int? = null, onDismiss: () -> Unit = {}): PopupWindow {
         val d = a.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).roundToInt()
         val pal = Breeze.pal(a)
@@ -75,7 +66,6 @@ object CtxMenu {
         var restoreH: Int? = null
         var maximized = false
         var fixedH = false
-        var xLeft = 0
         val navInset = ViewCompat.getRootWindowInsets(parent)?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
         // The tallest the menu can go: to near the top of the page, or to the menu's own top edge when dropped.
         fun maxAvail(): Int {
@@ -88,7 +78,7 @@ object CtxMenu {
             wrapped.layoutParams = LinearLayout.LayoutParams(-1, if (fixed) 0 else WRAP_CONTENT, if (fixed) 1f else 0f)
             maxBtn.text = if (maximized) "\uf066" else "\uf065"
             maxBtn.contentDescription = if (maximized) "Restore menu size" else "Maximize menu"
-            popup.update(xLeft, placeAt(h), popup.width, h)
+            popup.update(0, placeAt(h), popup.width, h)
         }
         val cells = mutableListOf<View>()
         var barStrip: LinearLayout? = null
@@ -249,7 +239,6 @@ object CtxMenu {
         val popBg: Drawable = SheetBg(pal.window, pal.border, dp(1).toFloat(), r, below != null)   // dropped from a bar: flat top, rounded bottom
         popup = PopupWindow(box, sheetW, WRAP_CONTENT, focusable).apply {
             setBackgroundDrawable(popBg)
-            animationStyle = R.style.FmMenuAnim
             elevation = dp(12).toFloat()
             // A focusable menu closes on an outside tap. A selection menu (not focusable) stays up while the
             // selection handles are dragged, and closes when the selection clears.
@@ -262,20 +251,10 @@ object CtxMenu {
         popup.height = min(box.measuredHeight, maxH)
         fullHeight = popup.height
         placeAt = { h -> below ?: (parent.rootView.height - navInset - h) }
-        // Floating: open at the touch point (above it when there is no room below), kept on screen.
-        if (floating && below == null) {
-            val margin = dp(8)
-            xLeft = (x - sheetW / 2).coerceIn(margin, (parent.rootView.width - sheetW - margin).coerceAtLeast(margin))
-            val bottomLimit = parent.rootView.height - navInset - margin
-            placeAt = { h ->
-                val under = y + dp(14)
-                if (under + h <= bottomLimit) under else (y - dp(14) - h).coerceAtLeast(margin)
-            }
-        }
         // A height the person chose (grip) carries over: the menu keeps the size it was dragged to.
         if (keepH != null) { userH = keepH; fixedH = true; wrapped.layoutParams = LinearLayout.LayoutParams(-1, 0, 1f); popup.height = keepH }
         Fa.fixIcons(a, box)
-        popup.showAtLocation(parent, Gravity.TOP or Gravity.START, xLeft, placeAt(popup.height))
+        popup.showAtLocation(parent, Gravity.TOP or Gravity.START, 0, placeAt(popup.height))
         return popup
     }
 }
