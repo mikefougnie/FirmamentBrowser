@@ -3575,6 +3575,9 @@ class MainActivity : AppCompatActivity(), TabHost {
                     NoSelectionMenu.applyToText(window.decorView, on)
                     urlBar.customSelectionActionModeCallback = if (on) urlSelectionCallback() else null
                 },
+                MenuEntry("Floating context menus", icon = "\uf2d0", hint = "off docks menus to the bottom of the screen", toggle = { FloatingMenus.enabled(this) }) {
+                    FloatingMenus.setEnabled(this, !FloatingMenus.enabled(this))
+                },
                 MenuEntry("Rendering engine", icon = "\uf085", value = { if (t?.engine == Engine.GECKO) "Gecko" else "Blink" }, choices = {
                     listOf(
                         MenuChoice("Blink (Chromium)", t?.engine == Engine.BLINK, "\uf1b2") {
@@ -4052,7 +4055,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (web) rows += CtxMenu.Row("View page source", "\uf121", null, false, false) { viewSource(tab, tab.url) }
         rows += CtxMenu.Row("Inspect", "\uf188", null, false, false) { tab.toggleInspector((frame.width / density).roundToInt()) }
         if (web) rows += CtxMenu.Row("Pick element → Sandbox", "\uf245", null, false, false) { tab.startPicker() }
-        val pop = CtxMenu.show(this, frame, x, y, icons, rows, focusable, keepH = keepH) { if (ctxPopup != null) { ctxPopup = null; ctxOnBack = null }; onDismiss() }
+        val pop = CtxMenu.show(this, frame, x, y, icons, rows, focusable, keepH = keepH, floating = focusable && FloatingMenus.enabled(this)) { if (ctxPopup != null) { ctxPopup = null; ctxOnBack = null }; onDismiss() }
         ctxPopup = pop; ctxOnBack = onBack
         return pop
     }
