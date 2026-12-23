@@ -3812,26 +3812,10 @@ class MainActivity : AppCompatActivity(), TabHost {
                 },
                 MenuEntry("Theme", icon = "\uf042", value = { mapOf("system" to "System", "dark" to "Breeze Dark", "light" to "Breeze Light", "qeholia-dark" to "Qeholia Dark", "qeholia-light" to "Qeholia Light", "custom" to "Custom")[Settings.theme(this)] }, choices = {
                     listOf("system" to "System default", "dark" to "Breeze Dark", "light" to "Breeze Light", "qeholia-dark" to "Qeholia Dark", "qeholia-light" to "Qeholia Light", "custom" to "Custom").map { (k, l) ->
-                        MenuChoice(l, Settings.theme(this) == k) { Settings.setTheme(this, k); applyTheme() }
+                        MenuChoice(l, Settings.theme(this) == k) { if (k == "custom") customThemeDialog() else { Settings.setTheme(this, k); applyTheme() } }
                     }
                 }),
-                MenuEntry("Custom colors", icon = "\uf1fc", value = { if (Settings.theme(this) == "custom") "On" else null }, choices = {
-                    Settings.CUSTOM_ROLES.map { (role, label) ->
-                        val col = Settings.customColor(this, role)
-                        MenuChoice("$label  ${Breeze.hex(col)}", icon = "\uf111", iconColor = col) {
-                            textDialog(label, Breeze.hex(col), "#rrggbb") { v ->
-                                val h = v.trim().removePrefix("#")
-                                if (Regex("[0-9a-fA-F]{6}").matches(h)) {
-                                    Settings.setCustomColor(this, role, "#${h.lowercase()}")
-                                    Settings.setTheme(this, "custom")   // editing a colour makes Custom the theme
-                                    applyTheme()
-                                } else notice("Use a six-digit colour, like #3a2a1a", true)
-                            }
-                        }
-                    } + MenuChoice("Reset to Breeze Dark", icon = "\uf021") {
-                        Settings.resetCustom(this); Settings.setTheme(this, "custom"); applyTheme()
-                    }
-                }),
+                MenuEntry("Custom colors", icon = "\uf1fc", action = { customThemeDialog() }),
                 MenuEntry("Home page", icon = "\uf015", value = { Settings.homeName(this) }, choices = {
                     Settings.HOMES.map { (n, u) -> MenuChoice(n, Settings.home(this) == u) { Settings.setHome(this, u) } } +
                         MenuChoice("Custom address…") { textDialog("Home page", Settings.home(this), "https://…") { Settings.setHome(this, if (it.contains("://") || it.startsWith("about:")) it else "https://$it") } } +
@@ -3851,6 +3835,60 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("About Firmament", icon = "\uf05a") { start(AboutActivity::class.java) },
             )),
         )
+    }
+
+    /** The Custom theme's editor: each colour role with a live swatch and its hex, and a Save box. Nothing changes until Save. */
+    private fun customThemeDialog() {
+        val box = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        val fields = LinkedHashMap<String, EditText>()
+        fun parse(s: String): Int? = s.trim().removePrefix("#").takeIf { Regex("[0-9a-fA-F]{6}").matches(it) }
+            ?.let { android.graphics.Color.parseColor("#$it") }
+        Settings.CUSTOM_ROLES.forEach { (role, label) ->
+            val row = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(0, dp(4), 0, dp(4))
+            }
+            val swatch = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(4).toFloat(); setStroke(dp(1), pal.border); setColor(Settings.customColor(this@MainActivity, role))
+            }
+            row.addView(android.view.View(this).apply { background = swatch },
+                android.widget.LinearLayout.LayoutParams(dp(28), dp(28)).apply { rightMargin = dp(12) })
+            row.addView(android.widget.TextView(this).apply { text = label; textSize = 15f },
+                android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+            val e = EditText(this).apply {
+                setText(Breeze.hex(Settings.customColor(this@MainActivity, role))); setSingleLine(); textSize = 14f
+                typeface = android.graphics.Typeface.MONOSPACE; filters = arrayOf(android.text.InputFilter.LengthFilter(7))
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            }
+            e.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) { parse(s.toString())?.let { swatch.setColor(it) } }
+            })
+            fields[role] = e
+            row.addView(e, android.widget.LinearLayout.LayoutParams(dp(110), -2))
+            box.addView(row)
+        }
+        val dlg = AlertDialog.Builder(this).setTitle("Custom colours")
+            .setView(android.widget.ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Save", null).setNegativeButton("Cancel", null)
+            .setNeutralButton("Breeze Dark", null).create()
+        dlg.setOnShowListener {
+            // Fill every field with Breeze Dark's colours; nothing is saved until Save.
+            dlg.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
+                Settings.CUSTOM_ROLES.keys.forEach { r -> fields.getValue(r).setText(Breeze.hex(Breeze.roleColor(Breeze.DARK, r))) }
+            }
+            dlg.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                val bad = fields.filter { parse(it.value.text.toString()) == null }.map { Settings.CUSTOM_ROLES.getValue(it.key) }
+                if (bad.isNotEmpty()) { notice("Use six-digit colours like #3a2a1a: ${bad.joinToString()}", true); return@setOnClickListener }
+                fields.forEach { (r, e) -> Settings.setCustomColor(this, r, "#" + e.text.toString().trim().removePrefix("#").lowercase()) }
+                Settings.setTheme(this, "custom")
+                dlg.dismiss(); applyTheme()
+            }
+        }
+        dlg.show()
     }
 
     private fun textDialog(title: String, value: String, hintText: String, ok: (String) -> Unit) {
