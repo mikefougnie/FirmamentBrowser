@@ -442,7 +442,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         layout.drop(split + 1).forEach(::addTool)
         // Menu button: the Firmament "F" (simple drawing, or the full logo; see Settings).
         menuBtn = android.widget.ImageView(this).apply {
-            if (getSharedPreferences("prefs", MODE_PRIVATE).getString("menuIcon", "rich") == "rich") { setImageResource(R.drawable.menu_logo); setPadding(dp(6), dp(7), dp(8), dp(7)) }
+            if (getSharedPreferences("prefs", MODE_PRIVATE).getString("menuIcon", "rich") == "rich") { setImageResource(R.drawable.menu_logo); setColorFilter(pal.accent, android.graphics.PorterDuff.Mode.SRC_IN); setPadding(dp(6), dp(7), dp(8), dp(7)) }
             else { setImageDrawable(FLogoDrawable(p.text, p.accent)); setPadding(dp(6), dp(8), dp(8), dp(8)) }
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             contentDescription = "Menu"; setOnClickListener { if (tabs.isNotEmpty()) DropdownMenu.show(this@MainActivity, menuBtn, menu(), quickActions()) }
@@ -1125,7 +1125,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         setPadding(dp(9), 0, dp(9), 0); contentDescription = label
         background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(androidx.core.graphics.ColorUtils.setAlphaComponent(onStrip(false), 0x33)), null, null)
         val fa = Fa.font(this@MainActivity)
-        addView(TextView(this@MainActivity).apply { text = "\uf067"; typeface = fa; textSize = 10f; setTextColor(if (tabBarMode() == "theme") pal.accent else onStrip(false)) })
+        addView(TextView(this@MainActivity).apply { text = "\uf067"; typeface = fa; textSize = 10f; setTextColor(onStrip(false)) })
         addView(TextView(this@MainActivity).apply {
             text = "\uf502"; typeface = fa; textSize = 14f; setTextColor(onStrip(false)); setPadding(dp(4), 0, dp(2), 0)
             if (crossed) foreground = SlashDrawable(onStrip(false), stripColor(), dp(2).toFloat())

@@ -19,10 +19,11 @@ object Settings {
 
     // ---- custom theme: one colour per role, saved as "#rrggbb" (until edited, each is Breeze Dark's)
     val CUSTOM_ROLES = linkedMapOf(
+        "tabBar" to "Tab bar", "navBar" to "Nav bar",
         "window" to "Background", "view" to "Fields and editor", "alt" to "Panels", "button" to "Buttons",
         "border" to "Lines and borders", "text" to "Text", "muted" to "Secondary text", "accent" to "Accent",
         "accentText" to "Text on accent", "positive" to "Positive", "neutral" to "Neutral", "negative" to "Negative",
-        "selected" to "Selected", "tabBar" to "Tab bar", "navBar" to "Nav bar",
+        "selected" to "Selected",
     )
     fun customColor(c: Context, role: String): Int =
         p(c).getString("custom_$role", null)?.let { runCatching { Color.parseColor(it) }.getOrNull() }
