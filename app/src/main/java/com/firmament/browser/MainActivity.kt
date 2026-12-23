@@ -332,6 +332,9 @@ class MainActivity : AppCompatActivity(), TabHost {
                 c.drawColor(p.border); stripFill.apply { color = stripColor() }.setBounds(0, 0, w, h - dp(1)); stripFill.draw(c)
             }.also { stripBg = it }
             setPadding(0, dp(4), dp(2), 0)
+            // Above the nav bar in z-order, with no shadow of its own: the bar's shadow falls under the strip (and the
+            // open tab), so the open tab reads as part of the bar instead of sitting on a seam.
+            elevation = dp(4).toFloat(); outlineProvider = android.view.ViewOutlineProvider.NONE
             tag = "strip"
         }
         glassKey = ""
