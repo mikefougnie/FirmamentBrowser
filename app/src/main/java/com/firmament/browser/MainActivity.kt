@@ -2531,6 +2531,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
             w.addJavascriptInterface(object {
                 @android.webkit.JavascriptInterface fun theme() = if (Breeze.isDark(this@MainActivity)) "dark" else "light"
+                @android.webkit.JavascriptInterface fun skin() = Settings.theme(this@MainActivity)
                 @android.webkit.JavascriptInterface fun toastMsg(m: String) = notice(m)
             }, "Fm")
             w.addJavascriptInterface(ClaudeBridge(w), "FmAi")

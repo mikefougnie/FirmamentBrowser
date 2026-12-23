@@ -1,6 +1,39 @@
 // Apply the app's theme (Breeze Dark / Breeze Light) before the page draws.
 (function () { try { document.documentElement.dataset.theme = Fm.theme(); } catch (e) {} })();
 
+// Qeholia skins (leather and parchment) for every firmament:// page. The page gets
+// html[data-skin] and the palette's variables; the page's own styles still do the layout.
+(function () {
+  var P = {
+    'qeholia-dark': {
+      bg: '#1a1411', panel: '#241b15', panel2: '#2e231b', line: '#2e231b', border: '#5a4632', btn: '#33281f',
+      input: '#1a1411', text: '#efe3c9', muted: '#b09c7e', accent: '#c47536', 'on-accent': '#1a1411',
+      positive: '#7fa35a', neutral: '#d59b4a', negative: '#c4574a',
+      'pos-bg': '#2a3320', 'neg-bg': '#3a1f1a', 'warn-bg': '#3a2813', 'info-bg': '#2a2f2c', selected: '#5a3a20',
+      'ok-bg': '#2a3320', 'ok-text': '#cfe0b4', 'bad-bg': '#3a1f1a', 'bad-text': '#f0c2b8',
+      ghost: '#6e5a44', overlay: 'rgba(0, 0, 0, .55)', scheme: 'dark'
+    },
+    'qeholia-light': {
+      bg: '#e9dcc0', panel: '#f6eedc', panel2: '#dccba6', line: '#dccba6', border: '#b08f62', btn: '#f1e6cc',
+      input: '#f6eedc', text: '#3a2a1a', muted: '#7a6248', accent: '#a86126', 'on-accent': '#faf3e0',
+      positive: '#56743a', neutral: '#b7762a', negative: '#a4402f',
+      'pos-bg': '#dbe6c8', 'neg-bg': '#efd5cc', 'warn-bg': '#f3e2c2', 'info-bg': '#e4dcc6', selected: '#e6c996',
+      'ok-bg': '#dbe6c8', 'ok-text': '#2f4a22', 'bad-bg': '#efd5cc', 'bad-text': '#6e2418',
+      ghost: '#b59c78', overlay: 'rgba(0, 0, 0, .35)', scheme: 'light'
+    }
+  };
+  var skin = '';
+  try { skin = Fm.skin() || ''; } catch (e) {}
+  if (!P[skin]) return;
+  var p = P[skin], decl = '';
+  Object.keys(p).forEach(function (k) { if (k !== 'scheme') decl += '--' + k + ': ' + p[k] + '; '; });
+  var css = 'html[data-skin="' + skin + '"] { ' + decl + 'color-scheme: ' + p.scheme + '; }';
+  var el = document.createElement('style');
+  el.textContent = css;
+  (document.head || document.documentElement).appendChild(el);
+  document.documentElement.dataset.skin = skin;
+})();
+
 // The accent colour the user picked for Firmament's own pages (empty = the theme's blue).
 (function () {
   function apply(c) { if (c) document.documentElement.style.setProperty('--accent', c); else document.documentElement.style.removeProperty('--accent'); }
