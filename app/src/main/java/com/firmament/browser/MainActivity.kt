@@ -334,7 +334,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             setPadding(0, dp(4), dp(2), 0)
             // Above the nav bar in z-order, with no shadow of its own: the bar's shadow falls under the strip (and the
             // open tab), so the open tab reads as part of the bar instead of sitting on a seam.
-            elevation = dp(4).toFloat(); outlineProvider = android.view.ViewOutlineProvider.NONE
+            elevation = dp(4).toFloat(); outlineProvider = object : android.view.ViewOutlineProvider() { override fun getOutline(v: android.view.View, o: android.graphics.Outline) { o.setEmpty() } }
             tag = "strip"
         }
         glassKey = ""
