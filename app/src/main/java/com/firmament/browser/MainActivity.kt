@@ -3808,8 +3808,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                         .onFailure { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
                     notice("Turn on Spell checker and pick Google (or your keyboard) as the default", true)
                 },
-                MenuEntry("Theme", icon = "\uf042", value = { mapOf("system" to "System", "dark" to "Breeze Dark", "light" to "Breeze Light")[Settings.theme(this)] }, choices = {
-                    listOf("system" to "System default", "dark" to "Breeze Dark", "light" to "Breeze Light").map { (k, l) ->
+                MenuEntry("Theme", icon = "\uf042", value = { mapOf("system" to "System", "dark" to "Breeze Dark", "light" to "Breeze Light", "qeholia-dark" to "Qeholia Dark", "qeholia-light" to "Qeholia Light")[Settings.theme(this)] }, choices = {
+                    listOf("system" to "System default", "dark" to "Breeze Dark", "light" to "Breeze Light", "qeholia-dark" to "Qeholia Dark", "qeholia-light" to "Qeholia Light").map { (k, l) ->
                         MenuChoice(l, Settings.theme(this) == k) { Settings.setTheme(this, k); applyTheme() }
                     }
                 }),

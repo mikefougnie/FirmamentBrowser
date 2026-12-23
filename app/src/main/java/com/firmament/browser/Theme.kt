@@ -72,17 +72,39 @@ object Breeze {
         selected = Color.parseColor("#c2e3f5"),
     )
 
+    /** Qeholia skins: leather (dark) and parchment (light), in the site's copper and brown. */
+    val QEHOLIA_DARK = Pal(
+        window = Color.parseColor("#1a1411"), view = Color.parseColor("#241b15"), alt = Color.parseColor("#2e231b"),
+        button = Color.parseColor("#33281f"), border = Color.parseColor("#5a4632"),
+        text = Color.parseColor("#efe3c9"), muted = Color.parseColor("#b09c7e"),
+        accent = Color.parseColor("#c47536"), accentText = Color.parseColor("#1a1411"),
+        positive = Color.parseColor("#7fa35a"), neutral = Color.parseColor("#d59b4a"), negative = Color.parseColor("#c4574a"),
+        selected = Color.parseColor("#5a3a20"),
+    )
+    val QEHOLIA_LIGHT = Pal(
+        window = Color.parseColor("#e9dcc0"), view = Color.parseColor("#f6eedc"), alt = Color.parseColor("#dccba6"),
+        button = Color.parseColor("#f1e6cc"), border = Color.parseColor("#b08f62"),
+        text = Color.parseColor("#3a2a1a"), muted = Color.parseColor("#7a6248"),
+        accent = Color.parseColor("#a86126"), accentText = Color.parseColor("#faf3e0"),
+        positive = Color.parseColor("#56743a"), neutral = Color.parseColor("#b7762a"), negative = Color.parseColor("#a4402f"),
+        selected = Color.parseColor("#e6c996"),
+    )
+
     fun isDark(c: Context): Boolean = when (Settings.theme(c)) {
-        "dark" -> true
-        "light" -> false
+        "dark", "qeholia-dark" -> true
+        "light", "qeholia-light" -> false
         else -> (c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     }
-    fun pal(c: Context) = if (isDark(c)) DARK else LIGHT
+    fun pal(c: Context): Pal = when (Settings.theme(c)) {
+        "qeholia-dark" -> QEHOLIA_DARK
+        "qeholia-light" -> QEHOLIA_LIGHT
+        else -> if (isDark(c)) DARK else LIGHT
+    }
 
     /** Make AppCompat dialogs and resources follow the chosen theme. */
     fun applyNightMode(c: Context) = AppCompatDelegate.setDefaultNightMode(when (Settings.theme(c)) {
-        "dark" -> AppCompatDelegate.MODE_NIGHT_YES
-        "light" -> AppCompatDelegate.MODE_NIGHT_NO
+        "dark", "qeholia-dark" -> AppCompatDelegate.MODE_NIGHT_YES
+        "light", "qeholia-light" -> AppCompatDelegate.MODE_NIGHT_NO
         else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
     })
 
