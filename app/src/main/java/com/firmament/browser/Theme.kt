@@ -30,7 +30,7 @@ object Settings {
     fun setCustomColor(c: Context, role: String, hex: String) = p(c).edit().putString("custom_$role", hex).apply()
     fun resetCustom(c: Context) { val e = p(c).edit(); CUSTOM_ROLES.keys.forEach { e.remove("custom_$it") }; e.apply() }
     /** The palette as JSON for the web pages: {"window":"#rrggbb", ...}. */
-    fun customJson(c: Context): String = JSONObject().apply { CUSTOM_ROLES.keys.forEach { put(it, Breeze.hex(customColor(c, it))) } }.toString()
+    fun customJson(c: Context): String = JSONObject().apply { CUSTOM_ROLES.keys.forEach { put(it, Breeze.hex(Breeze.roleColor(Breeze.pal(c), it))) } }.toString()
 
     // ---- search engines (%s = query)
     val ENGINES = linkedMapOf(
@@ -107,6 +107,16 @@ object Breeze {
         selected = Color.parseColor("#e6c996"),
     )
 
+    /** CRT: black glass with phosphor green, as set by the user's own Custom colours. */
+    val CRT = Pal(
+        window = Color.parseColor("#000000"), view = Color.parseColor("#000000"), alt = Color.parseColor("#000000"),
+        button = Color.parseColor("#000000"), border = Color.parseColor("#00ff00"),
+        text = Color.parseColor("#00ff00"), muted = Color.parseColor("#006600"),
+        accent = Color.parseColor("#006600"), accentText = Color.parseColor("#66ff66"),
+        positive = Color.parseColor("#27ae60"), neutral = Color.parseColor("#f67400"), negative = Color.parseColor("#da4453"),
+        selected = Color.parseColor("#00ff00"),
+    )
+
     fun roleColor(p: Pal, role: String): Int = when (role) {
         "window" -> p.window; "view" -> p.view; "alt" -> p.alt; "button" -> p.button; "border" -> p.border
         "text" -> p.text; "muted" -> p.muted; "accent" -> p.accent; "accentText" -> p.accentText
@@ -128,12 +138,14 @@ object Breeze {
         "dark", "qeholia-dark" -> true
         "light", "qeholia-light" -> false
         "custom" -> customIsDark(c)
+        "crt" -> true
         else -> (c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     }
     fun pal(c: Context): Pal = when (Settings.theme(c)) {
         "qeholia-dark" -> QEHOLIA_DARK
         "qeholia-light" -> QEHOLIA_LIGHT
         "custom" -> custom(c)
+        "crt" -> CRT
         else -> if (isDark(c)) DARK else LIGHT
     }
 
@@ -142,6 +154,7 @@ object Breeze {
         "dark", "qeholia-dark" -> AppCompatDelegate.MODE_NIGHT_YES
         "light", "qeholia-light" -> AppCompatDelegate.MODE_NIGHT_NO
         "custom" -> if (customIsDark(c)) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+        "crt" -> AppCompatDelegate.MODE_NIGHT_YES
         else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
     })
 

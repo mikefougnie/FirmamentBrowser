@@ -126,7 +126,7 @@ object Dial {
         /** Only the Speed Dial page may use this (checked on every call). */
         private fun ok() = isDial(tab.url)
         @JavascriptInterface fun skin(): String = safe("") { if (!ok()) "" else Settings.theme(a) }
-        @JavascriptInterface fun palette(): String = safe("") { if (!ok() || Settings.theme(a) != "custom") "" else Settings.customJson(a) }
+        @JavascriptInterface fun palette(): String = safe("") { if (!ok()) "" else Settings.customJson(a) }
         @JavascriptInterface fun data(): String = safe("{}") { if (!ok()) "{}" else Dial.data(a).toString() }
         /** The subscriptions and their stored items, as the Feeds tool keeps them. */
         @JavascriptInterface fun feedsJson(): String = safe("{\"feeds\":[]}") { if (!ok()) "{\"feeds\":[]}" else DefaultFeeds.ensure(a.filesDir) }

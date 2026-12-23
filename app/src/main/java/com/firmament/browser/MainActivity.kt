@@ -2532,7 +2532,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             w.addJavascriptInterface(object {
                 @android.webkit.JavascriptInterface fun theme() = if (Breeze.isDark(this@MainActivity)) "dark" else "light"
                 @android.webkit.JavascriptInterface fun skin() = Settings.theme(this@MainActivity)
-                @android.webkit.JavascriptInterface fun palette() = if (Settings.theme(this@MainActivity) == "custom") Settings.customJson(this@MainActivity) else ""
+                @android.webkit.JavascriptInterface fun palette() = Settings.customJson(this@MainActivity)
                 @android.webkit.JavascriptInterface fun toastMsg(m: String) = notice(m)
             }, "Fm")
             w.addJavascriptInterface(ClaudeBridge(w), "FmAi")
@@ -3810,8 +3810,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                         .onFailure { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
                     notice("Turn on Spell checker and pick Google (or your keyboard) as the default", true)
                 },
-                MenuEntry("Theme", icon = "\uf042", value = { mapOf("system" to "System", "dark" to "Breeze Dark", "light" to "Breeze Light", "qeholia-dark" to "Qeholia Dark", "qeholia-light" to "Qeholia Light", "custom" to "Custom")[Settings.theme(this)] }, choices = {
-                    listOf("system" to "System default", "dark" to "Breeze Dark", "light" to "Breeze Light", "qeholia-dark" to "Qeholia Dark", "qeholia-light" to "Qeholia Light", "custom" to "Custom").map { (k, l) ->
+                MenuEntry("Theme", icon = "\uf042", value = { mapOf("system" to "System", "dark" to "Breeze Dark", "light" to "Breeze Light", "qeholia-dark" to "Qeholia Dark", "qeholia-light" to "Qeholia Light", "custom" to "Custom", "crt" to "CRT")[Settings.theme(this)] }, choices = {
+                    listOf("system" to "System default", "dark" to "Breeze Dark", "light" to "Breeze Light", "qeholia-dark" to "Qeholia Dark", "qeholia-light" to "Qeholia Light", "custom" to "Custom", "crt" to "CRT").map { (k, l) ->
                         MenuChoice(l, Settings.theme(this) == k) { if (k == "custom") customThemeDialog() else { Settings.setTheme(this, k); applyTheme() } }
                     }
                 }),
@@ -3837,6 +3837,51 @@ class MainActivity : AppCompatActivity(), TabHost {
         )
     }
 
+    /** A colour picker for one colour: the saturation and brightness square, the hue bar, and the hex. Save returns it. */
+    private fun pickColorDialog(title: String, current: Int, onPick: (Int) -> Unit) {
+        val previewBg = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(6).toFloat(); setStroke(dp(1), pal.border); setColor(current)
+        }
+        val preview = android.view.View(this).apply { background = previewBg }
+        val hex = EditText(this).apply {
+            setText(Breeze.hex(current)); setSingleLine(); textSize = 16f
+            typeface = android.graphics.Typeface.MONOSPACE; filters = arrayOf(android.text.InputFilter.LengthFilter(7))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        lateinit var picker: ColorPicker
+        picker = ColorPicker(this, current) { c ->
+            previewBg.setColor(c)
+            if (hex.text.toString() != Breeze.hex(c)) hex.setText(Breeze.hex(c))
+        }
+        // Typing a hex value moves the square and the hue bar to match.
+        hex.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val h = s.toString().trim().removePrefix("#")
+                if (Regex("[0-9a-fA-F]{6}").matches(h)) {
+                    val c = android.graphics.Color.parseColor("#$h")
+                    previewBg.setColor(c)
+                    if (c != picker.color()) picker.setPicked(c)
+                }
+            }
+        })
+        val box = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0)
+            addView(picker, android.widget.LinearLayout.LayoutParams(-1, -2))
+            addView(android.widget.LinearLayout(this@MainActivity).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(0, dp(12), 0, 0)
+                addView(preview, android.widget.LinearLayout.LayoutParams(dp(40), dp(40)).apply { rightMargin = dp(12) })
+                addView(hex, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+            })
+        }
+        AlertDialog.Builder(this).setTitle(title)
+            .setView(android.widget.ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Use this colour") { _, _ -> onPick(picker.color()) }
+            .setNegativeButton("Cancel", null).show()
+    }
+
     /** The Custom theme's editor: each colour role with a live swatch and its hex, and a Save box. Nothing changes until Save. */
     private fun customThemeDialog() {
         val box = android.widget.LinearLayout(this).apply {
@@ -3853,7 +3898,15 @@ class MainActivity : AppCompatActivity(), TabHost {
             val swatch = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(4).toFloat(); setStroke(dp(1), pal.border); setColor(Settings.customColor(this@MainActivity, role))
             }
-            row.addView(android.view.View(this).apply { background = swatch },
+            val swView = android.view.View(this).apply {
+                background = swatch
+                setOnClickListener {
+                    pickColorDialog(label, parse(fields[role]?.text?.toString() ?: "") ?: Settings.customColor(this@MainActivity, role)) { c ->
+                        fields.getValue(role).setText(Breeze.hex(c))
+                    }
+                }
+            }
+            row.addView(swView,
                 android.widget.LinearLayout.LayoutParams(dp(28), dp(28)).apply { rightMargin = dp(12) })
             row.addView(android.widget.TextView(this).apply { text = label; textSize = 15f },
                 android.widget.LinearLayout.LayoutParams(0, -2, 1f))

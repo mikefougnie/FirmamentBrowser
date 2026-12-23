@@ -44,7 +44,7 @@
   var skin = '';
   try { skin = Fm.skin() || ''; } catch (e) {}
   var p = P[skin];
-  if (skin === 'custom') {
+  if (skin === 'custom' || skin === 'crt') {
     // The user's own palette (one colour per role): tinted tones are mixed from these.
     try { p = fromRoles(JSON.parse(Fm.palette())); } catch (e) { p = null; }
   }
