@@ -3810,8 +3810,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                         .onFailure { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
                     notice("Turn on Spell checker and pick Google (or your keyboard) as the default", true)
                 },
-                MenuEntry("Theme", icon = "\uf042", value = { mapOf("system" to "System", "dark" to "Breeze Dark", "light" to "Breeze Light", "qeholia-dark" to "Qeholia Dark", "qeholia-light" to "Qeholia Light", "custom" to "Custom", "crt" to "CRT")[Settings.theme(this)] }, choices = {
-                    listOf("system" to "System default", "dark" to "Breeze Dark", "light" to "Breeze Light", "qeholia-dark" to "Qeholia Dark", "qeholia-light" to "Qeholia Light", "custom" to "Custom", "crt" to "CRT").map { (k, l) ->
+                MenuEntry("Theme", icon = "\uf042", value = { mapOf("system" to "System", "dark" to "Breeze Dark", "light" to "Breeze Light", "qeholia-dark" to "Qeholia Dark", "qeholia-light" to "Qeholia Light", "custom" to "Custom", "crt" to "Cyberpunk Terminal")[Settings.theme(this)] }, choices = {
+                    listOf("system" to "System default", "dark" to "Breeze Dark", "light" to "Breeze Light", "qeholia-dark" to "Qeholia Dark", "qeholia-light" to "Qeholia Light", "crt" to "Cyberpunk Terminal", "custom" to "Custom").map { (k, l) ->
                         MenuChoice(l, Settings.theme(this) == k) { if (k == "custom") customThemeDialog() else { Settings.setTheme(this, k); applyTheme() } }
                     }
                 }),
@@ -3844,31 +3844,75 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
         val preview = android.view.View(this).apply { background = previewBg }
         val hex = EditText(this).apply {
-            setText(Breeze.hex(current)); setSingleLine(); textSize = 16f
+            setSingleLine(); textSize = 16f
             typeface = android.graphics.Typeface.MONOSPACE; filters = arrayOf(android.text.InputFilter.LengthFilter(7))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         }
+        val bars = List(3) { android.widget.SeekBar(this).apply { max = 255 } }
         lateinit var picker: ColorPicker
-        picker = ColorPicker(this, current) { c ->
+        var syncing = false
+        // Show one colour in every control. [movePicker] is false when the square itself moved.
+        fun showColor(c: Int, movePicker: Boolean) {
+            syncing = true
+            if (movePicker) picker.setPicked(c)
             previewBg.setColor(c)
             if (hex.text.toString() != Breeze.hex(c)) hex.setText(Breeze.hex(c))
+            bars[0].progress = android.graphics.Color.red(c)
+            bars[1].progress = android.graphics.Color.green(c)
+            bars[2].progress = android.graphics.Color.blue(c)
+            syncing = false
         }
-        // Typing a hex value moves the square and the hue bar to match.
+        picker = ColorPicker(this, current) { c -> if (!syncing) showColor(c, false) }
+        showColor(current, false)
+        // Typing a hex value moves the square, the sliders and the hue bar to match.
         hex.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun afterTextChanged(s: android.text.Editable?) {
                 val h = s.toString().trim().removePrefix("#")
-                if (Regex("[0-9a-fA-F]{6}").matches(h)) {
+                if (!syncing && Regex("[0-9a-fA-F]{6}").matches(h)) {
                     val c = android.graphics.Color.parseColor("#$h")
-                    previewBg.setColor(c)
-                    if (c != picker.color()) picker.setPicked(c)
+                    if (c != picker.color()) showColor(c, true)
                 }
             }
         })
+        bars.forEach { bar ->
+            bar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
+                    if (fromUser && !syncing) showColor(android.graphics.Color.rgb(bars[0].progress, bars[1].progress, bars[2].progress), true)
+                }
+                override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+            })
+        }
         val box = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0)
             addView(picker, android.widget.LinearLayout.LayoutParams(-1, -2))
+            listOf("Red", "Green", "Blue").forEachIndexed { i, name ->
+                addView(android.widget.LinearLayout(this@MainActivity).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(6), 0, 0)
+                    addView(android.widget.TextView(this@MainActivity).apply { text = name; textSize = 14f },
+                        android.widget.LinearLayout.LayoutParams(dp(60), -2))
+                    addView(bars[i], android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+                })
+            }
+            // Preset colours: one tap picks one.
+            listOf("#000000", "#1a1411", "#2e231b", "#5a4632", "#efe3c9", "#ffffff", "#00ff00", "#006600",
+                "#ffb000", "#c47536", "#a86126", "#3daee9", "#27ae60", "#f67400", "#da4453", "#8e44ad").chunked(8).forEach { chunk ->
+                addView(android.widget.LinearLayout(this@MainActivity).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0)
+                    chunk.forEach { hx ->
+                        val pc = android.graphics.Color.parseColor(hx)
+                        addView(android.view.View(this@MainActivity).apply {
+                            background = android.graphics.drawable.GradientDrawable().apply {
+                                cornerRadius = dp(4).toFloat(); setColor(pc); setStroke(dp(1), pal.border)
+                            }
+                            setOnClickListener { showColor(pc, true) }
+                        }, android.widget.LinearLayout.LayoutParams(0, dp(28), 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
+                    }
+                })
+            }
             addView(android.widget.LinearLayout(this@MainActivity).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
                 setPadding(0, dp(12), 0, 0)
@@ -3908,7 +3952,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
             row.addView(swView,
                 android.widget.LinearLayout.LayoutParams(dp(28), dp(28)).apply { rightMargin = dp(12) })
-            row.addView(android.widget.TextView(this).apply { text = label; textSize = 15f },
+            row.addView(android.widget.TextView(this).apply { text = label; textSize = 15f; setOnClickListener { swView.performClick() } },
                 android.widget.LinearLayout.LayoutParams(0, -2, 1f))
             val e = EditText(this).apply {
                 setText(Breeze.hex(Settings.customColor(this@MainActivity, role))); setSingleLine(); textSize = 14f
