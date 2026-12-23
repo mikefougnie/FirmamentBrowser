@@ -868,13 +868,27 @@ class MainActivity : AppCompatActivity(), TabHost {
                         contentDescription = if (id in narrow) "Hidden on narrow screens" else "Shown on narrow screens"
                         setOnClickListener { if (id in narrow) narrow -= id else narrow += id; draw() }
                     })
-                                        addView(TextView(this@MainActivity).apply {
-                        val inExtra = id in extraRow
-                        text = if (inExtra) "Extra bar" else "Nav bar"; textSize = 11f; gravity = Gravity.CENTER
-                        setTextColor(if (inExtra) p.accent else p.muted); setPadding(dp(8), dp(4), dp(8), dp(4)); minWidth = dp(72)
-                        background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(6).toFloat(); setStroke(dp(1), if (inExtra) p.accent else p.border) }
-                        contentDescription = if (inExtra) "On the extra tool bar. Tap to move it to the nav bar" else "On the nav bar. Tap to move it to the extra tool bar"
-                        setOnClickListener { if (id in extraRow) extraRow -= id else { extraRow += id; on += id; extraOn = true }; draw() }
+                    // Two-way toggle: Main (the nav bar) or Extra (the second row). The chosen side is filled.
+                    val inExtra = id in extraRow
+                    addView(LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(6).toFloat(); setStroke(dp(1), p.border) }
+                        listOf("Main" to false, "Extra" to true).forEach { (name, isExtra) ->
+                            val chosen = inExtra == isExtra
+                            addView(TextView(this@MainActivity).apply {
+                                text = name; textSize = 11f; gravity = Gravity.CENTER; minWidth = dp(54)
+                                setPadding(dp(8), dp(4), dp(8), dp(4))
+                                setTextColor(if (chosen) p.accentText else p.muted)
+                                background = if (chosen) android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(5).toFloat(); setColor(p.accent) } else null
+                                contentDescription = "$name bar" + if (chosen) ", selected" else ""
+                                setOnClickListener {
+                                    if (!chosen) {
+                                        if (isExtra) { extraRow += id; on += id; extraOn = true } else extraRow -= id
+                                        draw()
+                                    }
+                                }
+                            })
+                        }
                     })
                     addView(arrow("\uf062", -1)); addView(arrow("\uf063", 1))
                 })
