@@ -5,7 +5,9 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
+import org.json.JSONObject
 
 /** App settings: theme, home page, search engine. */
 object Settings {
@@ -14,6 +16,21 @@ object Settings {
     // ---- theme: "system" (default) | "dark" | "light"
     fun theme(c: Context) = p(c).getString("theme", "system") ?: "system"
     fun setTheme(c: Context, v: String) { p(c).edit().putString("theme", v).apply(); Breeze.applyNightMode(c) }
+
+    // ---- custom theme: one colour per role, saved as "#rrggbb" (until edited, each is Breeze Dark's)
+    val CUSTOM_ROLES = linkedMapOf(
+        "window" to "Background", "view" to "Fields and editor", "alt" to "Panels", "button" to "Buttons",
+        "border" to "Lines and borders", "text" to "Text", "muted" to "Secondary text", "accent" to "Accent",
+        "accentText" to "Text on accent", "positive" to "Positive", "neutral" to "Neutral", "negative" to "Negative",
+        "selected" to "Selected",
+    )
+    fun customColor(c: Context, role: String): Int =
+        p(c).getString("custom_$role", null)?.let { runCatching { Color.parseColor(it) }.getOrNull() }
+            ?: Breeze.roleColor(Breeze.DARK, role)
+    fun setCustomColor(c: Context, role: String, hex: String) = p(c).edit().putString("custom_$role", hex).apply()
+    fun resetCustom(c: Context) { val e = p(c).edit(); CUSTOM_ROLES.keys.forEach { e.remove("custom_$it") }; e.apply() }
+    /** The palette as JSON for the web pages: {"window":"#rrggbb", ...}. */
+    fun customJson(c: Context): String = JSONObject().apply { CUSTOM_ROLES.keys.forEach { put(it, Breeze.hex(customColor(c, it))) } }.toString()
 
     // ---- search engines (%s = query)
     val ENGINES = linkedMapOf(
@@ -90,14 +107,33 @@ object Breeze {
         selected = Color.parseColor("#e6c996"),
     )
 
+    fun roleColor(p: Pal, role: String): Int = when (role) {
+        "window" -> p.window; "view" -> p.view; "alt" -> p.alt; "button" -> p.button; "border" -> p.border
+        "text" -> p.text; "muted" -> p.muted; "accent" -> p.accent; "accentText" -> p.accentText
+        "positive" -> p.positive; "neutral" -> p.neutral; "negative" -> p.negative; else -> p.selected
+    }
+
+    /** The user's Custom theme, built from the saved colour for each role. */
+    fun custom(c: Context): Pal {
+        fun k(role: String) = Settings.customColor(c, role)
+        return Pal(
+            window = k("window"), view = k("view"), alt = k("alt"), button = k("button"), border = k("border"),
+            text = k("text"), muted = k("muted"), accent = k("accent"), accentText = k("accentText"),
+            positive = k("positive"), neutral = k("neutral"), negative = k("negative"), selected = k("selected"),
+        )
+    }
+    private fun customIsDark(c: Context) = ColorUtils.calculateLuminance(custom(c).window) < 0.5
+
     fun isDark(c: Context): Boolean = when (Settings.theme(c)) {
         "dark", "qeholia-dark" -> true
         "light", "qeholia-light" -> false
+        "custom" -> customIsDark(c)
         else -> (c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     }
     fun pal(c: Context): Pal = when (Settings.theme(c)) {
         "qeholia-dark" -> QEHOLIA_DARK
         "qeholia-light" -> QEHOLIA_LIGHT
+        "custom" -> custom(c)
         else -> if (isDark(c)) DARK else LIGHT
     }
 
@@ -105,6 +141,7 @@ object Breeze {
     fun applyNightMode(c: Context) = AppCompatDelegate.setDefaultNightMode(when (Settings.theme(c)) {
         "dark", "qeholia-dark" -> AppCompatDelegate.MODE_NIGHT_YES
         "light", "qeholia-light" -> AppCompatDelegate.MODE_NIGHT_NO
+        "custom" -> if (customIsDark(c)) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
         else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
     })
 

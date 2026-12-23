@@ -2532,6 +2532,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             w.addJavascriptInterface(object {
                 @android.webkit.JavascriptInterface fun theme() = if (Breeze.isDark(this@MainActivity)) "dark" else "light"
                 @android.webkit.JavascriptInterface fun skin() = Settings.theme(this@MainActivity)
+                @android.webkit.JavascriptInterface fun palette() = if (Settings.theme(this@MainActivity) == "custom") Settings.customJson(this@MainActivity) else ""
                 @android.webkit.JavascriptInterface fun toastMsg(m: String) = notice(m)
             }, "Fm")
             w.addJavascriptInterface(ClaudeBridge(w), "FmAi")
@@ -3809,9 +3810,26 @@ class MainActivity : AppCompatActivity(), TabHost {
                         .onFailure { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
                     notice("Turn on Spell checker and pick Google (or your keyboard) as the default", true)
                 },
-                MenuEntry("Theme", icon = "\uf042", value = { mapOf("system" to "System", "dark" to "Breeze Dark", "light" to "Breeze Light", "qeholia-dark" to "Qeholia Dark", "qeholia-light" to "Qeholia Light")[Settings.theme(this)] }, choices = {
-                    listOf("system" to "System default", "dark" to "Breeze Dark", "light" to "Breeze Light", "qeholia-dark" to "Qeholia Dark", "qeholia-light" to "Qeholia Light").map { (k, l) ->
+                MenuEntry("Theme", icon = "\uf042", value = { mapOf("system" to "System", "dark" to "Breeze Dark", "light" to "Breeze Light", "qeholia-dark" to "Qeholia Dark", "qeholia-light" to "Qeholia Light", "custom" to "Custom")[Settings.theme(this)] }, choices = {
+                    listOf("system" to "System default", "dark" to "Breeze Dark", "light" to "Breeze Light", "qeholia-dark" to "Qeholia Dark", "qeholia-light" to "Qeholia Light", "custom" to "Custom").map { (k, l) ->
                         MenuChoice(l, Settings.theme(this) == k) { Settings.setTheme(this, k); applyTheme() }
+                    }
+                }),
+                MenuEntry("Custom colors", icon = "\uf1fc", value = { if (Settings.theme(this) == "custom") "On" else null }, choices = {
+                    Settings.CUSTOM_ROLES.map { (role, label) ->
+                        val col = Settings.customColor(this, role)
+                        MenuChoice("$label  ${Breeze.hex(col)}", icon = "\uf111", iconColor = col) {
+                            textDialog(label, Breeze.hex(col), "#rrggbb") { v ->
+                                val h = v.trim().removePrefix("#")
+                                if (Regex("[0-9a-fA-F]{6}").matches(h)) {
+                                    Settings.setCustomColor(this, role, "#${h.lowercase()}")
+                                    Settings.setTheme(this, "custom")   // editing a colour makes Custom the theme
+                                    applyTheme()
+                                } else notice("Use a six-digit colour, like #3a2a1a", true)
+                            }
+                        }
+                    } + MenuChoice("Reset to Breeze Dark", icon = "\uf021") {
+                        Settings.resetCustom(this); Settings.setTheme(this, "custom"); applyTheme()
                     }
                 }),
                 MenuEntry("Home page", icon = "\uf015", value = { Settings.homeName(this) }, choices = {

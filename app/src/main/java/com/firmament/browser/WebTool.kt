@@ -199,6 +199,8 @@ abstract class WebTool(val act: AppCompatActivity) : ContextWrapper(act) {
         @JavascriptInterface fun theme(): String = if (Breeze.isDark(act)) "dark" else "light"
         /** The app's theme name ("qeholia-dark", "qeholia-light", "dark", ...): pages add a Qeholia skin on top. */
         @JavascriptInterface fun skin(): String = Settings.theme(act)
+        /** The Custom theme's colours as JSON ("" for the other themes). */
+        @JavascriptInterface fun palette(): String = if (Settings.theme(act) == "custom") Settings.customJson(act) else ""
         @JavascriptInterface fun help(topic: String) = runOnUiThread { startActivity(Intent(act, HelpActivity::class.java).putExtra("topic", topic)) }
         @JavascriptInterface fun copyText(text: String, sensitive: Boolean) = runOnUiThread {
             val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
