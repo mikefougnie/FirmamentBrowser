@@ -154,9 +154,9 @@ var TOOLS = {
     '<div class="la-card"><div class="la-label"><span>Presets</span><span id="laPCount"></span></div><div id="laPresets"></div>' +
     '<div class="row" style="margin-top:8px"><button onclick="presetForm()"><span class="fa">&#xf0c7;</span> Save these phrases as a preset</button></div><div id="laPForm"></div></div>' +
     '<div class="la-card">' +
-    '<div class="la-label"><span>String A</span><span id="laCA">0 / 12</span></div><input class="la-in" id="laA" maxlength="12" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Abcd" oninput="adderDo()">' +
+    '<div class="la-label"><span>String A</span><span id="laCA">0 / 12</span></div><input class="la-in" id="laA" maxlength="12" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="MorningTrail" oninput="adderDo()">' +
     '<div class="la-plus">+</div>' +
-    '<div class="la-label"><span>String B</span><span id="laCB">0 / 12</span></div><input class="la-in" id="laB" maxlength="12" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="EfgH" oninput="adderDo()">' +
+    '<div class="la-label"><span>String B</span><span id="laCB">0 / 12</span></div><input class="la-in" id="laB" maxlength="12" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="LanternField" oninput="adderDo()">' +
     '<div class="la-head"><span class="la-label" style="margin:0">Result</span><div class="la-step"><button class="fa" onclick="adderRoll(-1)" aria-label="Roll down one letter">&#xf078;</button><span id="laRoll">roll 0</span><button class="fa" onclick="adderRoll(1)" aria-label="Roll up one letter">&#xf077;</button></div></div>' +
     '<div class="la-out" id="laOut"></div><div class="la-note" id="laNote"></div>' +
     '<div class="la-legend"><span><i style="background:var(--neutral)"></i>number · both capitals</span><span><i style="background:var(--accent)"></i>capital · mixed case</span><span><i style="background:var(--positive)"></i>lowercase · both lowercase</span></div>' +
@@ -254,7 +254,7 @@ function adderSaveFor(i) { presetLoad(i); adderSaveForm(); $('laSaveBox').scroll
 function adderInit() {
   presetsLoad(); presetsRender();
   try { var st = JSON.parse(sessionStorage.getItem('fm.adder') || 'null'); if (st) { $('laA').value = st.a; $('laB').value = st.b; laOffset = st.o; } } catch (e) {}
-  if (!$('laA').value && !$('laB').value) { $('laA').value = 'Abcd'; $('laB').value = 'EfgH'; }
+  if (!$('laA').value && !$('laB').value) { $('laA').value = 'MorningTrail'; $('laB').value = 'LanternField'; }
   $('laRoll').textContent = 'roll ' + (laOffset > 0 ? '+' : '') + laOffset; adderDo();
 }
 function adderRoll(d) { laOffset += d; $('laRoll').textContent = 'roll ' + (laOffset > 0 ? '+' : '') + laOffset; adderDo(); }
