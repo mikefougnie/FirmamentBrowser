@@ -3966,6 +3966,14 @@ class MainActivity : AppCompatActivity(), TabHost {
             })
             fields[role] = e
             row.addView(e, android.widget.LinearLayout.LayoutParams(dp(110), -2))
+            // Dropper: opens the colour picker for this colour, the same as tapping its swatch.
+            row.addView(android.widget.TextView(this).apply {
+                text = "\uf1fb"; typeface = Fa.font(this@MainActivity); textSize = 18f
+                gravity = android.view.Gravity.CENTER; setTextColor(pal.accent)
+                setPadding(dp(10), dp(6), dp(2), dp(6))
+                contentDescription = "Pick $label with the colour picker"
+                setOnClickListener { swView.performClick() }
+            }, android.widget.LinearLayout.LayoutParams(-2, -2))
             box.addView(row)
         }
         val dlg = AlertDialog.Builder(this).setTitle("Custom colours")
