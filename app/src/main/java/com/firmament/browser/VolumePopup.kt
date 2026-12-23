@@ -63,7 +63,7 @@ object VolumePopup {
             // The playing tab's colour (the active tab's, or an inactive tab's), with a 1 dp line down both sides and
             // along the bottom. Open at the top, where it joins the tab.
             background = CtxMenu.sheet(fill, pal.border, dp(1).toFloat(), dp(12).toFloat(), true)
-            elevation = dp(8).toFloat()
+            // No elevation: a shadow here would show as a seam between the bar and the tab it hangs from.
         }
 
         // ---- transport row ----
@@ -135,7 +135,7 @@ object VolumePopup {
         val loc = IntArray(2); anchor.getLocationInWindow(loc)
         val top = strip?.let { s -> val sl = IntArray(2); s.getLocationInWindow(sl); sl[1] + s.height }
         pop = PopupWindow(box, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT, true).apply {
-            isOutsideTouchable = true; elevation = dp(8).toFloat()
+            isOutsideTouchable = true
             setOnDismissListener { if (openTabId == tab.id) openTabId = null; changed() }
             setBackgroundDrawable(ColorDrawable(0))
             showAtLocation(anchor, Gravity.TOP or Gravity.START, 0, top ?: (loc[1] + anchor.height))
