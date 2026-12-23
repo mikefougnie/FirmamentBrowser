@@ -339,6 +339,11 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
         glassKey = ""
         tabScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        // Double-tap on the empty part of the tab bar opens a new standard tab (tab chips handle their own taps).
+        val tabBarTaps = android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onDoubleTap(e: android.view.MotionEvent): Boolean { newTab(home, newSession = false); return true }
+        })
+        tabScroll.setOnTouchListener { _, e -> tabBarTaps.onTouchEvent(e); false }   // false: scrolling still works
         tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(dp(8), 0, dp(4), 0) }
         tabScroll.addView(tabRow)
         // The new-tab buttons sit over the end of the tab row, so tabs slide behind them.
@@ -350,7 +355,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         chromeViews.clear(); chromeViews += strip
 
         // Address bar
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(glassColor()); setPadding(0, dp(2), 0, dp(2)); elevation = dp(3).toFloat() }
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(if (aeroOn) androidx.core.graphics.ColorUtils.setAlphaComponent(pal.navBar, 0xA6) else pal.navBar); setPadding(0, dp(2), 0, dp(2)); elevation = dp(3).toFloat() }
         glassBar = bar
         urlBar = EditText(this).apply {
             setSingleLine(); inputType = InputType.TYPE_TEXT_VARIATION_URI
@@ -2890,7 +2895,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     /** The colour of the status bar strip, tab bar and the tabs that aren't open. */
     fun stripColor(): Int = when (val m = tabBarMode()) {
-        "theme" -> pal.alt
+        "theme" -> pal.tabBar
         "accent" -> darken(pal.accent, 0.82f)
         "page" -> tab()?.themeColor ?: pal.alt
         else -> runCatching { android.graphics.Color.parseColor(m) }.getOrDefault(pal.alt)

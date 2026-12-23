@@ -22,7 +22,7 @@ object Settings {
         "window" to "Background", "view" to "Fields and editor", "alt" to "Panels", "button" to "Buttons",
         "border" to "Lines and borders", "text" to "Text", "muted" to "Secondary text", "accent" to "Accent",
         "accentText" to "Text on accent", "positive" to "Positive", "neutral" to "Neutral", "negative" to "Negative",
-        "selected" to "Selected",
+        "selected" to "Selected", "tabBar" to "Tab bar", "navBar" to "Nav bar",
     )
     fun customColor(c: Context, role: String): Int =
         p(c).getString("custom_$role", null)?.let { runCatching { Color.parseColor(it) }.getOrNull() }
@@ -70,6 +70,7 @@ object Breeze {
         val window: Int, val view: Int, val alt: Int, val button: Int, val border: Int,
         val text: Int, val muted: Int, val accent: Int, val accentText: Int,
         val positive: Int, val neutral: Int, val negative: Int, val selected: Int,
+        val tabBar: Int = alt, val navBar: Int = window,   // default to the panel and background colours
     )
 
     val DARK = Pal(
@@ -120,7 +121,8 @@ object Breeze {
     fun roleColor(p: Pal, role: String): Int = when (role) {
         "window" -> p.window; "view" -> p.view; "alt" -> p.alt; "button" -> p.button; "border" -> p.border
         "text" -> p.text; "muted" -> p.muted; "accent" -> p.accent; "accentText" -> p.accentText
-        "positive" -> p.positive; "neutral" -> p.neutral; "negative" -> p.negative; else -> p.selected
+        "positive" -> p.positive; "neutral" -> p.neutral; "negative" -> p.negative
+        "tabBar" -> p.tabBar; "navBar" -> p.navBar; else -> p.selected
     }
 
     /** The user's Custom theme, built from the saved colour for each role. */
@@ -130,6 +132,7 @@ object Breeze {
             window = k("window"), view = k("view"), alt = k("alt"), button = k("button"), border = k("border"),
             text = k("text"), muted = k("muted"), accent = k("accent"), accentText = k("accentText"),
             positive = k("positive"), neutral = k("neutral"), negative = k("negative"), selected = k("selected"),
+            tabBar = k("tabBar"), navBar = k("navBar"),
         )
     }
     private fun customIsDark(c: Context) = ColorUtils.calculateLuminance(custom(c).window) < 0.5
