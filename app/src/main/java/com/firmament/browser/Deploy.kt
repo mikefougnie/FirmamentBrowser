@@ -165,6 +165,7 @@ object Deploy {
      * the last deploy. [progress] gets (done, total, currentFile). Returns a summary.
      */
     fun sync(c: Context, project: String, id: String, all: Boolean, progress: (Int, Int, String) -> Unit): String {
+        if (!Premium.requirePro("Uploading to a site")) return "Uploading to a site is part of Firmament Premium."
         cancelled = false
         val p = profile(c, project, id)
         val projectRoot = DevServer.projectDir(project)

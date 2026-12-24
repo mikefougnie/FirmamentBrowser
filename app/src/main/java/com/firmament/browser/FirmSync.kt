@@ -39,6 +39,7 @@ object FirmSync {
 
     private fun run(c: Context, kinds: List<String>): Result {
         if (AccountTool.signedInAs(c) == null) return Result(false, "Sign in first.")
+        if (!Premium.isPremium) return Result(false, "Account sync is part of Firmament Premium.")
         Bookmarks.init(c)
         val errors = mutableListOf<String>()
         var at = 0L
@@ -163,6 +164,7 @@ object FirmSync {
     /** Check in with the account and act on any lock or PIN reset asked for from another phone. */
     fun remote(c: Context) {
         if (AccountTool.signedInAs(c) == null) return
+        if (!Premium.isPremium) return
         // Opening the app often; check in at most once a minute so each open doesn't cost three round trips.
         val prefs = c.getSharedPreferences("fmsync", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()

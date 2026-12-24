@@ -297,7 +297,7 @@ object FileShare {
             val from = s.from.alias
             val zip = saved.first
             Thread {
-                val merged = runCatching { SitesSync.unpack(app, zip) }.getOrNull()
+                val merged = if (Premium.isPremium) runCatching { SitesSync.unpack(app, zip) }.getOrNull() else null
                 val text = if (merged == null) "Couldn't update sites from $from"
                     else "Sites updated from $from: ${merged.files} file(s), ${merged.databases} database(s)" +
                         if (merged.failed.isNotEmpty()) "; ${merged.failed.size} failed" else ""

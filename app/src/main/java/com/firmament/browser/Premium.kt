@@ -16,14 +16,13 @@ import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
 
 /**
- * Free and Premium. Free has everything except: at most [FREE_SITES] local sites, and no AI
- * assistant (panels or connector). Copies installed from Google Play unlock Premium with Play
+ * Free and Premium. Premium adds account sync (bookmarks, settings, notes, remote lock) and uploading or
+ * syncing sites; everything else is free. Copies installed from Google Play unlock Premium with Play
  * Billing (see [PlayBilling]). Copies from anywhere else use a licence key signed by the
  * developer's private key (kept off GitHub; tools/premium-key.py makes keys), checked here
  * offline with the public key, with no account or server.
  */
 object Premium {
-    const val FREE_SITES = 3
     private const val PUBLIC_KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE3+RGDTTCHgBiAfEvJlhBtgiR80xcFpLrDiNFlET0Rloxje7DFOzSLq/NmQEp4+TOmlbpYwPwsz0+Yc4/yMXoEw=="
 
     private var app: Context? = null
@@ -80,20 +79,18 @@ object Premium {
 
     /** For AI features: true if allowed, else shows the Premium offer. */
     fun allowAi(): Boolean {
+        return true   // the AI assistant is free on every copy
+    }
+
+    /** For Pro features: true if Premium is active, else shows the Premium offer naming [what]. */
+    fun requirePro(what: String): Boolean {
         if (isPremium) return true
-        offer("The AI assistant (Claude, ChatGPT, Gemini and Grok, in the panel and through the connector) is part of Firmament Premium.")
+        offer("$what is part of Firmament Premium.")
         return false
     }
 
-    /** Call before a new site folder is made: throws, and shows the offer, once the free limit is reached. */
-    fun checkNewSite() {
-        if (isPremium) return
-        val n = DevServer.projects().count { !it.startsWith(".") }
-        if (n >= FREE_SITES) {
-            offer("The free version runs up to $FREE_SITES local sites, and you have $n. Firmament Premium runs as many as you like.")
-            throw IllegalStateException("The free version of Firmament runs up to $FREE_SITES sites. Get Firmament Premium for unlimited sites, or delete a site you no longer need.")
-        }
-    }
+    /** Called before a new site folder is made. Sites are unlimited on every copy, so there is nothing to check. */
+    fun checkNewSite() {}
 
     /** The "Get Premium" dialog, on whatever screen is showing. [reason] says what was blocked, if anything. */
     fun offer(reason: String? = null) {
@@ -112,9 +109,9 @@ object Premium {
             }
             if (play) { playOffer(a, reason); return@runOnUiThread }
             val msg = (reason?.let { "$it\n\n" } ?: "") +
-                "Firmament is free for hobby use, with nearly every feature. Firmament Premium adds:\n\n" +
-                "•  Unlimited local sites (free: $FREE_SITES)\n" +
-                "•  The AI assistant: Claude, ChatGPT, Gemini and Grok panels that see and use your tabs, and the connector for claude.ai, chatgpt.com and grok.com\n\n" +
+                "Firmament is free for hobby use, with every feature except these. Firmament Premium adds:\n\n" +
+                "•  Account sync: bookmarks, settings, notes, and remote lock\n" +
+                "•  Uploading and syncing sites: FTP, SFTP, and sending sites to another phone\n\n" +
                 "Already bought it? Tap Enter licence key."
             AlertDialog.Builder(a).setTitle("Get Firmament Premium").setMessage(msg)
                 .setPositiveButton("Get Premium") { _, _ -> buy(a) }
@@ -123,8 +120,8 @@ object Premium {
         }
     }
 
-    private val FEATURES get() = "•  Unlimited local sites (free: $FREE_SITES)\n" +
-        "•  The AI assistant: Claude, ChatGPT, Gemini and Grok panels that see and use your tabs, and the connector for claude.ai, chatgpt.com and grok.com"
+    private val FEATURES get() = "•  Account sync: bookmarks, settings, notes, and remote lock\n" +
+        "•  Uploading and syncing sites: FTP, SFTP, and sending sites to another phone"
 
     /** Google Play copies: the plans with Play's prices, then Play's own payment sheet. */
     private fun playOffer(a: Activity, reason: String?) {

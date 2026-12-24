@@ -49,7 +49,6 @@ class McpService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
-        if (!Premium.isPremium) { stopSelf(); return START_NOT_STICKY }       // the connector is a Premium feature
         startForegroundCompat(notification("Connecting to relay…"))
         if (!running) { running = true; active = true; connect() }
         return START_STICKY

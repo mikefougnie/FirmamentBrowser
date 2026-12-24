@@ -61,6 +61,7 @@ class ShareTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
         }
         /** Send this phone's Sites folder (as one zip) to a nearby phone, which merges it. */
         @JavascriptInterface fun sendSites(fp: String, cb: String) = async(cb) {
+            if (!Premium.requirePro("Sending your sites")) return@async JSONObject.quote("Sending sites is part of Firmament Premium.")
             val zip = SitesSync.pack(this@ShareTool)
             val uri = androidx.core.content.FileProvider.getUriForFile(this@ShareTool, "${this@ShareTool.packageName}.files", zip)
             JSONObject.quote(FileShare.send(fp, listOf(uri), null, ::progress))
