@@ -154,15 +154,14 @@ Play Console › Grow users › Store presence › Main store listing:
   • App icon 512×512, feature graphic 1024×500, and at least 2 phone screenshots.
 
 Play Console › Policy and programs › App content. Fill in every item:
-  • Privacy policy: needs a web address. Put a short page on golgothabridge.com
-    saying: Firmament keeps your data on your phone; API keys are stored encrypted
-    on the phone and sent only to the AI company you choose; the optional connector
-    goes through your own Cloudflare relay; Google Play handles payments.
+  • Privacy policy: https://qeholia.org/apps/Firmament/privacy (page is in privacy-pages.zip).
   • Ads: No.   • App access: all features available without login.
   • Content rating questionnaire: it's a web browser (unrestricted internet access).
   • Target audience: 18+ is simplest for a developer tool.
-  • Data safety: no data collected by the developer; data sent to AI providers only
-    when the user chooses; encrypted in transit.
+  • Data safety: account sync (Premium) sends bookmarks, settings, notes and device
+    details to the developer's Qeholia server, only when the user signs in; AI
+    messages go only to the provider the user chooses; site uploads go straight to
+    the user's own server; purchases are handled by Google Play.
   • Permissions: if asked about notification or other sensitive permissions,
     explain they're for website notifications, downloads and background media.
 
