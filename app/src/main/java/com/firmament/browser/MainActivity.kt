@@ -771,7 +771,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         "desktop" to ToolItem("\uf108", "Desktop site") { toggleDesktop() },
         "split" to ToolItem("\uf0db", "Split screen") { if (splitOther != null) exitSplit() else tabs.lastOrNull { it !== tab() }?.let { startSplit(it) } ?: notice("Open another tab first") },
         "loggedout" to ToolItem("\uf21b", "New logged-out tab") { newTab(home, newSession = true) },
-        "sandbox" to ToolItem("\uf0e8", "Full Stack Sandbox") { openPlayground(null) },
+        "sandbox" to ToolItem("\uf0e8", "Dev Studio") { openPlayground(null) },
         "source" to ToolItem("\uf121", "View source") { tab()?.let { showSources(it) } },
         "inspector" to ToolItem("\uf188", "Inspector (Eruda)") { tab()?.toggleInspector((frame.width / density).roundToInt()) },
         "bookmarks" to ToolItem("\uf02e", "Bookmarks") { start(BookmarksActivity::class.java) },
@@ -3370,7 +3370,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
         val developer = MenuCategory("\uf552", "Developer", emptyList(), children = listOf(
             sub("\uf0ac", "Website", heads(
-                "Build" to pick("Full Stack Sandbox", "Site Builder", "Blank page · code editor", "Scratchpad"),
+                "Build" to pick("Dev Studio", "Site Builder", "Blank page · code editor", "Scratchpad"),
                 "Sites" to pick("Sites", "New site from template", "App installer"))),
             sub("\uf233", "Server", heads(
                 "Local server" to pick("Open localhost*", "Server", "Server logs", "Pretend HTTPS", "Legacy PHP", "Show PHP warnings in pages"),
@@ -3378,7 +3378,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 "Mail" to pick("Mail server settings", "Local mail"))),
             sub("\uf0ee", "Deploy", heads("Deploy" to pick("Deploy a site or files\u2026", "Git", "Clone a Git repository\u2026"))),
             sub("\uf002", "Inspect", heads(
-                "Page" to pick("View source", "Audit this page", "Measure & pick colours", "Inspector (Eruda)", "Pick element → Sandbox", "Remote debugging (USB)"),
+                "Page" to pick("View source", "Audit this page", "Measure & pick colours", "Inspector (Eruda)", "Pick element → Dev Studio", "Remote debugging (USB)"),
                 "Network" to pick("Network panel", "Identify network", "Speed test", "Ping", "Traceroute", "DNS lookup", "HTTP timing", "HTTP client", "Port check", "Traffic capture"))),
             sub("\uf390", "Emulate", heads(
                 "Engine" to pick("Rendering engine", "Browser identity"),
@@ -3439,7 +3439,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 "Options" to listOf("Offer to save passwords")) to null
             "Display" -> linkedMapOf("Engine" to listOf("Rendering engine", "Browser identity"),
                 "Screen" to listOf("Fake screen", "View mode", "Frame", "Precise mode"), "Page" to listOf("Force dark pages")) to null
-            "Build Website" -> linkedMapOf("Build" to listOf("Full Stack Sandbox", "Site Builder"), "Blank pages" to listOf("Blank page · code editor", "Scratchpad")) to null
+            "Build Website" -> linkedMapOf("Build" to listOf("Dev Studio", "Site Builder"), "Blank pages" to listOf("Blank page · code editor", "Scratchpad")) to null
             "Local Server" -> linkedMapOf("Sites" to listOf("Sites", "App installer", "New site from template", "Legacy PHP", "Pretend HTTPS", "Show PHP warnings in pages"), "Server" to listOf("Server", "Server logs")) to "Server"
             "Network Tools" -> linkedMapOf("This network" to listOf("Identify network", "Speed test"),
                 "Reach a host" to listOf("Ping", "Traceroute", "DNS lookup", "Port check"),
@@ -3641,7 +3641,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Audit this page", icon = "\uf46c", hint = "accessibility & speed") { auditPage() },
                 MenuEntry("Measure & pick colours", icon = "\uf545", hint = "ruler · eyedropper") { measurePage() },
                 MenuEntry("Inspector (Eruda)", icon = "\uf188", hint = "F12") { t?.toggleInspector((frame.width / density).roundToInt()) },
-                MenuEntry("Pick element → Sandbox", icon = "\uf25a") { t?.startPicker() },
+                MenuEntry("Pick element → Dev Studio", icon = "\uf25a") { t?.startPicker() },
                 MenuEntry("Network panel", icon = "\uf0ec", hint = "requests · headers · bodies") { netTool("traffic-tabs") },
                 MenuEntry("Remote debugging (USB)", icon = "\uf287", hint = "chrome://inspect on a computer", toggle = { getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("remoteDebug", false) }) {
                     val on = !getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("remoteDebug", false)
@@ -3651,7 +3651,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 },
             )),
             MenuCategory("\uf121", "Build Website", listOf(
-                MenuEntry("Full Stack Sandbox", icon = "\uf0e8", hint = "HTML·PHP·SQL") { openPlayground(null) },
+                MenuEntry("Dev Studio", icon = "\uf0e8", hint = "Full Stack Sandbox") { openPlayground(null) },
                 MenuEntry("Site Builder", icon = "\uf5fd", hint = "blocks → sandbox") { start(BuilderActivity::class.java) },
                 MenuEntry("Blank page · code editor", icon = "\uf044", hint = "paste & preview") { openBlankEditor() },
                 MenuEntry("Scratchpad", icon = "\uf328") { openScratchpad() },
@@ -4235,7 +4235,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         rows += CtxMenu.header("Developer")
         if (web) rows += CtxMenu.Row("View page source", "\uf121", null, false, false) { viewSource(tab, tab.url) }
         rows += CtxMenu.Row("Inspect", "\uf188", null, false, false) { tab.toggleInspector((frame.width / density).roundToInt()) }
-        if (web) rows += CtxMenu.Row("Pick element → Sandbox", "\uf245", null, false, false) { tab.startPicker() }
+        if (web) rows += CtxMenu.Row("Pick element → Dev Studio", "\uf245", null, false, false) { tab.startPicker() }
         val pop = CtxMenu.show(this, frame, x, y, icons, rows, focusable, keepH = keepH) { if (ctxPopup != null) { ctxPopup = null; ctxOnBack = null }; onDismiss() }
         ctxPopup = pop; ctxOnBack = onBack
         return pop

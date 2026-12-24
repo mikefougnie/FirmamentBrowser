@@ -440,7 +440,7 @@ object FeatureSearch {
         val lw = words(label); val ew = words(extra) + words(path)
         var total = 0
         if (l == q) total += 100 else if (l.startsWith(q)) total += 60 else if (q.length >= 2 && l.contains(q)) total += 40
-        // Initials: "lp" → Legacy PHP, "fsb" → Full Stack Sandbox.
+        // Initials: "lp" → Legacy PHP, "fsb" → Dev Studio.
         if (q.length in 2..5 && !q.contains(' ') && lw.size >= 2 && lw.joinToString("") { it.take(1) }.startsWith(q)) total += 35
         var all = true
         for (qw in words(query)) {

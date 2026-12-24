@@ -28,7 +28,7 @@ object Dial {
 
     /** App features a tile can open. */
     val FEATURES = linkedMapOf(
-        "sandbox" to Triple("Full Stack Sandbox", "", PlaygroundActivity::class.java),
+        "sandbox" to Triple("Dev Studio", "", PlaygroundActivity::class.java),
         "server" to Triple("Server files", "", ProjectsActivity::class.java),
         "design" to Triple("Design tools", "", DesignActivity::class.java),
         "colors" to Triple("Color Studio", "", ColorStudioActivity::class.java),

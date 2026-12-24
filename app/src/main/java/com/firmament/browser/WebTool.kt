@@ -245,7 +245,7 @@ object Tools {
     val all: List<Def> = listOf(
         Def("files", "Server files", "\uf07c", "projects/index.html", ProjectsActivity::class.java, group = "Develop") { ProjectsTool(it) },
         Def("sql", "SQL Editor", "\uf1c0", "sqleditor/index.html", SqlEditorActivity::class.java, group = "Develop") { SqlEditorTool(it) },
-        Def("sandbox", "Sandbox", "\uf121", "playground/index.html", PlaygroundActivity::class.java, group = "Develop") { PlaygroundTool(it) },
+        Def("sandbox", "Dev Studio", "\uf121", "playground/index.html", PlaygroundActivity::class.java, group = "Develop") { PlaygroundTool(it) },
         Def("editor", "Source editor", "\uf044", "editor/index.html", EditorActivity::class.java, group = "Develop", multi = true) { EditorTool(it) },
         Def("mail", "Email", "\uf0e0", "mail/index.html", MailActivity::class.java, group = "Communicate") { MailTool(it) },
         Def("bookmarks", "Bookmarks", "\uf02e", "bookmarks/index.html", BookmarksActivity::class.java, group = "Browse") { BookmarksTool(it) },

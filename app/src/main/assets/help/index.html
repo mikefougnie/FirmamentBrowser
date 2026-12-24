@@ -51,7 +51,7 @@
 <h2>Getting started</h2>
 <p>Firmament is a full desktop-class browser plus the tools a web developer reaches for every day: view and edit any page's source, pretend to be any screen, run PHP and MySQL locally, work with databases, and upload to your server.</p>
 <ul>
-  <li><b>The toolbar</b>: the address bar (lock · address · key · star · reload), your shortcut buttons (by default back and forward on the left, and the Full Stack Sandbox on the right; choose more in Settings, or long-press the toolbar, and put any of them on the left or right of the address bar), and the <b>F</b> at the far right, which is the menu.</li>
+  <li><b>The toolbar</b>: the address bar (lock · address · key · star · reload), your shortcut buttons (by default back and forward on the left, and the Dev Studio on the right; choose more in Settings, or long-press the toolbar, and put any of them on the left or right of the address bar), and the <b>F</b> at the far right, which is the menu.</li>
   <li><b>The F menu</b> starts with round <b>Back · Home · Forward · Bookmark · Reload</b> buttons and a <b>Search features</b> box, then: <b>Browse</b>, <b>Bookmarks</b>, <b>Passwords</b>, <b>Developer</b> (Display, Inspect, Build Website, Local Server, Database, Deploy, Toolbox, Network Tools), <b>AI Assistant</b> and <b>Settings &amp; Help</b>. Items with a <b>›</b> open the next level in place, and the top row goes back up. Current settings show on the right, and ticks mark what's on. Can't find something? Type in <b>Search features</b>: it forgives typos and word order, understands initials (<em>lp</em> finds Legacy PHP) and common words (<em>xampp</em>, <em>adblock</em>, <em>pip</em>, <em>ai</em>), and shows where each feature lives. Press Search on the keyboard to open the top result. In this guide, a path like <b>F › Browse › History</b> means: tap the F, then Browse, then History.</li>
   <li><b>?</b> on any tool screen opens this guide at the right section.</li>
   <li><b>Tabs</b> sit along the top. The <b>+ user-lock</b> button opens a tab with the same logins; <b>+ crossed-out lock</b> opens one with its <em>own</em> separate login.</li>
@@ -145,7 +145,7 @@
       <li>Fn shows F1 to F12.</li>
       <li>Symbols such as { } [ ] &lt; &gt; | ` ~.</li>
     </ul>
-    Tap Ctrl, Alt, Shift or Win for the next key only, or long-press to lock it. While Ctrl or Alt is on, the lower row shows letters, so Ctrl+C, Ctrl+Z and Alt+Tab are one tap each. Hold an arrow or Del to repeat it. It works in the browser and in Firmament's tools, such as the Sandbox editors.</li>
+    Tap Ctrl, Alt, Shift or Win for the next key only, or long-press to lock it. While Ctrl or Alt is on, the lower row shows letters, so Ctrl+C, Ctrl+Z and Alt+Tab are one tap each. Hold an arrow or Del to repeat it. It works in the browser and in Firmament's tools, such as Dev Studio editors.</li>
 </ul>
 </section>
 
@@ -267,7 +267,7 @@
 
 <section id="apps" data-title="App installer: WordPress, Drupal, Joomla, Textpattern…">
 <h2>App installer</h2>
-<p>Like Softaculous on a web host: F › Developer › Server › Local Server › <b>App installer</b>, or the Sandbox's Tools menu, or a Speed Dial tile.</p>
+<p>Like Softaculous on a web host: F › Developer › Server › Local Server › <b>App installer</b>, or Dev Studio's Tools menu, or a Speed Dial tile.</p>
 <ul>
   <li><b>Available:</b>
     <ul>
@@ -289,7 +289,7 @@
 <section id="codepen" data-title="CodePen: import and export pens">
 <h2>CodePen</h2>
 <ul>
-  <li>In the Full Stack Sandbox, open Tools › <b>Import from CodePen…</b> and paste a pen's link (codepen.io/name/pen/…). Its HTML, CSS and JavaScript load into the panes, ready to run and edit. Libraries the pen adds in CodePen's settings aren't included, so add their &lt;script&gt; or &lt;link&gt; tags if it needs them. Only public pens can be imported.</li>
+  <li>In the Dev Studio, open Tools › <b>Import from CodePen…</b> and paste a pen's link (codepen.io/name/pen/…). Its HTML, CSS and JavaScript load into the panes, ready to run and edit. Libraries the pen adds in CodePen's settings aren't included, so add their &lt;script&gt; or &lt;link&gt; tags if it needs them. Only public pens can be imported.</li>
   <li><b>Export to CodePen</b> opens a new CodePen tab with your HTML, CSS and JavaScript already filled in. Sign in to CodePen there and press Save to keep it. CodePen can't run PHP, so PHP parts are left out.</li>
 </ul>
 </section>
@@ -452,7 +452,7 @@
   <li><b>Back and forward</b>: the round buttons at the top of the F menu (greyed out when there's nowhere to go), your phone's back gesture, or add them to the toolbar.</li>
   <li><b>Reload</b>: the circular arrow at the end of the address bar. <b>Hard reload</b> (long-press it, F › Browse, or <kbd>Ctrl+Shift+R</kbd>) fetches everything fresh, skipping the cache, <em>without</em> logging you out. Cookies and storage are untouched.</li>
   <li><b>Find in page</b>: F › Browse › Find in page, or <kbd>Ctrl+F</kbd>.</li>
-  <li><b>Long-press</b> a link or image: open in a new tab or a separate login, open in the background, copy, share, download, or pick the element for the Full Stack Sandbox.</li>
+  <li><b>Long-press</b> a link or image: open in a new tab or a separate login, open in the background, copy, share, download, or pick the element for the Dev Studio.</li>
   <li><b>Downloads</b> go to your Downloads folder. <b>Uploads</b> (any "choose file" button on a site) open the phone's file picker.</li>
   <li><b>Pop-ups</b> such as "Sign in with Google" open as tabs in the same session, so the login finishes properly.</li>
   <li><b>Print</b> opens Android's print dialog, which can also save to PDF. <b>Save page</b> stores a complete <code>.mhtml</code> copy.</li>
@@ -495,7 +495,7 @@
   <li>snippets</li>
 </ul>
 <p>Tap the same item again to close it. It's sized to stay usable even under a fake 2K screen.</p>
-<p><b>Pick element → Sandbox</b>: tap an element once to highlight it, then tap again to send its HTML plus every CSS rule that styles it (including <code>@media</code> rules, fonts and CSS variables) to the Full Stack Sandbox. It's great for studying how a site built something.</p>
+<p><b>Pick element → Dev Studio</b>: tap an element once to highlight it, then tap again to send its HTML plus every CSS rule that styles it (including <code>@media</code> rules, fonts and CSS variables) to the Dev Studio. It's great for studying how a site built something.</p>
 </section>
 
 <section id="scratchpad" data-title="Blank page and scratchpad (no clipboard limits)">
@@ -509,9 +509,9 @@
 <p><b>F › Developer › Build Website › Blank page · code editor</b> opens an empty editor. Paste or open code, optionally set a pretend address (so relative links and images resolve), then <b>▶ Preview</b> it in a real tab.</p>
 </section>
 
-<section id="playground" data-title="Full Stack Sandbox (HTML, CSS, JS, PHP, SQL)">
-<h2>Full Stack Sandbox (HTML, CSS, JS, PHP, SQL)</h2>
-<p>Open it with the <b>sitemap button</b> in the toolbar (next to the F), or <b>F › Developer › Build Website › Full Stack Sandbox</b>. (It used to be called the Playground.) The selector at the top left switches between three modes:</p>
+<section id="playground" data-title="Dev Studio (HTML, CSS, JS, PHP, SQL)">
+<h2>Dev Studio (HTML, CSS, JS, PHP, SQL)</h2>
+<p>Open it with the <b>sitemap button</b> in the toolbar (next to the F), or <b>F › Developer › Build Website › Dev Studio</b>. (It used to be called the Playground.) The selector at the top left switches between three modes:</p>
 <p><b>Tools</b> (the toolbox button at the top) opens the app's tools from where you're building. <b>Design</b>: Color Studio, Fake screen and Site Builder. <b>Inspect</b>: <b>Preview in a tab</b> opens the preview in a browser tab with the inspector, view source and network panel, or the console. <b>Server</b>: server files, SQL Editor and Network Tools. <b>Utilities</b>: Toolbox, barcode scanner and passwords. The button turns blue while a fake screen is on.</p>
 <p><b>Fake screen</b> (in <b>Tools</b>): preview at a phone, tablet, laptop or desktop size, or a custom size, and rotate it. The preview really is that wide, so media queries and <code>innerWidth</code> behave as on that screen. It's zoomed to fit, and the label in the corner shows the size and zoom. Choose <b>Fit the preview</b> to turn it off.</p>
 <ul>
@@ -706,7 +706,7 @@
 
 <section id="builder" data-title="Site Builder">
 <h2>Site Builder</h2>
-<p><b>F › Developer › Build Website › Site Builder</b> builds a page from blocks, then hands all of its code to the Full Stack Sandbox.</p>
+<p><b>F › Developer › Build Website › Site Builder</b> builds a page from blocks, then hands all of its code to the Dev Studio.</p>
 <ul>
   <li><b>Blocks:</b> Navigation, Hero, Text, Image, Features, Gallery, Quote, Call to action, Contact form and Footer. Tap <b>Add block</b>, tap a block to edit it, and use the arrows to reorder.</li>
   <li><b>Style:</b> main, accent, background and text colors (or a palette from Color Studio), the font, and corner rounding. Starters: Business, Portfolio, Church / ministry and Blank.</li>
@@ -923,7 +923,7 @@
   <li><b>Encrypted secrets:</b> saved passwords, AI keys, Git tokens and email passwords are encrypted with a key kept in Android's secure hardware store, which can't be copied off the phone.</li>
   <li><b>Local server:</b> it only listens on the phone itself (<code>127.0.0.1</code>) and only answers to <code>127.0.0.1</code> and <code>*.localhost</code>, so a website can't trick its way in by renaming itself (DNS rebinding). Search &amp; replace and phpinfo only open from Firmament's menu, not from other apps or websites, and websites can't flip a site's settings.</li>
   <li><b>Mail server:</b> mail leaving the phone, and anything from another device on your Wi-Fi, must sign in with Firmament's SMTP password, so nothing else can send mail as you.</li>
-  <li><b>Tools stay tools:</b> Firmament's own screens can't be turned into other sites, and their connection to the app is hidden from any site shown inside them (a local site in the Sandbox's preview, a page in a device preview). Reader view strips scripts and event handlers from articles; email pictures from the internet stay hidden until you ask.</li>
+  <li><b>Tools stay tools:</b> Firmament's own screens can't be turned into other sites, and their connection to the app is hidden from any site shown inside them (a local site in Dev Studio's preview, a page in a device preview). Reader view strips scripts and event handlers from articles; email pictures from the internet stay hidden until you ask.</li>
   <li><b>Links from other apps</b> open only if they're web addresses (http or https).</li>
   <li><b>Remote debugging</b> (chrome://inspect over USB) is off unless you turn it on (Developer › Inspect). Precise mode and the network panel switch it on while they run. Other apps can't use it.</li>
   <li><b>AI:</b> each AI's key goes only to that company. The AI asks on the phone before acting on a new site, submitting forms, pressing Enter or running code, and treats text on web pages as information, not instructions. The connector works only while it's on, with a notification and Stop.</li>

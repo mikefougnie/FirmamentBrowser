@@ -54,7 +54,7 @@
 <div class="bar">
   <button onclick="Fm.close()" aria-label="Close">✕</button>
   <div class="title"><span class="fa">&#xf0e8;</span><span id="siteName">Site Builder</span></div>
-  <button class="fa" onclick="exportMenu()" aria-label="Export" title="Send to Full Stack Sandbox">&#xf1d8;</button>
+  <button class="fa" onclick="exportMenu()" aria-label="Export" title="Send to Dev Studio">&#xf1d8;</button>
   <button class="fa" onclick="moreMenu()" aria-label="More">&#xf142;</button>
 </div>
 <div class="seg" id="seg"><button data-v="blocks" class="on"><span class="fa">&#xf5fd;</span>Blocks</button><button data-v="style"><span class="fa">&#xf53f;</span>Style</button><button data-v="preview"><span class="fa">&#xf06e;</span>Preview</button></div>
@@ -351,13 +351,13 @@ function page(body, head, tail) {
 }
 function preview() {
   $('frame').srcdoc = page(markup(true), '<style>\n' + css() + '</style>\n', '<script>' + js() + '<\/script>\n' +
-    '<script>document.querySelectorAll("form").forEach(function(f){f.addEventListener("submit",function(e){if(!e.defaultPrevented){e.preventDefault();alert("In the Full Stack Sandbox or a /www site, this form saves to the database.");}});});<\/script>\n');
+    '<script>document.querySelectorAll("form").forEach(function(f){f.addEventListener("submit",function(e){if(!e.defaultPrevented){e.preventDefault();alert("In the Dev Studio or a /www site, this form saves to the database.");}});});<\/script>\n');
 }
 
 // ---------------- export ----------------
 function exportMenu() {
   var php = hasContact(), ok = Fm.phpAvailable();
-  sheet('<h3>Send to Full Stack Sandbox</h3>' +
+  sheet('<h3>Send to Dev Studio</h3>' +
     '<div class="opt" onclick="toSandbox()"><span class="fa">&#xf121;</span><span>Open as a sandbox pen<small>' + (php ? 'PHP + SQL + CSS + JS panes; the form works right away' : 'HTML, CSS and JS panes') + '</small></span></div>' +
     (ok ? '<div class="opt" onclick="siteForm()"><span class="fa">&#xf07b;</span><span>Create a site in /www<small>Separate files (index' + (php ? '.php, setup.sql with its own database' : '.html') + ', style.css, script.js), ready to edit and deploy</small></span></div>' : '') +
     '<div class="opt" onclick="closeSheet();Fm.saveFile(\'' + doc.name + '.html\', standalone())"><span class="fa">&#xf56e;</span><span>Save as one HTML file<small>' + (php ? 'Without the PHP part; the form won\'t save' : 'Everything in one file') + '</small></span></div>' +

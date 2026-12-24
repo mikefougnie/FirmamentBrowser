@@ -848,7 +848,7 @@
       return dropdown(anchor, '/www/' + f.name + '/', A);
     }
     if (f.dir) A.push(['f07c', 'Open', function () { openFiles(cur.name, rel); }]);
-    else if (!BINARY.test(f.name)) A.push(['f044', fv.pick ? 'Open in the Sandbox' : 'Edit', function () { if (fv.pick) Fm.pickFile(cur.name, rel); else Fm.openFile(cur.name, rel); }]);
+    else if (!BINARY.test(f.name)) A.push(['f044', fv.pick ? 'Open in Dev Studio' : 'Edit', function () { if (fv.pick) Fm.pickFile(cur.name, rel); else Fm.openFile(cur.name, rel); }]);
     if (f.dir || WEB.test(f.name)) A.push(['f0ac', 'Open in browser', function () { call('openPage', [cur.name, rel]); }]);
     if (/\.zip$/i.test(f.name)) A.push(['f1c6', 'Extract here', function () { call('extractHere', [cur.name, rel], function (m) { Fm.toastMsg(m); reload(); }); }]);
     if (/\.sql(\.gz)?$/i.test(f.name)) A.push(['f1c0', 'Import into the site\'s database', function () { call('importSqlFile', [cur.name, rel], function (m) { Fm.toastMsg(m, true); reload(); }); }]);
@@ -1059,9 +1059,9 @@
     var h = location.hash.slice(1);
     if (h === 'logs') showLogs();
     if (h.indexOf('path=') === 0) go(decodeURIComponent(h.slice(5)) || '/www');   // e.g. from Git: a site's files
-    if (h.indexOf('pick=') === 0) {   // opened from the Sandbox: tap a file to edit it there
+    if (h.indexOf('pick=') === 0) {   // opened from Dev Studio: tap a file to edit it there
       fv.pick = true; document.body.classList.add('picking');
-      document.querySelector('body > .bar b').textContent = 'Open in the Sandbox';
+      document.querySelector('body > .bar b').textContent = 'Open in Dev Studio';
       go(decodeURIComponent(h.slice(5)) || '/www');
     }
     if (h === 'deploy') {

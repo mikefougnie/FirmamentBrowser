@@ -504,7 +504,7 @@ open class ProjectsTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool
             } }
         }
 
-        /** Pick mode (opened from the Sandbox): hand the tapped file back and close. */
+        /** Pick mode (opened from Dev Studio): hand the tapped file back and close. */
         @JavascriptInterface fun pickFile(site: String, rel: String) = runOnUiThread {
             setResultAndFinish(Intent().putExtra("site", site).putExtra("rel", rel))
         }

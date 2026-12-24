@@ -7,7 +7,7 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * Site Builder: build a page from blocks, then send its code to the Full Stack Sandbox
+ * Site Builder: build a page from blocks, then send its code to the Dev Studio
  * (as a pen, or as a real site folder in /www with its database set up).
  */
 class BuilderTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {

@@ -246,7 +246,7 @@ class PlaygroundTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(ac
             }
             startActivity(Intent(this@PlaygroundTool, c))
         }
-        /** Open the Sites file browser at /www/<site>/<dir>; a file tapped there opens in the Sandbox. */
+        /** Open the Sites file browser at /www/<site>/<dir>; a file tapped there opens in Dev Studio. */
         @JavascriptInterface fun browseSite(site: String, dir: String) = runOnUiThread {
             val path = "/www" + (if (site.isNotEmpty()) "/$site" + (if (dir.isNotEmpty()) "/$dir" else "") else "")
             browseSite.launch(Intent(this@PlaygroundTool, ProjectsActivity::class.java).putExtra("topic", "pick=" + android.net.Uri.encode(path, "/")))
