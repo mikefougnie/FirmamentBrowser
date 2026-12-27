@@ -45,7 +45,7 @@ object Dial {
         "passwords" to Triple("Passwords", "", PasswordsActivity::class.java),
         "email" to Triple("Email", "\uf0e0", MailActivity::class.java),
         "toolbox" to Triple("Toolbox", "", ToolboxActivity::class.java),
-        "help" to Triple("Help & guide", "", HelpActivity::class.java))
+        "help" to Triple("Help & guide", "", HelpActivity::class.java)).apply { if (!BuildConfig.FULL) remove("apps") }
 
     fun data(c: Context): JSONObject {
         val p = prefs(c)

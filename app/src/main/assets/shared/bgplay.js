@@ -3,6 +3,7 @@
 // notification and keeps Firmament running while sound plays.
 (function () {
   if (window.__fmBgPlay) return; window.__fmBgPlay = true;
+  if (window.__fmStayVisible) {
   try {
     Object.defineProperty(Document.prototype, 'hidden', { configurable: true, get: function () { return false; } });
     Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get: function () { return 'visible'; } });
@@ -13,6 +14,7 @@
   window.addEventListener('visibilitychange', stop, true);
   window.addEventListener('webkitvisibilitychange', stop, true);
   document.addEventListener('visibilitychange', stop, true);
+  }
   // The app's bridge (FmMedia) can arrive after this script runs, so it is checked when a report is sent.
   var isTop = window === window.top;
   var frames = [];   // on the page on top: which embedded frames (iframes) have media playing

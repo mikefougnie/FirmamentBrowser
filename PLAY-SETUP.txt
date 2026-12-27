@@ -17,6 +17,16 @@ $1M a year, plus a 5% billing fee. From $2.99 you keep about $2.54 before tax.
 Plan on about 3 weeks from start to finish, mostly the 14-day test that Google requires.
 
 
+TWO EDITIONS
+------------
+  • Play edition (package com.firmament.browser.play): the only one to upload to Google Play.
+    No Media Grabber, one-tap App installer, stay-visible background play, or PayPal/Venmo.
+  • Advanced edition (package com.firmament.browser): everything, from GitHub Releases only.
+    NEVER upload it to Google Play.
+Before submitting: put docs/delete-account.html on your website, enter its address in the
+Data safety form's account deletion question, and delete accounts when people email you.
+
+
 STEP 1: MAKE YOUR OWN SIGNING KEY (one time, about 10 minutes)
 ---------------------------------------------------------------
 Right now builds are signed with a public test key. Google Play needs your own key.
@@ -73,12 +83,12 @@ Google Play takes an .aab "bundle", not the .apk.
 
   1. GitHub › Actions › "Build Play bundle" › Run workflow.
   2. When it finishes (about 15 minutes), open the run and download the
-     "firmament-play-aab" artifact. Unzip it: inside is app-release.aab.
+     "firmament-play-aab" artifact. Unzip it: inside is app-play-release.aab.
   3. Play Console › your app › Test and release › Testing › Closed testing ›
      Create track (or use "Alpha") › Create new release.
   4. When asked about app signing, choose "Use Google-generated key"
      (Play App Signing). Your key from step 1 becomes the "upload key".
-  5. Upload app-release.aab, write short release notes, Save.
+  5. Upload app-play-release.aab, write short release notes, Save.
 
 Google needs one uploaded build before it lets you create products, which is why
 this comes before step 5.

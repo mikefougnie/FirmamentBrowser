@@ -37,7 +37,7 @@ A desktop-class browser and web developer's toolkit for Android.
 ## Install
 Each push to `main` builds an APK in **Actions → Build APK → Artifacts → firmament-debug-apk**. Download it on your phone and install it. You'll need to allow installs from your browser or file manager.
 
-Or build it yourself: open the folder in Android Studio, or run `./gradlew assembleDebug`.
+Or build it yourself: open the folder in Android Studio, or run `./gradlew assembleAdvancedDebug` (full edition) or `./gradlew assemblePlayDebug` (Google Play edition).
 
 Per-tab logins need Android System WebView 123 or newer (update it from the Play Store).
 

@@ -40,8 +40,8 @@ jobs:
           FIRMAMENT_KEYSTORE_PASSWORD: ${{ secrets.FIRMAMENT_KEYSTORE_PASSWORD }}
           FIRMAMENT_KEY_ALIAS: ${{ secrets.FIRMAMENT_KEY_ALIAS }}
           FIRMAMENT_KEY_PASSWORD: ${{ secrets.FIRMAMENT_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon bundleRelease -PSTORE=play
+        run: ./gradlew --no-daemon bundlePlayRelease
       - uses: actions/upload-artifact@v4
         with:
           name: firmament-play-aab
-          path: app/build/outputs/bundle/release/*.aab
+          path: app/build/outputs/bundle/playRelease/*.aab

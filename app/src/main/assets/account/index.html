@@ -1,6 +1,7 @@
 <!doctype html>
 <html>
 <head>
+<script src="../shared/edition.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>Account</title>
@@ -171,6 +172,9 @@ function showSignedIn(s) {
     syncRow('notes', 'Notes', 'Your notes, with the page they came from', s.last.notes),
     el('h3', { textContent: 'Remote' }),
     remoteBox(),
+    el('h3', { textContent: 'Delete account' }),
+    el('p', { cls: 'note', textContent: 'Ask us to delete your account and its synced data. This opens an email to michaelfougnie@gmail.com.' }),
+    el('button', { textContent: 'Request account deletion', on: { click: () => Fm.requestDeletion() } }),
     el('p', { cls: 'note', textContent: 'A lock or PIN reset takes effect when that phone next checks in: when Firmament is opened, or about every 15 minutes.' }));
 }
 

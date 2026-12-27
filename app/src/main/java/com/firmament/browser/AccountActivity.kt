@@ -62,6 +62,15 @@ class AccountTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
             QeholiaWatch.schedule(this@AccountTool)
         }
 
+        /** Start a request to delete the signed-in account and its synced data. */
+        @JavascriptInterface fun requestDeletion() = runOnUiThread {
+            val user = signedInAs(this@AccountTool) ?: return@runOnUiThread
+            val mail = android.net.Uri.parse("mailto:michaelfougnie@gmail.com?subject=" + android.net.Uri.encode("Delete my Qeholia account") +
+                "&body=" + android.net.Uri.encode("Please delete my Qeholia account and its synced data.\nUsername: $user\n"))
+            runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_SENDTO, mail)) }
+                .onFailure { android.widget.Toast.makeText(this@AccountTool, "Email michaelfougnie@gmail.com to delete your account.", android.widget.Toast.LENGTH_LONG).show() }
+        }
+
         /** Open a website page in a new tab (website sign-up and help). */
         @JavascriptInterface fun openSite(path: String) {
             MainActivity.instance?.let { m -> m.runOnUiThread { m.newTab("${QeholiaTool.BASE}$path", false) } }

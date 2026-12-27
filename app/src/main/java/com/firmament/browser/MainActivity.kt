@@ -2577,6 +2577,11 @@ class MainActivity : AppCompatActivity(), TabHost {
         @android.webkit.JavascriptInterface fun providers(): String = JSONObject().apply {
             AiAgent.PROVIDERS.values.forEach { put(it.id, JSONObject().put("name", it.name).put("keyUrl", it.keyUrl).put("keyHelp", it.keyHelp)) }
         }.toString()
+        @android.webkit.JavascriptInterface fun report(text: String) = runOnUiThread {
+            val mail = android.net.Uri.parse("mailto:michaelfougnie@gmail.com?subject=" + android.net.Uri.encode("Report an AI reply (${aiCurrent()})") +
+                "&body=" + android.net.Uri.encode("What is wrong with this reply?\n\n---\n" + text.take(1500)))
+            runCatching { startActivity(Intent(Intent.ACTION_SENDTO, mail)) }.onFailure { notice("Email michaelfougnie@gmail.com to report a reply") }
+        }
         @android.webkit.JavascriptInterface fun current() = aiCurrent()
         @android.webkit.JavascriptInterface fun setCurrent(p: String) = getSharedPreferences("ai", MODE_PRIVATE).edit().putString("current", p).apply()
         @android.webkit.JavascriptInterface fun hasKey(p: String) = AiAgent.key(a, p).isNotBlank()
@@ -3685,7 +3690,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                         }
                     }.ifEmpty { listOf(MenuChoice("No sites yet", icon = "\uf05a") {}) }
                 }),
-                MenuEntry("App installer", icon = "\uf1b3", hint = "WordPress · Drupal · Joomla · Textpattern…") { start(AppsActivity::class.java) },
+                *(if (BuildConfig.FULL) arrayOf(MenuEntry("App installer", icon = "\uf1b3", hint = "WordPress · Drupal · Joomla · Textpattern…") { start(AppsActivity::class.java) }) else emptyArray()),
                 MenuEntry("New site from template", icon = "\uf5fd", choices = {
                     DevServer.TEMPLATES.map { (id, label) -> MenuChoice(label, icon = if (id == "forum") "\uf086" else "\uf044") { newFromTemplate(id) } }
                 }),
@@ -3712,7 +3717,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 MenuEntry("Clone a Git repository…", icon = "\uf0ed") { start(GitActivity::class.java, "clone") },
             )),
             MenuCategory("\uf552", "Toolbox", listOf(
-                MenuEntry("Media Grabber", icon = "\uf019", hint = "Extract video from this page or paste a URL") { startActivity(Intent(this, MediaGrabberActivity::class.java).putExtra("url", tab()?.url.orEmpty())) },
+                *(if (BuildConfig.FULL) arrayOf(MenuEntry("Media Grabber", icon = "\uf019", hint = "Extract video from this page or paste a URL") { Grabber.open(this, tab()?.url.orEmpty()) }) else emptyArray()),
                 MenuEntry("Pixel editor", icon = "\uf1fc", hint = "pixel art · layers · transparent PNGs") { start(PixelActivity::class.java) },
                 MenuEntry("Gaming keyboard", icon = "\uf11b", hint = "WASD · Space · Shift · arrows", toggle = { GameKeys.enabled(this) }) { toggleGameKeys() },
                 MenuEntry("Developer keyboard", icon = "\uf11c", hint = "Ctrl · Alt · Esc · F1–F12 · arrows", toggle = { DevKeys.enabled(this) }) { toggleDevKeys() },

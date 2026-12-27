@@ -112,7 +112,11 @@ function setBusy(b) {
   else if (typing) { typing.remove(); typing = null; }
 }
 window.claudeEvent = ev => {
-  if (ev.type === 'text') add('ai', md(ev.text));
+  if (ev.type === 'text') {
+    const m = add('ai', md(ev.text)), r = document.createElement('button');
+    r.textContent = 'Report this reply'; r.style.cssText = 'display:block;margin-top:6px;font-size:11px;opacity:.7';
+    r.onclick = () => B.report(ev.text); m.appendChild(r);
+  }
   else if (ev.type === 'tool') { const d = add('step', '<span class="fa">&#xf0e7;</span>' + esc(ev.detail)); d.classList.remove('msg'); }
   else if (ev.type === 'error') { const d = add('err', esc(ev.text)); d.classList.remove('msg'); }
   else if (ev.type === 'done') setBusy(false);

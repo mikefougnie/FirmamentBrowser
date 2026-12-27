@@ -1,6 +1,7 @@
 <!doctype html>
 <html>
 <head>
+<script src="../shared/edition.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>Dev Studio</title>
@@ -213,7 +214,7 @@
     item('f120', 'Console', toggleConsole);
     head('Server');
     item('f233', 'Server files', function () { Fm.openTool('sites'); }, '/www · databases');
-    item('f1b3', 'App installer', function () { Fm.openTool('apps'); }, 'WordPress · Drupal · Joomla…');
+    if (window.FM_FULL) item('f1b3', 'App installer', function () { Fm.openTool('apps'); }, 'WordPress · Drupal · Joomla…');
     item('f1c0', 'SQL Editor', function () { Fm.openTool('sql'); });
     item('f6ff', 'Network Tools', function () { Fm.openTool('nettools'); });
     head('CodePen');

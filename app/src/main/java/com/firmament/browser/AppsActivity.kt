@@ -9,11 +9,12 @@ class AppsTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
     override fun bridge(): Any = AppsBridge()
 
     inner class AppsBridge : BaseBridge() {
-        @JavascriptInterface fun catalog(): String = AppInstaller.catalog().toString()
+        @JavascriptInterface fun catalog(): String = if (BuildConfig.FULL) AppInstaller.catalog().toString() else "[]"
         @JavascriptInterface fun installed(): String = org.json.JSONArray(DevServer.projects().mapNotNull { s ->
             runCatching { DevServer.settings(s).optString("app") }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { JSONObject().put("site", s).put("app", it) }
         }).toString()
         @JavascriptInterface fun install(id: String, site: String, cb: String) = async(cb) {
+            check(BuildConfig.FULL) { "Not available in this edition." }
             AppInstaller.install(this@AppsTool, id, site) { stage, pct ->
                 runOnUiThread { runCatching { web.evaluateJavascript("window.appProgress&&appProgress(${JSONObject.quote(stage)},$pct)", null) } }
             }.also { runOnUiThread { DevServerService.ensure(this@AppsTool) } }

@@ -41,7 +41,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
         // off). While this tab's media is playing, the window is reported as still visible.
         override fun onWindowVisibilityChanged(visibility: Int) {
             // A video that stalls to buffer can report "not playing" for a while: keep the window up for that long too.
-            val keep = visibility != VISIBLE && (Playback.isPlaying(this@BlinkTab.id) || Playback.playedRecently(this@BlinkTab.id))
+            val keep = BuildConfig.FULL && visibility != VISIBLE && (Playback.isPlaying(this@BlinkTab.id) || Playback.playedRecently(this@BlinkTab.id))
             super.onWindowVisibilityChanged(if (keep) VISIBLE else visibility)
         }
 
@@ -187,7 +187,7 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             }
         }, "FmMedia")
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
-            if (BenchFlags.on(activity, "bgplay")) runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/bgplay.js"), setOf("*")) }
+            if (BenchFlags.on(activity, "bgplay")) runCatching { WebViewCompat.addDocumentStartJavaScript(web, (if (BuildConfig.FULL) "window.__fmStayVisible=true;\n" else "") + asset(activity, "shared/bgplay.js"), setOf("*")) }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/privacy.js"), setOf("*")) }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
             if (BenchFlags.on(activity, "notify")) runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/notify.js"), setOf("https://*", "http://*")) }

@@ -15,12 +15,31 @@ android {
         versionName = "0.55.187"
         // Modern phones are arm64. Dropping other CPU types cuts GeckoView's size by ~3/4.
         ndk { abiFilters += listOf("arm64-v8a") }
-        // "Buy me a coffee" links (gradle.properties); blank both to hide the feature.
-        buildConfigField("String", "SUPPORT_PAYPAL", "\"${project.findProperty("SUPPORT_PAYPAL") ?: ""}\"")
-        // Where Premium is sold: "auto" (Play Billing if installed from Google Play, else licence keys), "play" or "github".
-        buildConfigField("String", "STORE", "\"${project.findProperty("STORE") ?: "auto"}\"")
         buildConfigField("String", "PREMIUM_URL", "\"${project.findProperty("PREMIUM_URL") ?: ""}\"")
-        buildConfigField("String", "SUPPORT_VENMO", "\"${project.findProperty("SUPPORT_VENMO") ?: ""}\"")
+    }
+    // Two editions from one codebase.
+    //   advanced: everything, distributed from GitHub only. Never upload it to Google Play.
+    //   play:     the Google Play edition (FULL = false), without the features Play's rules don't allow.
+    flavorDimensions += "edition"
+    productFlavors {
+        create("advanced") {
+            dimension = "edition"
+            versionNameSuffix = "-advanced"
+            buildConfigField("boolean", "FULL", "true")
+            buildConfigField("String", "STORE", "\"github\"")
+            // "Buy me a coffee" links (gradle.properties); blank both to hide the feature.
+            buildConfigField("String", "SUPPORT_PAYPAL", "\"${project.findProperty("SUPPORT_PAYPAL") ?: ""}\"")
+            buildConfigField("String", "SUPPORT_VENMO", "\"${project.findProperty("SUPPORT_VENMO") ?: ""}\"")
+        }
+        create("play") {
+            dimension = "edition"
+            // Its own package name, so both editions can be installed side by side.
+            applicationIdSuffix = ".play"
+            buildConfigField("boolean", "FULL", "false")
+            buildConfigField("String", "STORE", "\"play\"")
+            buildConfigField("String", "SUPPORT_PAYPAL", "\"\"")
+            buildConfigField("String", "SUPPORT_VENMO", "\"\"")
+        }
     }
     buildFeatures { buildConfig = true }
     // One fixed key for every build, so new versions install over old ones.
@@ -76,5 +95,5 @@ dependencies {
     // GeckoView (Firefox engine). Bump to the newest release regularly for security fixes.
     implementation("org.mozilla.geckoview:geckoview:161.0.20261118180411")
     // GPL-3.0 Android yt-dlp wrapper; FFmpeg is deferred until its ARM64 runtime is verified.
-    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
+    "advancedImplementation"("io.github.junkfood02.youtubedl-android:library:0.18.1")
 }

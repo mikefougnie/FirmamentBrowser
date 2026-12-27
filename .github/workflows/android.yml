@@ -60,26 +60,26 @@ jobs:
           [ -z "$FIRMAMENT_KEYSTORE_PASSWORD" ] && unset FIRMAMENT_KEYSTORE_PASSWORD
           [ -z "$FIRMAMENT_KEY_ALIAS" ] && unset FIRMAMENT_KEY_ALIAS
           [ -z "$FIRMAMENT_KEY_PASSWORD" ] && unset FIRMAMENT_KEY_PASSWORD
-          ./gradlew --no-daemon assembleRelease
+          ./gradlew --no-daemon assembleAdvancedRelease assemblePlayRelease
       # Unit tests for the pure logic (the toolbar layout and similar). A failing test stops the release.
       - name: Unit tests
-        run: ./gradlew --no-daemon :app:testDebugUnitTest
+        run: ./gradlew --no-daemon :app:testAdvancedDebugUnitTest
       # Lint: the report is kept as an artifact; it does not block a release yet.
       - name: Lint
-        run: ./gradlew --no-daemon :app:lintDebug || true
+        run: ./gradlew --no-daemon :app:lintAdvancedDebug || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: lint-report
-          path: app/build/reports/lint-results-debug.html
+          path: app/build/reports/lint-results-advancedDebug.html
           if-no-files-found: ignore
       - name: Show resolved GeckoView version
         if: always()
-        run: ./gradlew --no-daemon -q :app:dependencies --configuration debugRuntimeClasspath | grep -m1 geckoview || true
+        run: ./gradlew --no-daemon -q :app:dependencies --configuration advancedDebugRuntimeClasspath | grep -m1 geckoview || true
       - uses: actions/upload-artifact@v4
         with:
           name: firmament-release-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/*/release/*.apk
       # Publish a Release with a direct APK download link: push a v* tag, or run this
       # workflow by hand (Actions → Build APK → Run workflow), which tags v<versionName>.
       - name: Publish release
@@ -89,7 +89,7 @@ jobs:
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then TAG="$GITHUB_REF_NAME"; else
             TAG="v$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)"; fi
-          cp app/build/outputs/apk/release/app-release.apk "Firmament-$TAG.apk"
+          cp app/build/outputs/apk/advanced/release/app-advanced-release.apk "Firmament-$TAG.apk"
           gh release create "$TAG" "Firmament-$TAG.apk" --target "$GITHUB_SHA" \
             --title "Firmament $TAG" --prerelease \
             --notes "Test build for arm64 Android phones. Download the APK on your phone and open it (allow installs from your browser). Not yet tested on a device; please report problems."

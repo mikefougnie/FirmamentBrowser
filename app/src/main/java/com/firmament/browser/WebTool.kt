@@ -302,7 +302,7 @@ object Tools {
         Def("http-timing", "HTTP timing", "\uf017", "nettools/index.html", NetToolsActivity::class.java, group = "Network", topic = "http") { NetToolsTool(it) },
         Def("port-check", "Port check", "\uf6ff", "nettools/index.html", NetToolsActivity::class.java, group = "Network", topic = "ports") { NetToolsTool(it) },
         Def("traffic-capture", "Traffic capture", "\uf0ec", "nettools/index.html", NetToolsActivity::class.java, group = "Network", topic = "traffic") { NetToolsTool(it) },
-    )
+    ).filter { BuildConfig.FULL || it.id != "apps" }   // the App installer is in the advanced edition only
     /** The tool an old activity class stands for. */
     fun byActivity(c: Class<*>) = all.firstOrNull { it.cls == c }
     private const val BASE = "https://appassets.androidplatform.net/assets/"
@@ -348,7 +348,7 @@ object Tools {
         "network-status" to listOf("network-status", "my-ip", "ip", "wifi"), "speed-test" to listOf("speed-test", "speedtest"), "ping" to listOf("ping"),
         "traceroute" to listOf("traceroute", "tracert"), "dns-lookup" to listOf("dns-lookup", "dns", "dig", "nslookup"), "http-timing" to listOf("http-timing", "waterfall"),
         "port-check" to listOf("port-check", "ports", "port-scan"), "traffic-capture" to listOf("traffic-capture", "packet-capture", "pcap", "traffic"),
-    )
+    ).filterKeys { BuildConfig.FULL || it != "apps" }
     /** Names for one tool inside another: firmament://password-maker is the Toolbox at its Password maker. */
     private val SUB: Map<String, Pair<String, String>> = mapOf(
         "server-logs" to ("files" to "logs"), "logs" to ("files" to "logs"), "deploy" to ("files" to "deploy"),
