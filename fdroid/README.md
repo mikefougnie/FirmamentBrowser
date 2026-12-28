@@ -1,7 +1,13 @@
 # F-Droid port work
 
-This directory tracks the full-featured F-Droid port. See [FDROID_PORT_PLAN.md](../docs/FDROID_PORT_PLAN.md) for architecture, blockers, phases, and feature-parity acceptance criteria.
+Firmament is intended to be one fully featured, free application. There is no Premium tier, payment SDK, license-key unlock, or purchase-based feature gate.
 
-The F-Droid flavor is not yet ready to build or submit. In particular, the existing native PHP/MariaDB staging script downloads Termux binary packages, and the app currently compiles Play Billing in the common source set. GeckoView artifact acceptance and yt-dlp runtime behavior also need review.
+See [FDROID_PORT_PLAN.md](../docs/FDROID_PORT_PLAN.md) for the architecture, source-build strategy, blockers, phases, and feature-parity acceptance criteria.
 
-Do not submit this branch to F-Droid until the blocking items and regression checklist are resolved.
+The F-Droid build is not yet ready to submit. The main blockers are:
+
+- The current PHP/MariaDB pipeline stages precompiled Termux .deb binaries; it must be replaced with pinned Android source builds.
+- F-Droid maintainers must confirm whether the exact GeckoView artifact from Mozilla Maven is acceptable; a Mozilla source-build is the fallback.
+- The exact youtubedl-android AAR contents, bundled Python/yt-dlp executables, licenses, and update behavior must be audited; source-build components if the artifact is not accepted.
+
+Do not submit this branch until the blockers and feature-regression checklist are resolved.
