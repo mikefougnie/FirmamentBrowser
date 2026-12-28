@@ -3449,7 +3449,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             "Settings & Help" -> linkedMapOf("Look & Feel" to listOf("Theme", "Tab bar colour", "Tab accents", "App icon", "Menu button icon", "Nav bar & extra tool bar"),
                 "Browsing" to listOf("Home page", "Search engine", "Desktop sites by default", "Pop out videos when leaving", "Spell check in pages", "Android spell checker"),
                 "Your settings" to listOf("Export my settings…", "Import settings…"),
-                "About" to listOf("About Firmament", "Firmament Premium", "Legal & licences", "Help & guide", "Buy me a coffee"),
+                "About" to listOf("About Firmament", "Legal & licences", "Help & guide", "Buy me a coffee"),
                 "Diagnostics" to listOf("Benchmark")) to null
             else -> return c.entries
         }
