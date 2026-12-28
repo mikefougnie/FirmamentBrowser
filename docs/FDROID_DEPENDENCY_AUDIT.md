@@ -42,9 +42,11 @@ The app uses only the `library:0.18.1` artifact; it does not declare the optiona
 
 A third-party inspection of the 0.18.1 release reports bundled yt-dlp, CPython 3.12.11, QuickJS, and Termux-built native runtime components. This makes exact AAR inspection and provenance records necessary; the Maven Central location alone does not prove that every payload is acceptable.
 
-The app's current `MediaGrabService.updateYtDlp()` invokes `YoutubeDL.updateYoutubeDL(..., STABLE)`. It is called automatically when the saved update time is older than 12 hours and again after a download failure. That is a silent executable update path. F-Droid policy requires explicit, informed opt-in before an app downloads additional executable binaries.
+The app previously invoked `YoutubeDL.updateYoutubeDL(..., STABLE)` automatically every 12 hours and after download failures. That was a silent executable update path. F-Droid policy requires explicit, informed opt-in before an app downloads additional executable binaries.
 
-**Decision:** keep Media Grabber and its existing UI. The default F-Droid behavior must use the executable shipped in the reviewed build and must not silently download a replacement. If an update path is retained, expose a clearly explained user-initiated action that makes the user aware they are opting to download executable code outside F-Droid's review. Test that ordinary downloads work without invoking an updater. Do not bundle FFmpeg unless the current feature demonstrably needs it.
+**Implemented on this branch:** Media Grabber now shows an unchecked-by-default opt-in labeled "Allow yt-dlp executable updates outside app updates". Enabling it opens a confirmation explaining that the app will download and replace executable code independently of Firmament updates. The preference is saved only after confirmation. With the default setting, downloads use the yt-dlp executable bundled in the reviewed app build and neither the periodic updater nor the failure-retry updater runs. This change needs a successful Android build and device test before it can be considered verified.
+
+Do not bundle FFmpeg unless the current feature demonstrably needs it.
 
 ## 4. Monetization cleanup
 
@@ -67,9 +69,9 @@ Before changing release signing, compare the certificate fingerprints of existin
 
 ## Next engineering sequence
 
-1. Remove the silent yt-dlp updater or replace it with an explicit user-initiated update flow.
+1. Build and device-test the new yt-dlp executable-update consent flow.
 2. Move lifecycle behavior out of `Premium.kt`, migrate every remaining caller, and remove the compatibility shim.
-3. Rewrite obsolete README and Play setup text to describe one fully free app.
+3. README and Play setup text have been updated to describe one fully free app; finish checking all in-app and legal copy.
 4. Create pinned PHP/MariaDB source manifests and build the first ARM64 proof of concept.
 5. Obtain maintainer guidance on GeckoView and record the decision.
 6. Inspect and record the exact 0.18.1 AAR contents, hashes, licenses, and corresponding source/build inputs.
