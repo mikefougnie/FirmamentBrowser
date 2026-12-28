@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Make Termux binaries loadable from an APK's native library folder.
+"""Stage source-built Android/Termux-recipe executables and libraries into an APK's native library folder.
 
 APKs may only ship files named lib*.so in lib/<abi>/, and Android only executes files
 from there. So: copy each executable and shared library under a flat lib*.so name,
 rewrite DT_NEEDED entries to the new names, drop RUNPATH (we set LD_LIBRARY_PATH),
 and write runtime-manifest.json describing what's where.
 
-usage: flatten-elf.py <termux-usr> <out-jniLibs-dir> <out-assets-dir>
+usage: flatten-elf.py <source-built-prefix> <out-jniLibs-dir> <out-assets-dir>
 """
 import json, os, re, subprocess, sys
 
