@@ -3754,7 +3754,6 @@ class MainActivity : AppCompatActivity(), TabHost {
             )),
             MenuCategory("\uf013", "Settings & Help", listOf(
                 MenuEntry("Help & guide", icon = "\uf059") { start(HelpActivity::class.java) },
-                MenuEntry("Firmament Premium", icon = "\uf521", value = { if (Premium.isPremium) "\u2713 unlocked" else "Get it" }) { Premium.offer() },
             ) + (if (Support.links().isNotEmpty()) listOf(MenuEntry("Buy me a coffee", icon = "\uf7b6") { Support.show(this, fromMenu = true) }) else emptyList()) + listOf(
                 MenuEntry("Export my settings…", icon = "\uf56e", hint = "a Firmament User Settings file") { exportSettings() },
                 MenuEntry("Import settings…", icon = "\uf56f", hint = "load a .firmament file") { settingsImport.launch(arrayOf("*/*")) },
