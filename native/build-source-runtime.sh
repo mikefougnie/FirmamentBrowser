@@ -5,6 +5,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="${1:-$ROOT/build/native}"
+mkdir -p "$OUT"
+OUT="$(cd "$OUT" && pwd)"
 LOCK="$ROOT/native/termux-build.lock"
 # shellcheck disable=SC1090
 source "$LOCK"
@@ -106,7 +108,7 @@ test -f "$PREFIX/etc/tls/cert.pem"
 # Normalize timestamps and archive entry ordering so the generated runtime asset
 # does not inherit the wall-clock time or filesystem traversal order of the runner.
 find "$PREFIX/share/mariadb" "$PREFIX/etc/tls" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
-(cd "$STAGE" && find share/mariadb etc/tls -type f -print | LC_ALL=C sort | zip -X -q "$OUT/assets/runtime-share.zip" -@)
+(cd "$PREFIX" && find share/mariadb etc/tls -type f -print | LC_ALL=C sort | zip -X -q "$OUT/assets/runtime-share.zip" -@)
 
 # Ensure every packaged ELF is Android ARM64 and the Java runtime sees the exact
 # expected paths. The on-device test suite remains the final compatibility gate.
