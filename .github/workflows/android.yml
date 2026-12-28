@@ -31,10 +31,14 @@ jobs:
           mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/assets/devserver
           cp build/native/jniLibs/arm64-v8a/*.so app/src/main/jniLibs/arm64-v8a/
           cp build/native/assets/* app/src/main/assets/devserver/
-          cp build/native/source-build-manifest.json app/src/main/assets/devserver/
           test -f app/src/main/assets/devserver/runtime-share.zip
           test -f app/src/main/assets/devserver/runtime-manifest.json
           ls -lh app/src/main/jniLibs/arm64-v8a app/src/main/assets/devserver
+      - name: Upload native runtime build provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-runtime-source-manifest
+          path: build/native/source-build-manifest.json
       - name: Use private signing key if configured
         env:
           KS: ${{ secrets.FIRMAMENT_KEYSTORE_B64 }}
