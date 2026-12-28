@@ -8,7 +8,7 @@ This is an engineering inventory, not a declaration of F-Droid approval. Maintai
 
 | Area | Current implementation | F-Droid issue | Required action |
 |---|---|---|---|
-| PHP + MariaDB | CI downloads Termux package index and prebuilt .deb files, then repackages ELF binaries | Not a source build; package versions and hashes are not pinned by the script | Replace with pinned source builds and a complete Android ARM64 dependency closure |
+| PHP + MariaDB | `native/build-source-runtime.sh` checks out pinned Termux recipes and builds PHP/MariaDB plus the dependency closure from source with `-F`; locally generated `.deb` files are unpacked and staged | GitHub CI source build is implemented, but it has not yet completed or passed Android runtime parity tests; Docker-based builder still needs an F-Droid-host build path | Run CI build, verify all ELF dependencies, test on ARM64 device, then port the same pinned recipe build to F-Droid's non-Docker build environment |
 | GeckoView | `org.mozilla.geckoview:geckoview:161.0.20261118180411` from `https://maven.mozilla.org/maven2/` | Mozilla Maven is not among the trusted Maven examples explicitly listed in current F-Droid policy | Ask maintainers about this exact artifact; retain GeckoView and prepare Mozilla source-build fallback |
 | Media Grabber | `io.github.junkfood02.youtubedl-android:library:0.18.1` from Maven Central | Library bundles executable/runtime payloads; automatic yt-dlp updates download executable code without explicit opt-in | Verify exact artifact provenance and licenses; remove silent updater and make any executable update explicit |
 | Billing / paid access | Billing dependency, PlayBilling source, Premium shim, and license-key generator are removed on this branch | Build/test the now-unconditional feature paths and finish a full repository-wide stale-copy scan | Verify sync, remote lock, AI, site creation, site sharing, and FTP/SFTP deployment without any entitlement state |
@@ -16,19 +16,20 @@ This is an engineering inventory, not a declaration of F-Droid approval. Maintai
 
 ## 1. PHP and MariaDB
 
-The current `native/fetch-termux-runtime.sh`:
+The old live-index downloader has been removed. The replacement is:
 
-- Downloads the live Termux package index.
-- Resolves package dependencies from that moving index.
-- Downloads precompiled Termux `.deb` packages.
-- Extracts them and runs `flatten-elf.py` to rewrite ELF names and stage native libraries.
-- Does not verify a pinned package-index snapshot or per-package SHA-256 manifest.
+- `native/termux-build.lock` pins the Termux package-recipe commit, package-builder container digest, target architecture, PHP version, and MariaDB version.
+- `native/build-source-runtime.sh` checks out that exact Termux recipe revision, verifies the PHP/MariaDB recipe versions and source SHA-256 declarations, then invokes the Termux build system with `-F` so the complete package dependency closure is built from source rather than fetched as prebuilt packages.
+- The Termux package builder container is pinned by immutable SHA-256 digest. Build environment variables normalize locale, timezone, and source epoch.
+- The generated .deb files are local build intermediates only. The script records package versions and hashes, extracts them, flattens the Android ARM64 ELF files, fails on unresolved shared-library dependencies, and generates the exact `runtime-share.zip` asset consumed by `DevServer.ensureRuntime()`.
+- `.github/workflows/android.yml` now builds and stages this source-built runtime before Gradle. The manual native-runtime workflow uses the same script.
+- `native/fetch-termux-runtime.sh`, which downloaded the live Termux package index and prebuilt .deb files, has been deleted.
 
-The current Android and Play workflows invoke this script to stage the local server runtime. The F-Droid build cannot use this pipeline as-is.
+Pinned initial source inputs are Termux packages commit `828cece5915f88a60bf648186d57d3d654eb9842`, PHP `8.5.14`, MariaDB `13.1.2`, and builder image digest `sha256:44999857244619e25bc8e3427904a16d36cc0c0e087704af039e5bdf94814ac9`.
 
-**Decision:** preserve local PHP and MariaDB. Build from pinned upstream source using Android NDK/Clang and adapted Termux build recipes. Generate a lock manifest for source revisions, source URLs, hashes, patches, configure flags, toolchain versions, and produced artifacts. Do not treat Termux .deb files as source inputs.
+**Important status:** the source-build pipeline is implemented in the repository, but its first GitHub Actions build has not yet been confirmed successful and no Android device regression has been run. The exact runtime contract remains the one already consumed by `DevServer.kt`: `libphp_exe.so`, `libmariadbd_exe.so`, `libmariadb_exe.so`, PHP extensions, MariaDB system SQL/charsets, and TLS certificates under the existing app-private runtime layout. Do not call server parity verified until tests cover PHP extensions, server startup/shutdown, DB initialization, root password setup, database operations, imports/exports, and representative existing projects.
 
-**First proof of concept:** build one small PHP configuration for ARM64 Android and run it on-device before attempting the full PHP extension set. In parallel, prove MariaDB's configure/build/link/start path with the required storage engine. Do not switch CI until the native server parity matrix passes.
+**F-Droid integration remains a separate required step:** the current CI invokes Termux's documented Docker builder. F-Droid's build server must compile the same pinned recipes within its own build environment without relying on a nested Docker daemon or on CI-produced native binaries. Port the recipe/build invocation to that host environment before submitting the app.
 
 ## 2. GeckoView
 
@@ -75,4 +76,4 @@ Before changing release signing, compare the certificate fingerprints of existin
 4. Create pinned PHP/MariaDB source manifests and build the first ARM64 proof of concept.
 5. Obtain maintainer guidance on GeckoView and record the decision.
 6. Inspect and record the exact 0.18.1 AAR contents, hashes, licenses, and corresponding source/build inputs.
-7. Make release signing fail closed and verify upgrade continuity.
+7. Build and run the pinned PHP/MariaDB source pipeline, then test server parity on an ARM64 Android device.\n8. Port the native source build to F-Droid's non-Docker build environment.\n9. Build-test the new release-signing behavior with and without production secrets, then verify upgrade continuity.
