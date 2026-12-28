@@ -50,7 +50,7 @@ export TERMUX_DOCKER_USE_SUDO=true
 export TERMUX_DOCKER_RUN_EXTRA_ARGS="--volume $OUT:$OUT"
 export SOURCE_DATE_EPOCH="$(git -C "$TERMUX_DIR" show -s --format=%ct "$TERMUX_PACKAGES_COMMIT")"
 export TERMUX_DOCKER_EXEC_EXTRA_ARGS="--env SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH --env TZ=UTC --env LC_ALL=C"
-"$TERMUX_DIR/scripts/run-docker.sh" ./build-package.sh -F -o output php mariadb
+(cd "$TERMUX_DIR" && ./scripts/run-docker.sh ./build-package.sh -F -o output php mariadb)
 
 mapfile -t DEBS < <(find "$PKG_OUT" -type f -name '*.deb' -print | sort)
 if (("${#DEBS[@]}" == 0)); then
@@ -91,7 +91,7 @@ test -x "$PREFIX/bin/php"
 test -x "$PREFIX/bin/mariadbd"
 test -x "$PREFIX/bin/mariadb"
 
-"$TERMUX_DIR/scripts/run-docker.sh" python3 /home/builder/termux-packages/firmament-flatten-elf.py "$PREFIX" "$OUT/jniLibs/arm64-v8a" "$OUT/assets"
+(cd "$TERMUX_DIR" && ./scripts/run-docker.sh python3 /home/builder/termux-packages/firmament-flatten-elf.py "$PREFIX" "$OUT/jniLibs/arm64-v8a" "$OUT/assets")
 
 # Fail closed on missing executables or unresolved shared libraries.
 python3 - "$OUT/assets/runtime-manifest.json" <<'PY'
@@ -120,7 +120,7 @@ test -f "$PREFIX/etc/tls/cert.pem"
 
 # Normalize timestamps and archive entry ordering for the runtime data asset.
 find "$PREFIX/share/mariadb" "$PREFIX/etc/tls" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
-"$TERMUX_DIR/scripts/run-docker.sh" bash -c 'cd "$1" && find share/mariadb etc/tls -type f -print | LC_ALL=C sort | zip -X -q "$2" -@' _ "$PREFIX" "$OUT/assets/runtime-share.zip"
+(cd "$TERMUX_DIR" && ./scripts/run-docker.sh bash -c 'cd "$1" && find share/mariadb etc/tls -type f -print | LC_ALL=C sort | zip -X -q "$2" -@' _ "$PREFIX" "$OUT/assets/runtime-share.zip")
 
 # Ensure every packaged ELF is Android ARM64. On-device tests remain the final
 # compatibility gate for execution, database migration, and PHP module loading.
