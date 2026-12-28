@@ -28,7 +28,7 @@ The Play, F-Droid, and GitHub APKs should have the same feature set and shared a
 
 ### A. PHP + MariaDB runtime — critical source-build project
 
-Current `native/fetch-termux-runtime.sh` downloads Termux package indexes and precompiled .deb packages, extracts them, and flattens ELF files into JNI libraries. This is not suitable as the F-Droid build path.
+The former `native/fetch-termux-runtime.sh` downloader has been deleted. The new `native/build-source-runtime.sh` pins the Termux package-recipe commit and builder image digest, uses the Termux build system's `-F` mode to compile PHP, MariaDB, and their complete package dependency closure from source for aarch64, then extracts only the locally generated .deb build outputs and stages their ELF/data files. The Android APK workflow now runs this source build before Gradle. The first build and on-device parity tests are still pending. The current implementation uses Docker; F-Droid integration still requires running the same pinned source recipes in F-Droid's non-Docker build environment, without consuming CI-produced binaries.
 
 **Target solution: a pinned Android native toolchain build using Termux package recipes as engineering references, not as a source of precompiled package binaries.**
 
