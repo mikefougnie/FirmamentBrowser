@@ -11,7 +11,7 @@ This is an engineering inventory, not a declaration of F-Droid approval. Maintai
 | PHP + MariaDB | CI downloads Termux package index and prebuilt .deb files, then repackages ELF binaries | Not a source build; package versions and hashes are not pinned by the script | Replace with pinned source builds and a complete Android ARM64 dependency closure |
 | GeckoView | `org.mozilla.geckoview:geckoview:161.0.20261118180411` from `https://maven.mozilla.org/maven2/` | Mozilla Maven is not among the trusted Maven examples explicitly listed in current F-Droid policy | Ask maintainers about this exact artifact; retain GeckoView and prepare Mozilla source-build fallback |
 | Media Grabber | `io.github.junkfood02.youtubedl-android:library:0.18.1` from Maven Central | Library bundles executable/runtime payloads; automatic yt-dlp updates download executable code without explicit opt-in | Verify exact artifact provenance and licenses; remove silent updater and make any executable update explicit |
-| Billing / paid access | Billing dependency and PlayBilling source are absent from the inspected branch; Premium compatibility shim returns true | Remaining legacy Premium-named call sites and old user-facing docs need cleanup | Migrate remaining call sites, then remove shim and obsolete copy |
+| Billing / paid access | Billing dependency, PlayBilling source, Premium shim, and license-key generator are removed on this branch | Build/test the now-unconditional feature paths and finish a full repository-wide stale-copy scan | Verify sync, remote lock, AI, site creation, site sharing, and FTP/SFTP deployment without any entitlement state |
 | Signing | Gradle falls back to a public test keystore when production environment variables are absent | That fallback must never be used for a public release | Require production signing for release artifacts; keep debug signing separate |
 
 ## 1. PHP and MariaDB
@@ -50,9 +50,9 @@ Do not bundle FFmpeg unless the current feature demonstrably needs it.
 
 ## 4. Monetization cleanup
 
-The inspected branch has already removed the Play Billing Gradle dependency and the `PlayBilling.kt` source file. `Premium.kt` is currently a temporary compatibility shim: `isPremium` and `requirePro()` always return true, and it also hosts activity lifecycle setup. Several callers still reference the compatibility API.
+The branch has now removed the Play Billing Gradle dependency, `PlayBilling.kt`, the `Premium.kt` shim, the license-key generator, and the obsolete `PREMIUM_URL` Gradle property. All discovered Kotlin call sites have been migrated: sync, remote lock, AI access, site creation/import, phone-to-phone site sharing, and FTP/SFTP deployment no longer check an entitlement. The activity lifecycle callback was moved to `AppUiLifecycle.kt`. The start page no longer displays a tier label, the Premium menu entry and help section are removed, and the README, Play setup guide, and legal page describe the free product.
 
-Do not delete this shim until its non-payment lifecycle responsibilities have been moved to a neutral application component and all callers have been migrated. Then delete the shim and remove stale Premium wording from README, Play setup instructions, in-app copy, and legal text. All existing functionality must remain available.
+**Still required:** build and device-test every formerly gated path, then scan the entire branch for any missed premium wording or feature restrictions. Do not claim parity until those tests pass.
 
 ## 5. Signing
 
