@@ -660,7 +660,6 @@ object DevServer {
      *  - loose site files at the top (the site is named [fallback]).
      */
     fun importBundle(input: InputStream, fallback: String): Bundle {
-        Premium.checkNewSite()
         val tmp = File(tmpDir, "bundle-${System.nanoTime()}"); tmp.mkdirs()
         extract(input, tmp)
         fun isSql(f: File) = f.isFile && f.name.lowercase().let { it.endsWith(".sql") || it.endsWith(".sql.gz") }
