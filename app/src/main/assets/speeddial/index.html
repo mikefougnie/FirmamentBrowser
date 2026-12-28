@@ -213,7 +213,7 @@
 </head>
 <body>
 <header class="hdr">
-  <div class="logo"><b>Firmament<span class="tierSlot"></span></b><i>Your window to creation</i></div>
+  <div class="logo"><b>Firmament</b><i>Your window to creation</i></div>
   <div class="dots"><i></i><i></i><i></i></div>
   <button class="gear fa" id="gear" aria-label="Customise">&#xf013;</button>
 </header>
@@ -246,22 +246,13 @@
 <script src="../shared/sortable.js"></script>
 <script>
   var B = window.FmDial, D = {};
-  function showTier() {
-    var pro = false;
-    try { pro = B && B.premium(); } catch (e) {}
-    document.querySelectorAll('.tierSlot').forEach(function (t) {
-      t.innerHTML = pro ? '<span class="gold">Premium</span>' : '<span class="tier">(free)</span><button class="getpro">Get Premium</button>';
-      var g = t.querySelector('.getpro'); if (g) g.onclick = function (e) { e.preventDefault(); if (B) B.getPremium(); };
-    });
-  }
-  document.addEventListener('DOMContentLoaded', showTier); if (document.readyState !== 'loading') setTimeout(showTier, 0);
   try { D = JSON.parse(B ? B.data() : '{}'); } catch (e) {}
   D.tiles = D.tiles || []; D.features = D.features || []; D.shown = D.shown || [];
   // Coming back to this page (Back, or restored from memory) can ask before the browser knows
   // this tab is showing the start page, and get nothing: ask again until the tiles arrive.
   function reloadData(n) {
     var x = null; try { x = JSON.parse(B.data()); } catch (e) {}
-    if (x && x.tiles) { D = x; D.tiles = D.tiles || []; D.features = D.features || []; D.shown = D.shown || []; render(); applyWallpaper(); showTier(); return; }
+    if (x && x.tiles) { D = x; D.tiles = D.tiles || []; D.features = D.features || []; D.shown = D.shown || []; render(); applyWallpaper(); return; }
     if (n > 0) setTimeout(function () { reloadData(n - 1); }, 150);
   }
   if (B && !D.tiles.length && !D.features.length) setTimeout(function () { reloadData(30); }, 50);
@@ -391,7 +382,7 @@
     document.body.style.setProperty('--dim', String((D.dim == null ? 35 : D.dim) / 100));
   }
   /** Called by the app after the wallpaper changes. */
-  window.fmRefresh = function () { showTier(); try { var n = JSON.parse(B.data()); D.wallpaper = n.wallpaper; D.wallpaperKind = n.wallpaperKind; D.dim = n.dim;
+  window.fmRefresh = function () { try { var n = JSON.parse(B.data()); D.wallpaper = n.wallpaper; D.wallpaperKind = n.wallpaperKind; D.dim = n.dim;
     if (n.features && !document.querySelector('.fm-lift')) { D.features = n.features; render(); } } catch (e) {} applyWallpaper(); };
   applyWallpaper();
   $('f').onsubmit = function (e) {
