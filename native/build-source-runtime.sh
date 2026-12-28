@@ -17,7 +17,7 @@ STAGE="$OUT/stage"
 PREFIX_REL="data/data/com.termux/files/usr"
 PREFIX="$STAGE/$PREFIX_REL"
 
-for tool in git docker dpkg-deb patchelf readelf python3 unzip zip sha256sum; do
+for tool in git docker dpkg-deb readelf python3 sha256sum; do
   command -v "$tool" >/dev/null || { echo "Missing build utility: $tool" >&2; exit 1; }
 done
 
@@ -27,6 +27,8 @@ mkdir -p "$OUT" "$STAGE" "$OUT/jniLibs/arm64-v8a" "$OUT/assets"
 git clone --filter=blob:none https://github.com/termux/termux-packages.git "$TERMUX_DIR"
 git -C "$TERMUX_DIR" checkout --detach "$TERMUX_PACKAGES_COMMIT"
 test "$(git -C "$TERMUX_DIR" rev-parse HEAD)" = "$TERMUX_PACKAGES_COMMIT"
+# Run ELF rewriting and zip creation inside the pinned builder image, not on the runner.
+cp "$ROOT/native/flatten-elf.py" "$TERMUX_DIR/firmament-flatten-elf.py"
 
 # Guard against silently changing PHP or MariaDB when the upstream branch moves.
 grep -Fq "TERMUX_PKG_VERSION=\"$PHP_VERSION\"" "$TERMUX_DIR/packages/php/build.sh"
@@ -45,6 +47,7 @@ PATCH_SHA256="$(sha256sum "$ROOT/native/patches/php-runtime-dependencies.patch" 
 export TERMUX_BUILDER_IMAGE_NAME="$TERMUX_BUILDER_IMAGE"
 export CONTAINER_NAME="firmament-termux-source-builder"
 export TERMUX_DOCKER_USE_SUDO=true
+export TERMUX_DOCKER_RUN_EXTRA_ARGS="--volume $OUT:$OUT"
 export SOURCE_DATE_EPOCH="$(git -C "$TERMUX_DIR" show -s --format=%ct "$TERMUX_PACKAGES_COMMIT")"
 export TERMUX_DOCKER_EXEC_EXTRA_ARGS="--env SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH --env TZ=UTC --env LC_ALL=C"
 "$TERMUX_DIR/scripts/run-docker.sh" ./build-package.sh -F -o output php mariadb
@@ -88,7 +91,7 @@ test -x "$PREFIX/bin/php"
 test -x "$PREFIX/bin/mariadbd"
 test -x "$PREFIX/bin/mariadb"
 
-python3 "$ROOT/native/flatten-elf.py" "$PREFIX" "$OUT/jniLibs/arm64-v8a" "$OUT/assets"
+"$TERMUX_DIR/scripts/run-docker.sh" python3 /home/builder/termux-packages/firmament-flatten-elf.py "$PREFIX" "$OUT/jniLibs/arm64-v8a" "$OUT/assets"
 
 # Fail closed on missing executables or unresolved shared libraries.
 python3 - "$OUT/assets/runtime-manifest.json" <<'PY'
@@ -117,7 +120,7 @@ test -f "$PREFIX/etc/tls/cert.pem"
 
 # Normalize timestamps and archive entry ordering for the runtime data asset.
 find "$PREFIX/share/mariadb" "$PREFIX/etc/tls" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
-(cd "$PREFIX" && find share/mariadb etc/tls -type f -print | LC_ALL=C sort | zip -X -q "$OUT/assets/runtime-share.zip" -@)
+"$TERMUX_DIR/scripts/run-docker.sh" bash -c 'cd "$1" && find share/mariadb etc/tls -type f -print | LC_ALL=C sort | zip -X -q "$2" -@' _ "$PREFIX" "$OUT/assets/runtime-share.zip"
 
 # Ensure every packaged ELF is Android ARM64. On-device tests remain the final
 # compatibility gate for execution, database migration, and PHP module loading.
