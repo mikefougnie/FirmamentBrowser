@@ -1,6 +1,6 @@
 # F-Droid port: full-featured, source-built edition
 
-Status: planning and audit branch. No production behavior is changed by this document yet.
+Status: active engineering branch. Monetization gates have been removed and GitHub CI now source-builds the local PHP/MariaDB runtime for Android ARM64. Build success, device parity, and F-Droid-host integration remain unverified.
 
 ## Product requirement
 
