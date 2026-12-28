@@ -22,8 +22,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       # Build the complete PHP/MariaDB runtime closure from pinned upstream source.
       # No prebuilt Termux .deb is downloaded or consumed.
-      - name: Install native build utilities
-        run: sudo apt-get update && sudo apt-get install -y patchelf zip
       - name: Build PHP + MariaDB from source (Android ARM64)
         run: bash native/build-source-runtime.sh build/native
       - name: Stage source-built PHP + MariaDB into the APK
