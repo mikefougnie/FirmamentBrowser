@@ -34,6 +34,7 @@ def flat(stem):
 # 1) shared libraries (real files only; symlinks just alias sonames)
 libdir = os.path.join(usr, "lib")
 for root, dirs, fs in os.walk(libdir):
+    dirs.sort(); fs.sort()
     rel = os.path.relpath(root, libdir)
     if rel.count(os.sep) > 1: continue
     for name in fs:
@@ -50,6 +51,7 @@ for root, dirs, fs in os.walk(libdir):
 
 # 1b) symlinked names (libfoo.so -> libfoo.so.1.2) resolve to the same flat file
 for root, dirs, fs in os.walk(libdir):
+    dirs.sort(); fs.sort()
     for name in fs:
         p = os.path.join(root, name)
         if os.path.islink(p) and ".so" in name:
@@ -96,7 +98,7 @@ manifest = {
     "unresolved": unresolved,
     "pluginNames": {n: src.rsplit("/", 1)[-1] for src, n, k, rel in files if rel.startswith(("mariadb", "mysql"))},
 }
-json.dump(manifest, open(os.path.join(assets, "runtime-manifest.json"), "w"), indent=1)
+json.dump(manifest, open(os.path.join(assets, "runtime-manifest.json"), "w"), indent=1, sort_keys=True)
 print(json.dumps({k: (v if k != "unresolved" else list(v)) for k, v in manifest.items()}, indent=1))
 print("files:", len(files))
 for d in ["share/mariadb", "etc"]:
