@@ -42,6 +42,8 @@ grep -Eq '^TERMUX_PKG_SHA256=[0-9a-f]{64}$' "$TERMUX_DIR/packages/mariadb/build.
 export TERMUX_BUILDER_IMAGE_NAME="$TERMUX_BUILDER_IMAGE"
 export CONTAINER_NAME="firmament-termux-source-builder"
 export TERMUX_DOCKER_USE_SUDO=true
+export SOURCE_DATE_EPOCH="$(git -C "$TERMUX_DIR" show -s --format=%ct "$TERMUX_PACKAGES_COMMIT")"
+export TERMUX_DOCKER_EXEC_EXTRA_ARGS="--env SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH --env TZ=UTC --env LC_ALL=C"
 "$TERMUX_DIR/scripts/run-docker.sh" ./build-package.sh -F -o output php mariadb
 
 mapfile -t DEBS < <(find "$PKG_OUT" -type f -name '*.deb' -print | sort)
