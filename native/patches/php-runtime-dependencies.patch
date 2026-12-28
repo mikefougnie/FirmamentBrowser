@@ -1,0 +1,7 @@
+diff --git a/packages/php/build.sh b/packages/php/build.sh
+index 0000000..0000000 100644
+--- a/packages/php/build.sh
++++ b/packages/php/build.sh
+@@
+-TERMUX_PKG_DEPENDS="capstone, libandroid-glob, libandroid-support, libbz2, libc++, libcurl, libffi, libgmp, libiconv, libicu, libresolv-wrapper, libsqlite, libxml2, libxslt, libzip, oniguruma, openssl, pcre2, readline, tidy, zlib"
++TERMUX_PKG_DEPENDS="capstone, libandroid-glob, libandroid-support, libbz2, libc++, libcurl, libffi, libgd, libgmp, libiconv, libicu, libresolv-wrapper, libsqlite, libxml2, libxslt, libzip, oniguruma, openldap, openssl, pcre2, readline, tidy, zlib"
