@@ -34,8 +34,8 @@ grep -Fq "TERMUX_PKG_VERSION=\"2:$MARIADB_VERSION\"" "$TERMUX_DIR/packages/maria
 grep -Eq '^TERMUX_PKG_SHA256=[0-9a-f]{64}$' "$TERMUX_DIR/packages/php/build.sh"
 grep -Eq '^TERMUX_PKG_SHA256=[0-9a-f]{64}$' "$TERMUX_DIR/packages/mariadb/build.sh"
 
-# The pinned PHP recipe enables external GD and LDAP modules but omits their
-# runtime packages from TERMUX_PKG_DEPENDS. Add those source-built libraries
+# The pinned PHP recipe enables external GD, LDAP, and sodium modules but omits
+# their runtime packages from TERMUX_PKG_DEPENDS. Add those source-built libraries
 # explicitly so the extensions remain present and loadable in the app.
 git -C "$TERMUX_DIR" apply "$ROOT/native/patches/php-runtime-dependencies.patch"
 PATCH_SHA256="$(sha256sum "$ROOT/native/patches/php-runtime-dependencies.patch" | cut -d ' ' -f1)"
@@ -101,6 +101,13 @@ if missing:
 unresolved = m.get("unresolved", {})
 if unresolved:
     raise SystemExit("Unresolved ELF dependencies: " + json.dumps(unresolved, indent=2))
+expected_extensions = {
+    "libphpext_gd.so", "libphpext_ldap.so", "libphpext_pgsql.so",
+    "libphpext_pdo_pgsql.so", "libphpext_sodium.so",
+}
+missing_extensions = sorted(expected_extensions - set(m.get("phpExtensions", [])))
+if missing_extensions:
+    raise SystemExit("Missing PHP shared extensions: " + ", ".join(missing_extensions))
 PY
 
 # Match DevServer.ensureRuntime()'s existing asset contract exactly.
