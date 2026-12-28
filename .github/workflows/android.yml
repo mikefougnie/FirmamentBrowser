@@ -25,7 +25,7 @@ jobs:
       - name: Install native build utilities
         run: sudo apt-get update && sudo apt-get install -y patchelf zip
       - name: Build PHP + MariaDB from source (Android ARM64)
-        run: native/build-source-runtime.sh build/native
+        run: bash native/build-source-runtime.sh build/native
       - name: Stage source-built PHP + MariaDB into the APK
         run: |
           mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/assets/devserver
