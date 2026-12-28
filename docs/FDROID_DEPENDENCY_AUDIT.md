@@ -12,7 +12,7 @@ This is an engineering inventory, not a declaration of F-Droid approval. Maintai
 | GeckoView | `org.mozilla.geckoview:geckoview:161.0.20261118180411` from `https://maven.mozilla.org/maven2/` | Mozilla Maven is not among the trusted Maven examples explicitly listed in current F-Droid policy | Ask maintainers about this exact artifact; retain GeckoView and prepare Mozilla source-build fallback |
 | Media Grabber | `io.github.junkfood02.youtubedl-android:library:0.18.1` from Maven Central | Library bundles executable/runtime payloads; automatic yt-dlp updates download executable code without explicit opt-in | Verify exact artifact provenance and licenses; remove silent updater and make any executable update explicit |
 | Billing / paid access | Billing dependency, PlayBilling source, Premium shim, and license-key generator are removed on this branch | Build/test the now-unconditional feature paths and finish a full repository-wide stale-copy scan | Verify sync, remote lock, AI, site creation, site sharing, and FTP/SFTP deployment without any entitlement state |
-| Signing | Gradle falls back to a public test keystore when production environment variables are absent | That fallback must never be used for a public release | Require production signing for release artifacts; keep debug signing separate |
+| Signing | Public test keystore is configured for debug only; release signing is attached only when all four production variables are supplied | Must verify both Gradle paths and ensure unsigned release outputs are not accidentally published | Build-test with and without production secrets and verify upgrade continuity |
 
 ## 1. PHP and MariaDB
 
@@ -57,9 +57,9 @@ The branch has now removed the Play Billing Gradle dependency, `PlayBilling.kt`,
 
 ## 5. Signing
 
-The inspected Gradle configuration uses `signing/firmament-test.jks` and public test credentials as a fallback when production signing variables are missing. This is acceptable only for local/testing workflows. A release workflow must fail closed when production signing secrets are absent; never publish an APK/AAB signed with the public test key.
+The branch now uses the committed test keystore for debug builds only. Release builds attach the production signing configuration only when all four production signing environment variables are present; otherwise the release artifact remains unsigned so F-Droid can sign it independently.
 
-Before changing release signing, compare the certificate fingerprints of existing public releases and document upgrade continuity. Do not change the application ID or production key as part of the F-Droid port without a migration plan.
+**Still required:** build-test both paths, ensure GitHub release publishing cannot accidentally publish an unsigned artifact, compare certificate fingerprints of existing public releases, and document upgrade continuity. Do not change the application ID or production key as part of the F-Droid port without a migration plan.
 
 ## Policy references
 
