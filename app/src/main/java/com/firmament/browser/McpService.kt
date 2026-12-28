@@ -162,7 +162,6 @@ object McpSettings {
     )
 
     fun show(a: MainActivity, target: String = "claude") {
-        if (!Premium.allowAi()) return
         val t = TARGETS[target] ?: TARGETS.getValue("claude")
         val pad = (16 * a.resources.displayMetrics.density).toInt()
         fun para(t: String, bold: Boolean = false) = TextView(a).apply { text = t; textSize = 14f; setPadding(0, pad / 2, 0, pad / 4); if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD) }
