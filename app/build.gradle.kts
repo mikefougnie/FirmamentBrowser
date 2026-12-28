@@ -2,6 +2,14 @@ plugins {
     id("com.android.application")
 }
 
+val releaseKeystorePath = System.getenv("FIRMAMENT_KEYSTORE")
+val releaseKeystorePassword = System.getenv("FIRMAMENT_KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("FIRMAMENT_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("FIRMAMENT_KEY_PASSWORD")
+val hasProductionSigning = listOf(
+    releaseKeystorePath, releaseKeystorePassword, releaseKeyAlias, releaseKeyPassword
+).all { !it.isNullOrBlank() }
+
 android {
     namespace = "com.firmament.browser"
     compileSdk {
@@ -20,21 +28,29 @@ android {
         buildConfigField("String", "SUPPORT_VENMO", "\"${project.findProperty("SUPPORT_VENMO") ?: ""}\"")
     }
     buildFeatures { buildConfig = true }
-    // One fixed key for every build, so new versions install over old ones.
-    // CI uses your private key when the FIRMAMENT_KEYSTORE secrets are set (see signing/README.md).
+    // The committed test key is for debug builds only. Release builds remain unsigned
+    // unless every production signing secret is supplied (F-Droid signs independently).
     signingConfigs {
-        create("firmament") {
-            storeFile = System.getenv("FIRMAMENT_KEYSTORE")?.let { file(it) } ?: rootProject.file("signing/firmament-test.jks")
-            storePassword = System.getenv("FIRMAMENT_KEYSTORE_PASSWORD") ?: "firmament-test"
-            keyAlias = System.getenv("FIRMAMENT_KEY_ALIAS") ?: "firmament"
-            keyPassword = System.getenv("FIRMAMENT_KEY_PASSWORD") ?: "firmament-test"
+        create("debugTest") {
+            storeFile = rootProject.file("signing/firmament-test.jks")
+            storePassword = "firmament-test"
+            keyAlias = "firmament"
+            keyPassword = "firmament-test"
+        }
+        if (hasProductionSigning) {
+            create("firmamentRelease") {
+                storeFile = file(releaseKeystorePath!!)
+                storePassword = releaseKeystorePassword!!
+                keyAlias = releaseKeyAlias!!
+                keyPassword = releaseKeyPassword!!
+            }
         }
     }
     buildTypes {
-        debug { signingConfig = signingConfigs.getByName("firmament") }
+        debug { signingConfig = signingConfigs.getByName("debugTest") }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("firmament")
+            if (hasProductionSigning) signingConfig = signingConfigs.getByName("firmamentRelease")
         }
     }
     compileOptions {
