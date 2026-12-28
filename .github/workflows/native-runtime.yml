@@ -13,7 +13,7 @@ jobs:
       - name: Install native build utilities
         run: sudo apt-get update && sudo apt-get install -y patchelf zip
       - name: Build PHP + MariaDB from pinned source (Android ARM64)
-        run: native/build-source-runtime.sh build/native
+        run: bash native/build-source-runtime.sh build/native
       - uses: actions/upload-artifact@v4
         with:
           name: firmament-native-runtime-arm64-source-built
