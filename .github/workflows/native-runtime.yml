@@ -10,8 +10,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install native build utilities
-        run: sudo apt-get update && sudo apt-get install -y patchelf zip
       - name: Build PHP + MariaDB from pinned source (Android ARM64)
         run: bash native/build-source-runtime.sh build/native
       - uses: actions/upload-artifact@v4
