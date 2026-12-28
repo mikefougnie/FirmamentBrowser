@@ -17,9 +17,6 @@ android {
         ndk { abiFilters += listOf("arm64-v8a") }
         // "Buy me a coffee" links (gradle.properties); blank both to hide the feature.
         buildConfigField("String", "SUPPORT_PAYPAL", "\"${project.findProperty("SUPPORT_PAYPAL") ?: ""}\"")
-        // Where Premium is sold: "auto" (Play Billing if installed from Google Play, else licence keys), "play" or "github".
-        buildConfigField("String", "STORE", "\"${project.findProperty("STORE") ?: "auto"}\"")
-        buildConfigField("String", "PREMIUM_URL", "\"${project.findProperty("PREMIUM_URL") ?: ""}\"")
         buildConfigField("String", "SUPPORT_VENMO", "\"${project.findProperty("SUPPORT_VENMO") ?: ""}\"")
     }
     buildFeatures { buildConfig = true }
@@ -67,7 +64,6 @@ dependencies {
     implementation("org.bouncycastle:bcpkix-jdk15to18:1.72")  // Share nearby: this phone's own HTTPS certificate (same BouncyCastle as JGit's)
     implementation("com.sun.mail:android-mail:1.6.7")       // Email: IMAP, SMTP and MIME
     implementation("com.sun.mail:android-activation:1.6.7")
-    implementation("com.android.billingclient:billing:9.1.0") // Google Play Billing: Premium subscriptions
     implementation("androidx.media:media:1.7.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")  // background checks for new email          // media-style notification for background playback
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")   // read PDF text (Claude connector read_document)
