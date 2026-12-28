@@ -2,12 +2,17 @@
 
 Firmament is intended to be one fully featured, free application. There is no Premium tier, payment SDK, license-key unlock, or purchase-based feature gate.
 
-See [FDROID_PORT_PLAN.md](../docs/FDROID_PORT_PLAN.md) for the architecture, source-build strategy, blockers, phases, and feature-parity acceptance criteria.
+Read these documents in order:
 
-The F-Droid build is not yet ready to submit. The main blockers are:
+- [Dependency audit and repository-specific findings](../docs/FDROID_DEPENDENCY_AUDIT.md)
+- [Port architecture, source-build strategy, blockers, phases, and feature-parity criteria](../docs/FDROID_PORT_PLAN.md)
 
-- The current PHP/MariaDB pipeline stages precompiled Termux .deb binaries; it must be replaced with pinned Android source builds.
-- F-Droid maintainers must confirm whether the exact GeckoView artifact from Mozilla Maven is acceptable; a Mozilla source-build is the fallback.
-- The exact youtubedl-android AAR contents, bundled Python/yt-dlp executables, licenses, and update behavior must be audited; source-build components if the artifact is not accepted.
+The F-Droid build is not ready to submit. Current blockers:
 
-Do not submit this branch until the blockers and feature-regression checklist are resolved.
+- **PHP/MariaDB:** CI still downloads precompiled Termux .deb packages. Replace this with pinned, reproducible Android ARM64 source builds.
+- **GeckoView:** obtain maintainer guidance on the exact Mozilla Maven artifact. Keep GeckoView; source-build from Mozilla's matching Firefox revision if required.
+- **Media Grabber:** inspect the exact youtubedl-android 0.18.1 AAR and provenance. Remove its silent yt-dlp executable updater; any executable update must be an explicit, informed user action.
+- **Legacy monetization cleanup:** migrate remaining Premium compatibility call sites and remove stale purchase instructions without deleting feature behavior.
+- **Release signing:** ensure public releases cannot fall back to the public test keystore.
+
+Do not submit this branch until the blockers and on-device feature-regression checklist are resolved. Do not create a reduced-feature F-Droid edition.
