@@ -101,7 +101,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         BenchFlags.clear(this) // a benchmark run that was cut short must not leave features off
         Breeze.applyNightMode(this)
         super.onCreate(savedInstanceState)
-        Premium.init(application)
+        AppUiLifecycle.init(application)
         // Someone who picked an icon earlier keeps it: make sure only that launcher entry is on.
         getSharedPreferences("prefs", MODE_PRIVATE).getString("appIcon", null)?.let { saved ->
             val want = appIconColor()
@@ -2534,7 +2534,6 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun claudeHeight() = (resources.displayMetrics.heightPixels * if (claudeBig) 0.72 else 0.44).toInt()
     @android.annotation.SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
     fun toggleClaude(open: Boolean = !claudeOpen) {
-        if (open && !Premium.allowAi()) return
         claudeOpen = open
         if (open && claudeWeb == null) {
             val loader = androidx.webkit.WebViewAssetLoader.Builder().addPathHandler("/assets/", androidx.webkit.WebViewAssetLoader.AssetsPathHandler(this)).build()
@@ -2563,7 +2562,6 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
     /** Opens the panel on [p] (claude, chatgpt, gemini, grok), or closes it if it's already showing that one. */
     fun openAi(p: String) {
-        if (!Premium.allowAi()) return
         val same = getSharedPreferences("ai", MODE_PRIVATE).getString("current", "claude") == p
         if (claudeOpen && same) { toggleClaude(false); return }
         getSharedPreferences("ai", MODE_PRIVATE).edit().putString("current", p).apply()
@@ -3396,7 +3394,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val ai = cat("AI Assistant")?.let { c -> placed += c.entries; c.withEntries(groupEntries(c)) }
         val ext = cat("Extensions")?.let { c -> placed += c.entries; c.withEntries(groupEntries(c)) }
         val settings = MenuCategory("\uf013", "Settings & Help", heads(
-            "About" to pick("About Firmament", "Firmament Premium", "Legal & licences", "Help & guide", "Buy me a coffee"),
+            "About" to pick("About Firmament", "Legal & licences", "Help & guide", "Buy me a coffee"),
             "Look & Feel" to pick("Theme", "Tab bar colour", "Tab accents", "App icon", "Menu button icon", "Nav bar & extra tool bar"),
             "Browsing" to pick("Home page", "Search engine", "Desktop sites by default", "Pop out videos when leaving", "Spell check in pages", "Android spell checker"),
             "Privacy" to pick("HTTPS-only mode", "Block third-party cookies", "Clear browsing data on exit", "Clear all cookies and site data"),
