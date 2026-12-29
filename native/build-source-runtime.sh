@@ -50,7 +50,23 @@ export TERMUX_DOCKER_USE_SUDO=true
 export TERMUX_DOCKER_RUN_EXTRA_ARGS="--volume $OUT:$OUT"
 export SOURCE_DATE_EPOCH="$(git -C "$TERMUX_DIR" show -s --format=%ct "$TERMUX_PACKAGES_COMMIT")"
 export TERMUX_DOCKER_EXEC_EXTRA_ARGS="--env SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH --env TZ=UTC --env LC_ALL=C"
-(cd "$TERMUX_DIR" && ./scripts/run-docker.sh ./build-package.sh -F -o output php mariadb)
+# apr-1.7.6 is fetched by Termux from archive.apache.org, which resets connections from
+# CI runners intermittently. Fetch it here with many retries and place it in Termux's
+# download cache, where termux_download accepts it once its SHA-256 matches.
+APR_SHA256=49030d92d2575da735791b496dc322f3ce5cff9494779ba8cc28c7f46c5deb32
+APR_CACHE="$HOME/.termux-build/apr/cache"
+mkdir -p "$APR_CACHE"
+for try in $(seq 1 20); do
+  if curl --fail --location --retry 3 --retry-all-errors --retry-delay 15 --connect-timeout 30 \
+      -o "$APR_CACHE/apr-1.7.6.tar.bz2" "https://archive.apache.org/dist/apr/apr-1.7.6.tar.bz2"; then
+    break
+  fi
+  sleep 30
+done
+echo "$APR_SHA256  $APR_CACHE/apr-1.7.6.tar.bz2" | sha256sum -c -
+
+# -m mounts ~/.termux-build into the builder container so the seeded cache is visible.
+(cd "$TERMUX_DIR" && ./scripts/run-docker.sh -m ./build-package.sh -F -o output php mariadb)
 
 mapfile -t DEBS < <(find "$PKG_OUT" -type f -name '*.deb' -print | sort)
 if (("${#DEBS[@]}" == 0)); then
