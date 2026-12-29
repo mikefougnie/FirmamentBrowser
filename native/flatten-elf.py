@@ -77,6 +77,24 @@ def patch_paths(data):
         data = data.replace(old, new + b"\x00" * (len(old) - len(new)))
     return data
 
+# Libraries that PHP was linked against can carry sonames (libldap_2.so, libsodium_2.so,
+# libpgsql.so) that differ from the file names Termux installed. Match them by file name
+# prefix instead, preferring top-level libraries over PHP extensions.
+FALLBACK = {
+    "libldap_2.so": ("libldap",),
+    "libsodium_2.so": ("libsodium",),
+    "libpgsql.so": ("libpq",),
+    "libpdo_pgsql.so": ("pdo_pgsql",),
+}
+def fallback(need):
+    tokens = FALLBACK.get(need)
+    if not tokens: return None
+    for src, n, kind, rel in sorted(files, key=lambda f: f[3] != "."):
+        base = os.path.basename(src).lower()
+        if any(base.startswith(t) or (t in base and kind == "lib" and rel == "php") for t in tokens):
+            return n
+    return None
+
 # 3) copy + patch
 unresolved = {}
 for src, n, kind, rel in files:
@@ -86,6 +104,7 @@ for src, n, kind, rel in files:
     args = []
     for need in (pe("--print-needed", dst) or "").split():
         if need in soname_map: args += ["--replace-needed", need, soname_map[need]]
+        elif (hit := fallback(need)): args += ["--replace-needed", need, hit]
         elif need not in SYSTEM: unresolved.setdefault(need, []).append(n)
     if args: pe(*args, dst)
     pe("--remove-rpath", dst)
