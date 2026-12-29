@@ -36,9 +36,15 @@ grep -Fq "TERMUX_PKG_VERSION=\"2:$MARIADB_VERSION\"" "$TERMUX_DIR/packages/maria
 grep -Eq '^TERMUX_PKG_SHA256=[0-9a-f]{64}$' "$TERMUX_DIR/packages/php/build.sh"
 grep -Eq '^TERMUX_PKG_SHA256=[0-9a-f]{64}$' "$TERMUX_DIR/packages/mariadb/build.sh"
 
-# The pinned PHP recipe enables external GD, LDAP, and sodium modules but omits
-# their runtime packages from TERMUX_PKG_DEPENDS. Add those source-built libraries
-# explicitly so the extensions remain present and loadable in the app.
+# The pinned PHP recipe enables external GD modules but omits their runtime package
+# from TERMUX_PKG_DEPENDS. Add it explicitly so the GD extension stays loadable.
+# Drop PHP's PostgreSQL, LDAP and libsodium modules from the pinned recipe. Their libraries
+# can't be packaged yet, and nothing in Firmament depends on them. GD and MySQL stay.
+sed -i \
+  -e '/--with-ldap/d' -e '/--with-sodium=/d' -e '/--with-pgsql=/d' -e '/--with-pdo-pgsql=/d' \
+  -e 's/for ext in gd ldap pgsql pdo_pgsql sodium; do/for ext in gd; do/' \
+  -e 's/for f in ldap pdo_pgsql pgsql sodium; do/for f in ; do/' \
+  "$TERMUX_DIR/packages/php/build.sh"
 git -C "$TERMUX_DIR" apply "$ROOT/native/patches/php-runtime-dependencies.patch"
 PATCH_SHA256="$(sha256sum "$ROOT/native/patches/php-runtime-dependencies.patch" | cut -d ' ' -f1)"
 
@@ -123,10 +129,7 @@ if missing:
 unresolved = m.get("unresolved", {})
 if unresolved:
     raise SystemExit("Unresolved ELF dependencies: " + json.dumps(unresolved, indent=2))
-expected_extensions = {
-    "libphpext_gd.so", "libphpext_ldap.so", "libphpext_pgsql.so",
-    "libphpext_pdo_pgsql.so", "libphpext_sodium.so",
-}
+expected_extensions = {"libphpext_gd.so"}
 missing_extensions = sorted(expected_extensions - set(m.get("phpExtensions", [])))
 if missing_extensions:
     raise SystemExit("Missing PHP shared extensions: " + ", ".join(missing_extensions))
