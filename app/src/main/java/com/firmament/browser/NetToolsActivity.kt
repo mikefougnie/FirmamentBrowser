@@ -110,6 +110,7 @@ class NetToolsTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act)
         @JavascriptInterface fun initialTab(): String = (intent.getStringExtra("tab") ?: "").also { intent.removeExtra("tab") }
 
         // ---------------------------------------------------------- identify the network
+        @android.annotation.SuppressLint("MissingPermission") // every phone-state call below is wrapped in runCatching
         @JavascriptInterface fun netInfo(): String {
             val o = JSONObject()
             val cm = getSystemService(ConnectivityManager::class.java)

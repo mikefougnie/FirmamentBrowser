@@ -1,0 +1,8 @@
+# Reproducible Termux source-build inputs for the local PHP/MariaDB runtime.
+# Update these only as an intentional runtime/toolchain upgrade, then run the
+# full database compatibility and on-device regression suite.
+TERMUX_PACKAGES_COMMIT=828cece5915f88a60bf648186d57d3d654eb9842
+TERMUX_BUILDER_IMAGE=ghcr.io/termux/package-builder@sha256:44999857244619e25bc8e3427904a16d36cc0c0e087704af039e5bdf94814ac9
+TERMUX_ARCH=aarch64
+PHP_VERSION=8.5.14
+MARIADB_VERSION=13.1.2

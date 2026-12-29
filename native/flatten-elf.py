@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Make Termux binaries loadable from an APK's native library folder.
+"""Stage source-built Android/Termux-recipe executables and libraries into an APK's native library folder.
 
 APKs may only ship files named lib*.so in lib/<abi>/, and Android only executes files
 from there. So: copy each executable and shared library under a flat lib*.so name,
 rewrite DT_NEEDED entries to the new names, drop RUNPATH (we set LD_LIBRARY_PATH),
 and write runtime-manifest.json describing what's where.
 
-usage: flatten-elf.py <termux-usr> <out-jniLibs-dir> <out-assets-dir>
+usage: flatten-elf.py <source-built-prefix> <out-jniLibs-dir> <out-assets-dir>
 """
 import json, os, re, subprocess, sys
 
@@ -34,6 +34,7 @@ def flat(stem):
 # 1) shared libraries (real files only; symlinks just alias sonames)
 libdir = os.path.join(usr, "lib")
 for root, dirs, fs in os.walk(libdir):
+    dirs.sort(); fs.sort()
     rel = os.path.relpath(root, libdir)
     if rel.count(os.sep) > 1: continue
     for name in fs:
@@ -50,6 +51,7 @@ for root, dirs, fs in os.walk(libdir):
 
 # 1b) symlinked names (libfoo.so -> libfoo.so.1.2) resolve to the same flat file
 for root, dirs, fs in os.walk(libdir):
+    dirs.sort(); fs.sort()
     for name in fs:
         p = os.path.join(root, name)
         if os.path.islink(p) and ".so" in name:
@@ -75,6 +77,24 @@ def patch_paths(data):
         data = data.replace(old, new + b"\x00" * (len(old) - len(new)))
     return data
 
+# Libraries that PHP was linked against can carry sonames (libldap_2.so, libsodium_2.so,
+# libpgsql.so) that differ from the file names Termux installed. Match them by file name
+# prefix instead, preferring top-level libraries over PHP extensions.
+FALLBACK = {
+    "libldap_2.so": ("libldap",),
+    "libsodium_2.so": ("libsodium",),
+    "libpgsql.so": ("libpq",),
+    "libpdo_pgsql.so": ("pdo_pgsql",),
+}
+def fallback(need):
+    tokens = FALLBACK.get(need)
+    if not tokens: return None
+    for src, n, kind, rel in sorted(files, key=lambda f: f[3] != "."):
+        base = os.path.basename(src).lower()
+        if any(base.startswith(t) or (t in base and kind == "lib" and rel == "php") for t in tokens):
+            return n
+    return None
+
 # 3) copy + patch
 unresolved = {}
 for src, n, kind, rel in files:
@@ -84,6 +104,7 @@ for src, n, kind, rel in files:
     args = []
     for need in (pe("--print-needed", dst) or "").split():
         if need in soname_map: args += ["--replace-needed", need, soname_map[need]]
+        elif (hit := fallback(need)): args += ["--replace-needed", need, hit]
         elif need not in SYSTEM: unresolved.setdefault(need, []).append(n)
     if args: pe(*args, dst)
     pe("--remove-rpath", dst)
@@ -96,7 +117,7 @@ manifest = {
     "unresolved": unresolved,
     "pluginNames": {n: src.rsplit("/", 1)[-1] for src, n, k, rel in files if rel.startswith(("mariadb", "mysql"))},
 }
-json.dump(manifest, open(os.path.join(assets, "runtime-manifest.json"), "w"), indent=1)
+json.dump(manifest, open(os.path.join(assets, "runtime-manifest.json"), "w"), indent=1, sort_keys=True)
 print(json.dumps({k: (v if k != "unresolved" else list(v)) for k, v in manifest.items()}, indent=1))
 print("files:", len(files))
 for d in ["share/mariadb", "etc"]:

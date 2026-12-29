@@ -17,7 +17,7 @@ import java.util.zip.ZipOutputStream
  *
  * Never included: passwords, API keys, email accounts and tokens (they're encrypted with this
  * phone's hardware key and can't be opened elsewhere), history, open tabs, logins and cookies,
- * local sites and databases, and Premium.
+ * local sites and databases.
  */
 object UserSettings {
     /** Settings stores copied whole (minus [SECRET_KEYS]). */

@@ -99,7 +99,6 @@ object AppInstaller {
         val name = site.trim().ifBlank { app.site }
         val dir = DevServer.projectDir(name)
         require(!dir.exists() || dir.list().isNullOrEmpty()) { "/www/$name already exists. Choose another name." }
-        if (!dir.exists()) Premium.checkNewSite()
 
         progress("Finding the newest ${app.name}…", -1)
         val url = app.resolve()

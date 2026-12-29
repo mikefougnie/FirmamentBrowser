@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -23,6 +24,7 @@ class MediaGrabberActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var formatButton: Button
     private lateinit var downloadButton: Button
+    private lateinit var updateOptIn: CheckBox
     /** Audio only (converted to MP3), or video (the best mp4 or video file). */
     private var audioOnly = false
 
@@ -61,6 +63,23 @@ class MediaGrabberActivity : Activity() {
         content.addView(formatButton)
         downloadButton = Button(this).apply { setOnClickListener { startDownload() } }
         content.addView(downloadButton)
+        updateOptIn = CheckBox(this).apply {
+            text = "Allow yt-dlp executable updates outside app updates"
+            isChecked = getSharedPreferences("grabber", MODE_PRIVATE).getBoolean("allowYtDlpUpdates", false)
+            setOnCheckedChangeListener { _, checked ->
+                val prefs = getSharedPreferences("grabber", MODE_PRIVATE)
+                if (checked) {
+                    android.app.AlertDialog.Builder(this@MediaGrabberActivity)
+                        .setTitle("Allow downloader executable updates?")
+                        .setMessage("This lets Media Grabber download and replace the yt-dlp executable independently of Firmament updates. The bundled version continues to work if you decline. Only enable this if you understand and want this separate executable update path.")
+                        .setPositiveButton("Allow updates") { _, _ -> prefs.edit().putBoolean("allowYtDlpUpdates", true).apply() }
+                        .setNegativeButton("Keep bundled version") { _, _ -> prefs.edit().putBoolean("allowYtDlpUpdates", false).apply(); isChecked = false }
+                        .setOnCancelListener { prefs.edit().putBoolean("allowYtDlpUpdates", false).apply(); isChecked = false }
+                        .show()
+                } else prefs.edit().putBoolean("allowYtDlpUpdates", false).apply()
+            }
+        }
+        content.addView(updateOptIn)
         status = TextView(this).apply {
             text = "The download keeps going if you close this. Progress and Cancel are in the notification."
             textSize = 13f

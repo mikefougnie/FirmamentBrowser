@@ -1,22 +1,21 @@
-name: Native runtime (PHP + MariaDB, experimental)
+name: Native runtime (PHP + MariaDB source build)
 
-# Phase 2. Run by hand from the Actions tab. Produces the jniLibs + assets that the
-# local dev server will use; it does not change the main APK build yet.
+# Manual source-build verification. The Android APK workflow runs the same script
+# before Gradle, so these binaries are never fetched from an external package repo.
 on:
   workflow_dispatch:
 
 jobs:
-  stage:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y patchelf zip
-      - run: native/fetch-termux-runtime.sh build/native
+      - name: Build PHP + MariaDB from pinned source (Android ARM64)
+        run: bash native/build-source-runtime.sh build/native
       - uses: actions/upload-artifact@v4
         with:
-          name: native-runtime-arm64
-          path: build/native/jniLibs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: native-runtime-assets
-          path: build/native/assets
+          name: firmament-native-runtime-arm64-source-built
+          path: |
+            build/native/jniLibs/arm64-v8a/
+            build/native/assets/
+            build/native/source-build-manifest.json

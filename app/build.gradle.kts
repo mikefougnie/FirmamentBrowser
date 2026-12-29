@@ -2,6 +2,14 @@ plugins {
     id("com.android.application")
 }
 
+val releaseKeystorePath = System.getenv("FIRMAMENT_KEYSTORE")
+val releaseKeystorePassword = System.getenv("FIRMAMENT_KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("FIRMAMENT_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("FIRMAMENT_KEY_PASSWORD")
+val hasProductionSigning = listOf(
+    releaseKeystorePath, releaseKeystorePassword, releaseKeyAlias, releaseKeyPassword
+).all { !it.isNullOrBlank() }
+
 android {
     namespace = "com.firmament.browser"
     compileSdk {
@@ -11,33 +19,38 @@ android {
         applicationId = "com.firmament.browser"
         minSdk = 26
         targetSdk = 36   // Google Play requires 36 for new apps and updates from Aug 31, 2026
-        versionCode = 329
-        versionName = "0.55.187"
+        versionCode = 330
+        versionName = "0.55.188"
         // Modern phones are arm64. Dropping other CPU types cuts GeckoView's size by ~3/4.
         ndk { abiFilters += listOf("arm64-v8a") }
         // "Buy me a coffee" links (gradle.properties); blank both to hide the feature.
         buildConfigField("String", "SUPPORT_PAYPAL", "\"${project.findProperty("SUPPORT_PAYPAL") ?: ""}\"")
-        // Where Premium is sold: "auto" (Play Billing if installed from Google Play, else licence keys), "play" or "github".
-        buildConfigField("String", "STORE", "\"${project.findProperty("STORE") ?: "auto"}\"")
-        buildConfigField("String", "PREMIUM_URL", "\"${project.findProperty("PREMIUM_URL") ?: ""}\"")
         buildConfigField("String", "SUPPORT_VENMO", "\"${project.findProperty("SUPPORT_VENMO") ?: ""}\"")
     }
     buildFeatures { buildConfig = true }
-    // One fixed key for every build, so new versions install over old ones.
-    // CI uses your private key when the FIRMAMENT_KEYSTORE secrets are set (see signing/README.md).
+    // The committed test key is for debug builds only. Release builds remain unsigned
+    // unless every production signing secret is supplied (F-Droid signs independently).
     signingConfigs {
-        create("firmament") {
-            storeFile = System.getenv("FIRMAMENT_KEYSTORE")?.let { file(it) } ?: rootProject.file("signing/firmament-test.jks")
-            storePassword = System.getenv("FIRMAMENT_KEYSTORE_PASSWORD") ?: "firmament-test"
-            keyAlias = System.getenv("FIRMAMENT_KEY_ALIAS") ?: "firmament"
-            keyPassword = System.getenv("FIRMAMENT_KEY_PASSWORD") ?: "firmament-test"
+        create("debugTest") {
+            storeFile = rootProject.file("signing/firmament-test.jks")
+            storePassword = "firmament-test"
+            keyAlias = "firmament"
+            keyPassword = "firmament-test"
+        }
+        if (hasProductionSigning) {
+            create("firmamentRelease") {
+                storeFile = file(releaseKeystorePath!!)
+                storePassword = releaseKeystorePassword!!
+                keyAlias = releaseKeyAlias!!
+                keyPassword = releaseKeyPassword!!
+            }
         }
     }
     buildTypes {
-        debug { signingConfig = signingConfigs.getByName("firmament") }
+        debug { signingConfig = signingConfigs.getByName("debugTest") }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("firmament")
+            if (hasProductionSigning) signingConfig = signingConfigs.getByName("firmamentRelease")
         }
     }
     compileOptions {
@@ -67,7 +80,6 @@ dependencies {
     implementation("org.bouncycastle:bcpkix-jdk15to18:1.72")  // Share nearby: this phone's own HTTPS certificate (same BouncyCastle as JGit's)
     implementation("com.sun.mail:android-mail:1.6.7")       // Email: IMAP, SMTP and MIME
     implementation("com.sun.mail:android-activation:1.6.7")
-    implementation("com.android.billingclient:billing:9.1.0") // Google Play Billing: Premium subscriptions
     implementation("androidx.media:media:1.7.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")  // background checks for new email          // media-style notification for background playback
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")   // read PDF text (Claude connector read_document)

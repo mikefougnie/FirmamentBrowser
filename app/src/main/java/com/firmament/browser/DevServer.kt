@@ -528,7 +528,6 @@ object DevServer {
     fun createProject(name: String): File {
         val d = projectDir(name)
         if (!d.exists()) {
-            Premium.checkNewSite()
             d.mkdirs()
             File(d, "index.php").writeText("""<?php
                 |${'$'}db = new mysqli('127.0.0.1', 'root', '', '', ${DB_PORT});
@@ -581,7 +580,6 @@ object DevServer {
         require(template in TEMPLATES) { "Unknown template" }
         val dir = projectDir(name)
         require(!dir.exists()) { "A project called $name already exists" }
-        Premium.checkNewSite()
         val db = safeName(name).lowercase().replace(Regex("[^a-z0-9_]"), "_").take(60)
         fun copy(asset: String, to: File) {
             val kids = app.assets.list(asset).orEmpty()
@@ -607,7 +605,7 @@ object DevServer {
 
     /** Unzip a site into a new project. A single top-level folder in the zip is stripped. */
     fun importZip(name: String, input: InputStream) {
-        val d = projectDir(name); if (!d.exists()) Premium.checkNewSite(); d.mkdirs()
+        val d = projectDir(name); d.mkdirs()
         unzip(input, d, stripTop = true)
     }
 
@@ -662,7 +660,6 @@ object DevServer {
      *  - loose site files at the top (the site is named [fallback]).
      */
     fun importBundle(input: InputStream, fallback: String): Bundle {
-        Premium.checkNewSite()
         val tmp = File(tmpDir, "bundle-${System.nanoTime()}"); tmp.mkdirs()
         extract(input, tmp)
         fun isSql(f: File) = f.isFile && f.name.lowercase().let { it.endsWith(".sql") || it.endsWith(".sql.gz") }

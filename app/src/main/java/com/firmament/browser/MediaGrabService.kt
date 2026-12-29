@@ -102,8 +102,10 @@ class MediaGrabService : Service() {
             cancelled = false
             YoutubeDL.getInstance().init(applicationContext)
             val prefs = getSharedPreferences("grabber", Context.MODE_PRIVATE)
-            // Sites change often; keep yt-dlp fresh (at most every 12 hours).
-            if (System.currentTimeMillis() - prefs.getLong("ytUpdated", 0L) > 12 * 3600_000L) updateYtDlp(prefs)
+            // F-Droid policy: executable updates are disabled unless the user explicitly opted in.
+            val allowExecutableUpdates = prefs.getBoolean("allowYtDlpUpdates", false)
+            if (allowExecutableUpdates && System.currentTimeMillis() - prefs.getLong("ytUpdated", 0L) > 12 * 3600_000L)
+                updateYtDlp(prefs)
             val baseFolder = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir, "Media")
             val folder = File(baseFolder, System.currentTimeMillis().toString())
             if (!folder.exists() && !folder.mkdirs()) throw IllegalStateException("Could not create the temporary download folder.")
@@ -111,8 +113,8 @@ class MediaGrabService : Service() {
             val downloaded = try {
                 fetch(url, audioOnly, folder, existing)
             } catch (e: Exception) {
-                if (cancelled) throw e
-                // A failure is usually yt-dlp being behind the site: update it and try once more.
+                if (cancelled || !allowExecutableUpdates) throw e
+                // Retry with a newer executable only after the user opted in to external updates.
                 updateYtDlp(prefs)
                 fetch(url, audioOnly, folder, existing)
             }

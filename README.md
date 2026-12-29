@@ -84,7 +84,7 @@ Open **⋮ → Developer → Projects (local PHP + MySQL)**.
 
 Good to know:
 - **Pretty URLs** (WordPress, Laravel and other front-controller sites) work through a router, because PHP's built-in server ignores `.htaccess`. Laravel's `public/` folder is used as the web root automatically.
-- **Under the hood:** PHP 8 and MariaDB come from Termux's Android packages. They're repackaged by `native/` in CI and run from the app's native library folder.
+- **Under the hood:** the current CI runtime is still staged from Termux packages. The F-Droid port is replacing that with pinned Android source builds; see `docs/FDROID_DEPENDENCY_AUDIT.md`.
 - **Background:** a notification keeps the server alive and has a **Stop** button.
 
 ## Claude connector (uses your Claude plan, no API key)
@@ -142,16 +142,16 @@ app/src/main/java/com/firmament/browser/
   Projects.kt          Projects screen + foreground service
 app/src/main/assets/   editor, playground, CodeMirror bundle, Eruda, page helpers, Gecko extension
 relay/                 Cloudflare Worker relay for the Claude connector
-native/                stages Termux PHP + MariaDB into jniLibs (run by CI)
+native/                Android native runtime build and staging (F-Droid source-build work in progress)
 tools/codemirror/      source for the CodeMirror bundle (npm run build)
 ```
 
 Libraries for deploy: Apache Commons Net (FTP/FTPS, Apache 2.0) and JSch (SFTP, BSD).
 
-Third-party: [Font Awesome Free](https://fontawesome.com) icons (CC BY 4.0, font under SIL OFL 1.1), [Eruda](https://github.com/liriliri/eruda) (MIT), [CodeMirror](https://codemirror.net) (MIT), GeckoView (MPL 2.0), [Adminer](https://www.adminer.org) (Apache 2.0), [ZXing](https://github.com/zxing-js/library) barcode reader (Apache 2.0), PHP (PHP License) and MariaDB (GPL 2) via [Termux packages](https://github.com/termux/termux-packages). Because MariaDB is GPL, keep this repository's source public if you distribute the APK.
+Third-party: [Font Awesome Free](https://fontawesome.com) icons (CC BY 4.0, font under SIL OFL 1.1), [Eruda](https://github.com/liriliri/eruda) (MIT), [CodeMirror](https://codemirror.net) (MIT), GeckoView (MPL 2.0), [Adminer](https://www.adminer.org) (Apache 2.0), [ZXing](https://github.com/zxing-js/library) barcode reader (Apache 2.0), PHP (PHP License) and MariaDB (GPL 2); current CI still stages Termux-built packages while the F-Droid source-build port is in progress. Because MariaDB is GPL, keep this repository's source public if you distribute the APK.
 
 ## Licence
 
-Firmament is free software under the GNU General Public License, version 3 (see [LICENSE](LICENSE)). Copyright © 2026 Mike Fougnie. Some features are sold as Firmament Pro through Google Play; their source is in this repository under the same licence.
+Firmament is free software under the GNU General Public License, version 3 (see [LICENSE](LICENSE)). Copyright © 2026 Mike Fougnie. All Firmament features are free and available to every user in every distribution. There are no paid tiers, subscriptions, licence keys, or purchase-based feature gates.
 
 Media Grabber uses [youtubedl-android](https://github.com/junkfood02/youtubedl-android) (GPL-3.0) and yt-dlp (The Unlicense). The Legal page in the app lists all third-party licences.
