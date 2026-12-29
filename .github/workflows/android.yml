@@ -88,7 +88,7 @@ jobs:
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then TAG="$GITHUB_REF_NAME"; else
             TAG="v$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)"; fi
-          cp app/build/outputs/apk/release/app-release.apk "Firmament-$TAG.apk"
+          cp app/build/outputs/apk/release/app-release*.apk "Firmament-$TAG.apk"
           gh release create "$TAG" "Firmament-$TAG.apk" --target "$GITHUB_SHA" \
             --title "Firmament $TAG" --prerelease \
             --notes "Test build for arm64 Android phones. Download the APK on your phone and open it (allow installs from your browser). Not yet tested on a device; please report problems."
