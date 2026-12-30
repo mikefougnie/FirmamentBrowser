@@ -27,6 +27,7 @@
 <main>
 <h1>Firmament</h1>
 <p class="muted">A feature-rich browser for full-stack web developers, with a built-in server and testing platform.</p>
+<p class="muted" id="fmVersion"></p>
 
 <p class="lead">Firmament puts the tools you use to build and test websites inside the browser, on your phone. Write code, run a PHP and MySQL site, test it in two browser engines, and push it live, without a laptop.</p>
 
@@ -74,5 +75,6 @@
 
 <p class="muted">Made by Mike Fougnie. Questions or feedback: michaelfougnie@gmail.com.</p>
 </main>
+<script>try { document.getElementById('fmVersion').textContent = 'Version ' + Fm.version(); } catch (e) {}</script>
 </body>
 </html>

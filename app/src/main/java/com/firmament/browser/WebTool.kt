@@ -197,6 +197,7 @@ abstract class WebTool(val act: AppCompatActivity) : ContextWrapper(act) {
         @JavascriptInterface fun toastMsg(s: String, long: Boolean) = runOnUiThread { notice(s, long) }
         @JavascriptInterface fun close() = finish()
         @JavascriptInterface fun theme(): String = if (Breeze.isDark(act)) "dark" else "light"
+        @JavascriptInterface fun version(): String = runCatching { act.packageManager.getPackageInfo(act.packageName, 0).versionName }.getOrNull() ?: ""
         /** The app's theme name ("qeholia-dark", "qeholia-light", "dark", ...): pages add a Qeholia skin on top. */
         @JavascriptInterface fun skin(): String = Settings.theme(act)
         /** The current palette's colours as JSON (used by the Custom and CRT skins). */
