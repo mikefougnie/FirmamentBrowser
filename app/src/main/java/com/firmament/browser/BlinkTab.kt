@@ -193,6 +193,15 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             if (BenchFlags.on(activity, "notify")) runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/notify.js"), setOf("https://*", "http://*")) }
         // Pull-to-refresh only when the touch didn't start in something scrolled down (innerscroll.js).
         web.addJavascriptInterface(object { @android.webkit.JavascriptInterface fun t(inner: Boolean) { innerScrolled = inner } }, "FmScroll")
+        // A Java bridge is visible to every frame, so ads and other embedded sites in a page must not reach the
+        // browser's own bridges. Only the page itself keeps them; embedded video keeps FmMedia (background play).
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) runCatching {
+            WebViewCompat.addDocumentStartJavaScript(web,
+                "(function(){if(window.top===window)return;" +
+                "['FirmamentPicker','FmDial','FmExt','FmScroll'].forEach(function(n){" +
+                "try{delete window[n]}catch(e){}if(window[n])try{Object.defineProperty(window,n,{value:undefined})}catch(e){}});})();",
+                setOf("*"))
+        }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
             if (BenchFlags.on(activity, "inner")) runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/innerscroll.js"), setOf("*")) }
         setupPasswords()
