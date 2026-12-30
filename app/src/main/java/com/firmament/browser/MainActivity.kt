@@ -4094,14 +4094,37 @@ class MainActivity : AppCompatActivity(), TabHost {
         catch (e: Exception) { pendingFiles = null; cb(null) }
     }
 
+    /** Writes a file into the phone's public Downloads folder (Android 10 and later). False if that fails. */
+    private fun saveToPublicDownloads(bytes: ByteArray, name: String, mime: String?): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 29) return false
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
+            put(android.provider.MediaStore.Downloads.MIME_TYPE, mime?.takeIf { it.isNotBlank() } ?: "application/octet-stream")
+            put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val resolver = contentResolver
+        val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
+        return try {
+            resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: throw java.io.IOException("no output stream")
+            resolver.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+            true
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            false
+        }
+    }
+
     override fun download(url: String, userAgent: String, contentDisposition: String?, mime: String?, cookies: String?, referer: String) {
         val name = URLUtil.guessFileName(url, contentDisposition, mime)
         when {
             url.startsWith("data:") -> {
                 val data = url.substringAfter(',')
                 val bytes = if (url.substringBefore(',').endsWith(";base64")) Base64.decode(data, Base64.DEFAULT) else Uri.decode(data).toByteArray()
-                val f = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), name); f.writeBytes(bytes)
-                toast("Saved ${f.name} to app downloads")
+                if (saveToPublicDownloads(bytes, name, mime)) toast("Saved $name to Downloads")
+                else {
+                    val f = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), name); f.writeBytes(bytes)
+                    toast("Saved ${f.name} to app downloads")
+                }
             }
             url.startsWith("blob:") -> toast("This site builds its file in the page (blob:). Not supported yet.")
             else -> {
