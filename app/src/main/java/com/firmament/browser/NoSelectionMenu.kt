@@ -23,7 +23,8 @@ import java.lang.reflect.Proxy
  */
 object NoSelectionMenu {
     private const val KEY = "fmContextMenus"
-    private const val WATCH = "fmWatchFields".hashCode()
+    /** Window roots that already have a layout watcher (weak, so a closed window is let go). */
+    private val watched: MutableSet<View> = java.util.Collections.newSetFromMap(java.util.WeakHashMap())
 
     /** Firmament's edit menu for one text box: Cut, Copy, Paste, Select all, Share. It stands in for the system toolbar. */
     private class FieldMenu(private val field: TextView) : ActionMode.Callback {
@@ -86,8 +87,7 @@ object NoSelectionMenu {
         val decor = a.window.decorView
         applyToText(decor, enabled(a))
         // Text boxes added after this (new screens, rows, dialogs inside the window) get the menu when the layout changes.
-        if (decor.getTag(WATCH) == null) {
-            decor.setTag(WATCH, true)
+        if (watched.add(decor)) {
             val app = a.applicationContext
             decor.viewTreeObserver.addOnGlobalLayoutListener { applyToText(decor, enabled(app)) }
         }
