@@ -168,6 +168,8 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             setGeolocationEnabled(true)
             mediaPlaybackRequiresUserGesture = true
             allowFileAccess = false
+            // Google Safe Browsing: warns before known phishing and malware pages load. Pages cannot switch it off.
+            if (android.os.Build.VERSION.SDK_INT >= 26) safeBrowsingEnabled = true
             setSupportMultipleWindows(true)  // window.open / OAuth popups become tabs
             javaScriptCanOpenWindowsAutomatically = true
         }

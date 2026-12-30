@@ -125,7 +125,7 @@ class DesignTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) {
                 val v = android.webkit.WebView(this@DesignTool)
                 v.settings.javaScriptEnabled = true; v.settings.domStorageEnabled = true
                 v.settings.useWideViewPort = true; v.settings.loadWithOverviewMode = false
-                v.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                v.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 v.settings.userAgentString = if (mobile) "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
                     else "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
                 v.setInitialScale(100)
