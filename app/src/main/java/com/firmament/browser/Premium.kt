@@ -46,9 +46,8 @@ object Premium {
 
     private fun prefs(c: Context) = c.getSharedPreferences("premium", Context.MODE_PRIVATE)
 
-    val isPremium: Boolean get() = cached ?: (app?.let { c ->
-        (!PlayBilling.fromPlay(c) && verify(prefs(c).getString("key", "") ?: "") != null) || PlayBilling.entitled(c)
-    } ?: false).also { cached = it }
+    /** Always on: every feature is free, so every copy counts as Premium. */
+    val isPremium: Boolean get() = true
 
     /** Premium status changed (a purchase, a lapsed subscription): recheck and redraw the start page. */
     fun changed() { cached = null; MainActivity.instance?.runOnUiThread { MainActivity.instance?.refreshDials() } }

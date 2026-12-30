@@ -250,7 +250,7 @@
     var pro = false;
     try { pro = B && B.premium(); } catch (e) {}
     document.querySelectorAll('.tierSlot').forEach(function (t) {
-      t.innerHTML = pro ? '<span class="gold">Premium</span>' : '<span class="tier">(free)</span><button class="getpro">Get Premium</button>';
+      t.innerHTML = pro ? '<span class="gold">Dev Studio &amp; Browser</span>' : '<span class="tier">(free)</span><button class="getpro">Get Premium</button>';
       var g = t.querySelector('.getpro'); if (g) g.onclick = function (e) { e.preventDefault(); if (B) B.getPremium(); };
     });
   }
