@@ -4094,24 +4094,74 @@ class MainActivity : AppCompatActivity(), TabHost {
         catch (e: Exception) { pendingFiles = null; cb(null) }
     }
 
-    /** Writes a file into the phone's public Downloads folder (Android 10 and later). False if that fails. */
-    private fun saveToPublicDownloads(bytes: ByteArray, name: String, mime: String?): Boolean {
-        if (android.os.Build.VERSION.SDK_INT < 29) return false
+    /** Writes [bytes] into the public Downloads folder (Android 10 and later), reporting percent done. Null if it fails. */
+    private fun writePublic(bytes: ByteArray, name: String, mime: String?, progress: (Int) -> Unit): android.net.Uri? {
+        if (android.os.Build.VERSION.SDK_INT < 29) return null
+        val resolver = contentResolver
         val values = android.content.ContentValues().apply {
             put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
             put(android.provider.MediaStore.Downloads.MIME_TYPE, mime?.takeIf { it.isNotBlank() } ?: "application/octet-stream")
             put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
         }
-        val resolver = contentResolver
-        val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
+        val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
         return try {
-            resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: throw java.io.IOException("no output stream")
+            resolver.openOutputStream(uri)?.use { s ->
+                var done = 0; var last = -5
+                while (done < bytes.size) {
+                    val n = minOf(65536, bytes.size - done)
+                    s.write(bytes, done, n); done += n
+                    val pct = done * 100 / bytes.size
+                    if (pct - last >= 5 || done == bytes.size) { last = pct; progress(pct) }
+                }
+            } ?: throw java.io.IOException("no output stream")
             resolver.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.Downloads.IS_PENDING, 0) }, null, null)
-            true
+            uri
         } catch (e: Exception) {
             resolver.delete(uri, null, null)
-            false
+            null
         }
+    }
+
+    /**
+     * Saves a page-made download with the notice DownloadManager gives: progress while it writes,
+     * then Open and Open folder. If the public folder can't be used, it goes to the app's own downloads folder.
+     */
+    private fun saveDownload(bytes: ByteArray, name: String, mime: String?) {
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        val canNotify = android.os.Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val chan = "downloads"
+        if (android.os.Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(chan) == null)
+            nm.createNotificationChannel(android.app.NotificationChannel(chan, "Downloads", android.app.NotificationManager.IMPORTANCE_LOW))
+        val id = 40000 + (System.currentTimeMillis() % 1000).toInt()
+        fun note(text: String, pct: Int, total: Int) = androidx.core.app.NotificationCompat.Builder(this, chan)
+            .setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle(name).setContentText(text)
+            .setProgress(total, pct, false).setOnlyAlertOnce(true)
+        if (canNotify) nm.notify(id, note("Downloading", 0, 100).setOngoing(true).build())
+        Thread {
+            val uri = try {
+                writePublic(bytes, name, mime) { pct -> if (canNotify) nm.notify(id, note("$pct%", pct, 100).setOngoing(true).build()) }
+            } catch (e: Exception) { null }
+            if (uri == null) {
+                val f = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), name)
+                runCatching { f.writeBytes(bytes) }
+                runOnUiThread { nm.cancel(id); toast("Saved ${f.name} to app downloads") }
+                return@Thread
+            }
+            runOnUiThread {
+                if (!canNotify) { toast("Saved $name to Downloads"); return@runOnUiThread }
+                val type = mime?.takeIf { it.isNotBlank() } ?: "*/*"
+                val open = android.app.PendingIntent.getActivity(this, id,
+                    android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, type)
+                        .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                    android.app.PendingIntent.FLAG_IMMUTABLE)
+                val folder = android.app.PendingIntent.getActivity(this, id + 1,
+                    android.content.Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                    android.app.PendingIntent.FLAG_IMMUTABLE)
+                nm.notify(id, note("Download complete", 0, 0).setContentIntent(open).setAutoCancel(true)
+                    .addAction(0, "Open", open).addAction(0, "Open folder", folder).build())
+            }
+        }.start()
     }
 
     override fun download(url: String, userAgent: String, contentDisposition: String?, mime: String?, cookies: String?, referer: String) {
@@ -4120,11 +4170,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             url.startsWith("data:") -> {
                 val data = url.substringAfter(',')
                 val bytes = if (url.substringBefore(',').endsWith(";base64")) Base64.decode(data, Base64.DEFAULT) else Uri.decode(data).toByteArray()
-                if (saveToPublicDownloads(bytes, name, mime)) toast("Saved $name to Downloads")
-                else {
-                    val f = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), name); f.writeBytes(bytes)
-                    toast("Saved ${f.name} to app downloads")
-                }
+                saveDownload(bytes, name, mime)
             }
             url.startsWith("blob:") -> toast("This site builds its file in the page (blob:). Not supported yet.")
             else -> {
