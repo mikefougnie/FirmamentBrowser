@@ -195,6 +195,16 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             if (BenchFlags.on(activity, "notify")) runCatching { WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/notify.js"), setOf("https://*", "http://*")) }
         // Pull-to-refresh only when the touch didn't start in something scrolled down (innerscroll.js).
         web.addJavascriptInterface(object { @android.webkit.JavascriptInterface fun t(inner: Boolean) { innerScrolled = inner } }, "FmScroll")
+        // Files a page makes in memory (blob: downloads, such as Claude's): the page script hands them here as data.
+        web.addJavascriptInterface(object {
+            @android.webkit.JavascriptInterface fun save(dataUrl: String, name: String, mime: String) {
+                val cd = "attachment; filename=\"" + name.replace("\"", "").replace("/", "_") + "\""
+                activity.runOnUiThread { host.download(dataUrl, web.settings.userAgentString ?: "", cd, mime.ifEmpty { null }, null, url) }
+            }
+        }, "FmBlob")
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) runCatching {
+            WebViewCompat.addDocumentStartJavaScript(web, asset(activity, "shared/blobdl.js"), setOf("*"))
+        }
         // A Java bridge is visible to every frame, so ads and other embedded sites in a page must not reach the
         // browser's own bridges. Only the page itself keeps them; embedded video keeps FmMedia (background play).
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) runCatching {
