@@ -53,6 +53,8 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private lateinit var tabRow: LinearLayout
     private lateinit var tabScroll: HorizontalScrollView
+    /** The open tab the strip last brought into view. */
+    private var revealedTab: Any? = null
     private lateinit var urlBar: EditText
     private var backBtn: TextView? = null
     private var fwdBtn: TextView? = null
@@ -1585,8 +1587,13 @@ class MainActivity : AppCompatActivity(), TabHost {
         // Bring the open tab into view, if it's still there when this runs (the strip may have been
         // redrawn in the meantime, which crashed with "must be a descendant of this view").
         val chipNow = curChip
+        // Only when the open tab itself changes: a redraw while the person slides the strip must not move it back.
+        val openNow = tabs.getOrNull(current)
+        val openChanged = openNow !== revealedTab
+        revealedTab = openNow
         tabRow.post {
             val c = chipNow ?: return@post
+            if (!openChanged) return@post
             if (c.parent !== tabRow || tabRow.parent !== tabScroll) return@post
             val l = c.left; val r = c.right; val sx = tabScroll.scrollX
             val w = tabScroll.width - (tabRow.paddingRight - dp(4)).coerceAtLeast(0)   // the new-tab buttons cover the end
