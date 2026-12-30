@@ -9,8 +9,8 @@ import androidx.webkit.ProfileStore
 /** Privacy settings: HTTPS-only, third-party cookies, clear on exit, and clearing everything. */
 object Privacy {
     private fun prefs(c: Context) = c.getSharedPreferences("privacy", Context.MODE_PRIVATE)
-    /** On by default: plain http pages are upgraded to https and never load unencrypted (you can turn it off). */
-    fun httpsOnly(c: Context) = prefs(c).getBoolean("https", true)
+    /** Off by default (plain http pages load as before). Turn it on in settings to upgrade http pages to https. */
+    fun httpsOnly(c: Context) = prefs(c).getBoolean("https", false)
     fun setHttpsOnly(c: Context, on: Boolean) = prefs(c).edit().putBoolean("https", on).apply()
     fun blockThirdParty(c: Context) = prefs(c).getBoolean("third", false)
     fun setBlockThirdParty(c: Context, on: Boolean) = prefs(c).edit().putBoolean("third", on).apply()
