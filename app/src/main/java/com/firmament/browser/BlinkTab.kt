@@ -365,7 +365,11 @@ class BlinkTab(host: TabHost, id: String, session: String) : BrowserTab(host, id
             }
         }
         web.setDownloadListener { dUrl, ua, cd, mime, _ ->
-            host.download(dUrl, ua, cd, mime, cookieManager().getCookie(dUrl), url)
+            if (dUrl.startsWith("blob:")) {
+                // The file exists only inside the page: have the page read it and hand it over (see blobdl.js).
+                val name = cd?.substringAfter("filename=", "")?.trim()?.trim('"') ?: ""
+                web.evaluateJavascript("window.__fmBlobSave&&window.__fmBlobSave(${org.json.JSONObject.quote(dUrl)},${org.json.JSONObject.quote(name)})", null)
+            } else host.download(dUrl, ua, cd, mime, cookieManager().getCookie(dUrl), url)
         }
         web.setFindListener { active, total, done -> if (done) host.onFindResult(if (total == 0) 0 else active + 1, total) }
         web.addJavascriptInterface(pressBridge, "FmPress")

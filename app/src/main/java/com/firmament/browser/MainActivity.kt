@@ -4100,7 +4100,10 @@ class MainActivity : AppCompatActivity(), TabHost {
         val resolver = contentResolver
         val values = android.content.ContentValues().apply {
             put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
-            put(android.provider.MediaStore.Downloads.MIME_TYPE, mime?.takeIf { it.isNotBlank() } ?: "application/octet-stream")
+            // Keep the real type: a zip saved as octet-stream shows up as a .bin file.
+            val fromName = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
+            put(android.provider.MediaStore.Downloads.MIME_TYPE,
+                mime?.takeIf { it.isNotBlank() && it != "application/octet-stream" } ?: fromName ?: "application/octet-stream")
             put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
         }
         val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
@@ -4126,7 +4129,11 @@ class MainActivity : AppCompatActivity(), TabHost {
      * Saves a page-made download with the notice DownloadManager gives: progress while it writes,
      * then Open and Open folder. If the public folder can't be used, it goes to the app's own downloads folder.
      */
-    private fun saveDownload(bytes: ByteArray, name: String, mime: String?) {
+    private fun saveDownload(bytes: ByteArray, rawName: String, mime: String?) {
+        val name = rawName.ifBlank { "download" }.let { n ->
+            if (n.contains('.')) n
+            else android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime ?: "")?.let { "$n.$it" } ?: n
+        }
         val nm = getSystemService(android.app.NotificationManager::class.java)
         val canNotify = android.os.Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
