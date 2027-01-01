@@ -57,6 +57,12 @@
   .recent .tx { min-width: 0; flex: 1; }
   .recent .tt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .recent .u { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .recBar { display: flex; align-items: center; gap: 8px; padding: 6px 4px; }
+  .recBar[hidden] { display: none; }
+  .recBar span { flex: 1; font-size: 13px; color: var(--muted); }
+  .recBar button { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--text); }
+  .recBar #recDel { color: #e5484d; }
+  .recent input.recChk { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent, #4f8cff); }
   /* Breeze dropdown + sheet */
   .ddBg { position: fixed; inset: 0; z-index: 9; }
   .dd { position: fixed; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 22px rgba(0,0,0,.45); padding: 4px 0; min-width: 200px; }
@@ -220,7 +226,9 @@
 <div class="desk" id="desk">
 <section class="pg pl">
   <div class="wrap">
-    <div id="recWrap" class="pane"><h2>Recently visited</h2><div class="recent" id="recent"></div></div>
+    <div id="recWrap" class="pane"><h2>Recently visited</h2>
+      <div class="recBar" id="recBar" hidden><span id="recCount"></span><button type="button" id="recDel">Delete</button><button type="button" id="recDone">Done</button></div>
+      <div class="recent" id="recent"></div></div>
   </div>
 </section>
 <section class="pg">
@@ -363,15 +371,48 @@
 
     renderRecent();
   }
+  // Recently visited: hold a row to pick rows (checkboxes appear), then Delete forgets those sites' visits.
+  var recSel = null, recHold = 0, recHeld = false;
+  function recUpdateBar() {
+    var bar = $('recBar'), n = recSel ? recSel.size : 0;
+    bar.hidden = !recSel;
+    $('recCount').textContent = n + ' selected';
+    $('recDel').disabled = n === 0;
+  }
   function renderRecent() {
     var r = $('recent'); r.innerHTML = '';
     var rec = []; try { rec = D.showRecent === false ? [] : JSON.parse(B ? B.recent() : '[]'); } catch (e) {}
-    if (!rec.length) r.appendChild(el('div', { className: 'empty', textContent: D.showRecent === false ? 'Recently visited is turned off in settings.' : 'Sites you visit will show up here.' }));
+    if (!rec.length) { recSel = null; recUpdateBar(); r.appendChild(el('div', { className: 'empty', textContent: D.showRecent === false ? 'Recently visited is turned off in settings.' : 'Sites you visit will show up here.' })); }
     rec.forEach(function (v) {
-      var ic = B && B.icon(v.url), im = ic ? el('img', { src: ic, alt: '' }) : el('span', { className: 'ph' });
-      r.appendChild(el('a', { href: v.url }, [im, el('div', { className: 'tx' }, [el('div', { className: 'tt', textContent: v.title || host(v.url) }), el('div', { className: 'u', textContent: host(v.url) })])]));
+      var h = host(v.url), ic = B && B.icon(v.url), im = ic ? el('img', { src: ic, alt: '' }) : el('span', { className: 'ph' });
+      var kids = [];
+      if (recSel) kids.push(el('input', { type: 'checkbox', className: 'recChk', checked: recSel.has(h) }));
+      kids.push(im, el('div', { className: 'tx' }, [el('div', { className: 'tt', textContent: v.title || h }), el('div', { className: 'u', textContent: h })]));
+      var row = el('a', recSel ? {} : { href: v.url }, kids);
+      row.oncontextmenu = function (e) { e.preventDefault(); };
+      row.addEventListener('pointerdown', function () {
+        if (recSel) return;
+        recHeld = false; clearTimeout(recHold);
+        recHold = setTimeout(function () { recHeld = true; recSel = new Set([h]); renderRecent(); recUpdateBar(); }, 500);
+      });
+      ['pointerup', 'pointerleave', 'pointercancel', 'pointermove'].forEach(function (t) { row.addEventListener(t, function () { clearTimeout(recHold); }); });
+      row.addEventListener('click', function (e) {
+        if (recHeld) { recHeld = false; e.preventDefault(); return; }
+        if (!recSel) return;
+        e.preventDefault();
+        if (recSel.has(h)) recSel.delete(h); else recSel.add(h);
+        renderRecent(); recUpdateBar();
+      });
+      r.appendChild(row);
     });
+    recUpdateBar();
   }
+  $('recDone').onclick = function () { recSel = null; renderRecent(); };
+  $('recDel').onclick = function () {
+    if (!recSel || !recSel.size) return;
+    if (B && B.forget) B.forget(JSON.stringify(Array.from(recSel)));
+    recSel = null; renderRecent();
+  };
   document.querySelectorAll('.gear').forEach(function (g) { g.onclick = function () { if (openSheet) closeSheet(); else settings(); }; });
   // Hold a tile: let go for its menu, or drag it somewhere else.
   FmSort($('tiles'), { items: '.tile:not(.add)',

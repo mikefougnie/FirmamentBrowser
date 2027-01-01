@@ -72,6 +72,8 @@ object History {
     }
 
     @Synchronized fun remove(id: Long) { visits.removeAll { it.id == id }; dirty = true; save() }
+    /** Forgets every visit to these sites (by host name). */
+    @Synchronized fun forgetHosts(hosts: Set<String>) { visits.removeAll { android.net.Uri.parse(it.url).host in hosts }; dirty = true; save() }
     @Synchronized fun clear(since: Long) { visits.removeAll { it.time >= since }; if (since <= 0) closed.clear(); dirty = true; save() }
 
     @Synchronized fun save() {

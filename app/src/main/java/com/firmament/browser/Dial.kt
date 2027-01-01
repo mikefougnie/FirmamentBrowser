@@ -160,6 +160,10 @@ object Dial {
         @JavascriptInterface fun saveTiles(json: String) = safe(Unit) { if (ok()) prefs(a).edit().putString("tiles", JSONArray(json).toString()).apply() }
         @JavascriptInterface fun saveFeatures(json: String) = safe(Unit) { if (ok()) prefs(a).edit().putString("features", JSONArray(json).toString()).apply() }
         @JavascriptInterface fun setShowRecent(on: Boolean) = safe(Unit) { if (ok()) prefs(a).edit().putBoolean("showRecent", on).apply() }
+        /** Forgets the visits to the chosen sites; [hostsJson] is a JSON array of host names from the Recently visited list. */
+        @JavascriptInterface fun forget(hostsJson: String) = safe(Unit) {
+            if (ok()) History.forgetHosts(JSONArray(hostsJson).let { arr -> (0 until arr.length()).map { arr.getString(it) }.toSet() })
+        }
         @JavascriptInterface fun recent(): String = safe("[]") { if (!ok()) "[]" else
             JSONArray(History.recent(400).filter { it.url.startsWith("http") }.distinctBy { android.net.Uri.parse(it.url).host }.take(30)
                 .map { JSONObject().put("title", it.title).put("url", it.url) }).toString() }
