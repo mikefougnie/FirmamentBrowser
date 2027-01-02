@@ -14,14 +14,20 @@ class HistoryTool(act: androidx.appcompat.app.AppCompatActivity) : WebTool(act) 
     override fun onAttached() { History.init(this); }
 
     inner class HistBridge : BaseBridge() {
-        @JavascriptInterface fun list(q: String): String = JSONArray(History.search(q).map { v ->
-            JSONObject().put("id", v.id).put("url", v.url).put("title", v.title).put("at", v.time)
-        }).toString()
+        /** Scope "mine" = the persona of the tab you last used, "other" = every other history, "all" = both. */
+        private fun names() = Personas.all(this@HistoryTool).associate { it.id to it.name }
+        private fun who(owner: String, names: Map<String, String>) = if (owner.isEmpty()) "No persona" else names[owner] ?: "Removed persona"
+        @JavascriptInterface fun mineName(): String = if (History.activeOwner.isEmpty()) "No persona" else names()[History.activeOwner] ?: "No persona"
+        @JavascriptInterface fun list(q: String, scope: String): String = names().let { nm ->
+            JSONArray(History.search(q, scope, History.activeOwner).map { v ->
+                JSONObject().put("id", v.id).put("url", v.url).put("title", v.title).put("at", v.time).put("who", who(v.owner, nm))
+            }).toString()
+        }
         @JavascriptInterface fun closed(): String = JSONArray(History.closed.toList().map { c ->
             JSONObject().put("url", c.url).put("title", c.title).put("at", c.time)
         }).toString()
         @JavascriptInterface fun remove(id: Long) = History.remove(id)
-        @JavascriptInterface fun clear(sinceMs: Long) = History.clear(sinceMs)
+        @JavascriptInterface fun clear(sinceMs: Long, scope: String) = History.clear(sinceMs, scope, History.activeOwner)
         @JavascriptInterface fun open(url: String, mode: String) = runOnUiThread {
             val m = MainActivity.instance
             if (m != null) m.runOnUiThread {

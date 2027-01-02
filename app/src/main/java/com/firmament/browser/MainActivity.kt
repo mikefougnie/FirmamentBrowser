@@ -1423,14 +1423,15 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
         }
         swatches.forEach { row.addView(it, LinearLayout.LayoutParams(0, dp(30), 1f).apply { marginEnd = dp(5) }) }
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, dp(8), pad, 0); addView(name); addView(row) }
+        val keep = android.widget.CheckBox(this).apply { text = "Keep history in this persona"; isChecked = edit?.history ?: true; setPadding(0, dp(14), 0, 0) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, dp(8), pad, 0); addView(name); addView(row); addView(keep) }
         android.app.AlertDialog.Builder(this).setTitle(if (edit == null) "New persona" else "Edit persona")
             .setMessage(if (edit == null) "A separate identity with its own logins and cookies. Its tabs show a dot in this colour." +
                 (if (!BlinkTab.profilesSupported) "\n\nYour Android System WebView is too old to keep logins apart in Chrome-engine tabs: update it in the Play Store, or use Firefox-engine tabs." else "") else null)
             .setView(box)
             .setPositiveButton(if (edit == null) "Create" else "Save") { _, _ ->
-                if (edit == null) done(Personas.create(this, name.text.toString(), color))
-                else { edit.name = name.text.toString().trim().ifBlank { edit.name }; edit.color = color; Personas.update(this, edit); renderTabs(); done(edit) }
+                if (edit == null) done(Personas.create(this, name.text.toString(), color).also { it.history = keep.isChecked; Personas.update(this, it) })
+                else { edit.name = name.text.toString().trim().ifBlank { edit.name }; edit.color = color; edit.history = keep.isChecked; Personas.update(this, edit); renderTabs(); done(edit) }
             }
             .setNegativeButton("Cancel", null).show()
     }
@@ -1443,7 +1444,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             runCatching { if (BlinkTab.profilesSupported) androidx.webkit.ProfileStore.getInstance().deleteProfile(prof) }
             runCatching { GeckoTab.runtime(this).storageController.clearDataForSessionContext(prof) }
         }, 600)
-        if (delete) Personas.remove(this, p.id)
+        if (delete) { Personas.remove(this, p.id); History.forgetOwner(p.id) }
         renderTabs()
         notice(if (delete) "Deleted ${p.name}" else "${p.name} is signed out everywhere")
     }
@@ -2428,7 +2429,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (History.closed.isNotEmpty()) out += MenuChoice("Recently closed tabs", icon = "\uf2d3", children = {
             History.closed.toList().take(20).map { c -> MenuChoice(c.title, icon = "\uf2f9") { reopenClosed(c) } }
         })
-        History.recent(15).forEach { v -> out += MenuChoice(v.title, icon = "\uf017") { go(v.url) } }
+        History.recent(15, History.activeOwner).forEach { v -> out += MenuChoice(v.title, icon = "\uf017") { go(v.url) } }
         out += MenuChoice("All history…", icon = "\uf1da") { start(HistoryActivity::class.java) }
         return out
     }
@@ -2967,7 +2968,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (tab === tab() && tabBarMode() == "page") applyStripColor()
         // History: one visit per finished page load; the title is filled in when it arrives.
         if (tab.progress >= 100 && tab.url.startsWith("http") && !tab.isPrivate) {
-            if (visitedKey[tab.id] != tab.url) { visitedKey[tab.id] = tab.url; History.visit(tab.url, tab.title) }
+            if (visitedKey[tab.id] != tab.url) { visitedKey[tab.id] = tab.url; if (Personas.savesHistory(this, tab.session)) History.visit(tab.url, tab.title, Personas.ownerOf(this, tab.session)) }
             else History.title(tab.url, tab.title)
         }
         if (tab === tab()) {
@@ -3203,6 +3204,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (current != i) (tabs.getOrNull(current) as? GeckoTab)?.takeIf { !Playback.isPlaying(it.id) }?.setActive(false)
         if (current != i) tabs.getOrNull(current)?.let { tools[it.id] }?.onHidden()
         current = i
+        History.activeOwner = Personas.ownerOf(this, tabs[i].session)
         (tabs[i] as? GeckoTab)?.setActive(true)
         applyStripColor()
         val t = tabs[i]
@@ -4590,7 +4592,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun showSuggest(typed: String) {
         if (!urlBar.hasFocus()) { hideSuggest(); return }
         val q = typed.trim().lowercase()
-        val hits = if (q.isEmpty()) History.recent(6) else History.recent(400)
+        val hits = if (q.isEmpty()) History.recent(6, History.activeOwner) else History.recent(400, History.activeOwner)
             .filter { it.url.lowercase().contains(q) || it.title.lowercase().contains(q) }
             .sortedBy { v -> if (v.url.lowercase().substringAfter("://").startsWith(q) || v.title.lowercase().startsWith(q)) 0 else 1 }
             .take(6)

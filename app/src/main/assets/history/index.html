@@ -14,6 +14,9 @@
   .title { flex: 1; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
   .title .fa { color: var(--accent); }
   #searchRow { padding: 8px 10px 4px; flex: none; }
+  .scope { display: flex; gap: 6px; padding-top: 8px; }
+  .scope button { flex: 1; font: inherit; font-size: 13px; padding: 6px 0; border-radius: 8px; border: 1px solid var(--border, #555); background: transparent; color: inherit; }
+  .scope button.on { background: var(--accent, #3daee9); color: #fff; border-color: transparent; }
   #q { width: 100%; box-sizing: border-box; padding: 9px 10px; background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 8px; font: inherit; }
   main { flex: 1; overflow-y: auto; padding: 4px 8px 30px; }
   .day { margin: 14px 4px 4px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
@@ -42,7 +45,8 @@
   <div class="title"><span class="fa">&#xf1da;</span>History</div>
   <button class="fa" onclick="clearMenu()" aria-label="Clear history">&#xf2ed;</button>
 </div>
-<div id="searchRow"><input id="q" type="search" placeholder="Search history" oninput="render()"></div>
+<div id="searchRow"><input id="q" type="search" placeholder="Search history" oninput="render()">
+  <div class="scope"><button id="sMine" class="on" onclick="setScope('mine')">Mine</button><button id="sOther" onclick="setScope('other')">Other</button></div></div>
 <main id="list"></main>
 <div class="sheet" id="sheet" onclick="if(event.target===this)closeSheet()"><div id="sb"></div></div>
 <script>
@@ -55,9 +59,12 @@
     var diff = Math.round((today - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
     return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
   }
+  // Mine: the persona of the tab you last used (or the history outside personas). Other: everything else.
+  var scope = 'mine';
+  function setScope(s) { scope = s; $('sMine').classList.toggle('on', s === 'mine'); $('sOther').classList.toggle('on', s === 'other'); render(); }
   function render() {
     var q = $('q').value.trim();
-    items = JSON.parse(Fm.list(q));
+    items = JSON.parse(Fm.list(q, scope));
     var h = '';
     if (!q) {
       var cl = JSON.parse(Fm.closed());
@@ -68,7 +75,7 @@
     items.forEach(function (v, i) {
       var d = dayLabel(v.at);
       if (d !== last) { last = d; h += '<div class="day">' + esc(d) + '</div>'; }
-      h += '<div class="item" data-i="' + i + '"><div class="ic">' + esc((host(v.url) || '?')[0]) + '</div><div class="txt"><div class="t">' + esc(v.title) + '</div><div class="s">' + esc(host(v.url)) + '</div></div>' +
+      h += '<div class="item" data-i="' + i + '"><div class="ic">' + esc((host(v.url) || '?')[0]) + '</div><div class="txt"><div class="t">' + esc(v.title) + '</div><div class="s">' + esc(host(v.url)) + (scope !== 'mine' && v.who ? ' · ' + esc(v.who) : '') + '</div></div>' +
         '<span class="tm">' + new Date(v.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '</span><button class="fa more" aria-label="Options">&#xf142;</button></div>';
     });
     $('list').innerHTML = h || '<div class="empty">' + (q ? 'Nothing matches.' : 'No history yet. Pages you visit appear here.') + '</div>';
@@ -94,7 +101,11 @@
       opt('&#xf073;', 'Last 7 days', 'clearSince(' + (now - 7 * 86400000) + ')') + opt('&#xf2ed;', 'Everything (and recently closed tabs)', 'clearSince(0)', true) +
       '<div style="color:var(--muted);font-size:12px;padding:10px 6px">This clears the list of pages visited. Logins and cookies are kept.</div>');
   }
-  function clearSince(t) { if (t === 0 && !confirm('Clear all history?')) return; Fm.clear(t); render(); Fm.toastMsg('History cleared'); }
+  function clearSince(t) {
+    var what = scope === 'mine' ? 'your persona\'s' : scope === 'other' ? 'the other' : 'all';
+    if (t === 0 && !confirm('Clear ' + what + ' history?')) return;
+    Fm.clear(t, scope); render(); Fm.toastMsg('History cleared');
+  }
   window.onAppBack = function () { if ($('sheet').classList.contains('on')) { closeSheet(); return 'stay'; } if ($('q').value) { $('q').value = ''; render(); return 'stay'; } return 'close'; };
   window.addEventListener('focus', render);
   render();
